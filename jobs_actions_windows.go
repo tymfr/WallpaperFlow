@@ -182,10 +182,24 @@ func jobsAction(action uintptr) error {
 			return jobAdd(spec)
 		}
 		return jobs.save()
+	case jInclude, jExclude:
+		r, ok := selectedRecord()
+		if !ok {
+			return errors.New("请选择待复核图片。")
+		}
+		err := revisePick(j, r, action == jInclude)
+		return errors.Join(err, showJobReport())
+	case jLevel:
+		if level := selected(jobView.level); level > 0 && level < len(pickFloors) {
+			setText(jobView.cutoff, fmt.Sprint(pickFloors[level]))
+			setTick(jobView.review, true)
+			setTick(jobView.best, true)
+		}
 	case jAIPick:
 		mode := selected(jobView.ai)
 		switchPickMode(true)
 		if mode == pickPortrait || mode == pickPersonal {
+			setSelection(jobView.level, 0)
 			setText(jobView.cutoff, "55")
 			setTick(jobView.review, true)
 			setTick(jobView.best, true)
@@ -201,6 +215,7 @@ func jobsAction(action uintptr) error {
 		}
 		return jobs.startAlbum(j)
 	case jDefaults:
+		setSelection(jobView.level, 0)
 		switchPickMode(true)
 		setText(jobView.cutoff, "60")
 	case jUnwatch:

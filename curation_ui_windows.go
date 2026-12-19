@@ -323,6 +323,7 @@ func curationAction(id uintptr) error {
 			setSelection(jobView.rule, selected(curateUI.rule))
 			if id == curateAI {
 				setSelection(jobView.ai, pickPortrait)
+				setSelection(jobView.level, 0)
 				switchPickMode(true)
 				setTick(jobView.review, true)
 				setTick(jobView.best, true)

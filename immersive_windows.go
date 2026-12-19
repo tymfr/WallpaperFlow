@@ -89,7 +89,7 @@ func journalPhoto(path string) (aiCard, bool) {
 	r := *p
 	c.mu.RUnlock()
 	if r.AI != nil && r.AI.Version == aiVersion {
-		return aiMakeCard(&r, aiAffinity(r.AutoTags)), true
+		return aiMakeCard(&r, dnaMatch(r.Digest, r.AutoTags, tasteInterest(tasteFor(r.AutoTags), nil, r.Digest, aiAffinity(r.AutoTags)))), true
 	}
 	if rating, ok := personalRating(r.Digest); ok {
 		return aiCard{Item: catItem(&r), Score: rating.Score, Rated: true, Tags: r.Tags}, false

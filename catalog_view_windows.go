@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
+	"os"
 	"runtime"
 	"syscall"
 	"time"
@@ -22,6 +23,7 @@ var catViewer struct {
 	window, token, image uintptr
 	canvas               catViewport
 	rating               viewerRating
+	frame                viewerFrame
 	dragging             bool
 	cursor               point
 }
@@ -94,7 +96,10 @@ func catFullScreen() rect {
 }
 
 func viewPhoto(path string) error {
-	if err := prepareCatalogViewer(path, catFullScreen()); err != nil {
+	return viewPhotoAt(path, catFullScreen())
+}
+func viewPhotoAt(path string, bounds rect) error {
+	if err := prepareCatalogViewer(path, bounds); err != nil {
 		return err
 	}
 	aiViewed.path, aiViewed.start = path, time.Now()
@@ -134,6 +139,16 @@ func prepareCatalogViewer(path string, bounds rect) error {
 	}
 	catViewer.window = hwnd
 	catViewer.rating.start(path)
+	if renderer != nil {
+		for i, m := range displays.screens {
+			if m.bounds == bounds {
+				if info, e := os.Stat(path); e == nil {
+					catViewer.frame = viewerFrame{screen: m, index: i, stamp: info.ModTime().UnixNano(), length: info.Size()}
+				}
+				break
+			}
+		}
+	}
 	return nil
 }
 func closePhotoViewer() {
@@ -155,13 +170,13 @@ func releaseCatalogViewer() {
 	catViewer.dragging = false
 	catViewer.canvas = catViewport{}
 	catViewer.rating = viewerRating{}
+	catViewer.frame = viewerFrame{}
 }
 
 // Clip the source rectangle before scaling. At 32x zoom the backing bitmap
 // is still the size of the monitor, never 32x its width or height.
 func drawCatalogViewer(dc uintptr) error {
 	v := catViewer.canvas
-	width, height := v.size()
 	var g uintptr
 	rc, _, _ := gdip.NewProc("GdipCreateFromHDC").Call(dc, uintptr(unsafe.Pointer(&g)))
 	if rc != 0 {
@@ -170,13 +185,9 @@ func drawCatalogViewer(dc uintptr) error {
 	defer catFreeCtx.Call(g)
 	catClear.Call(g, 0xff080d10)
 	catInterpolate.Call(g, 3)
-	x, y := max(v.x, 0), max(v.y, 0)
-	w, h := min(width, float64(v.w)), min(height, float64(v.h))
-	sourceX, sourceY := (x-v.x)*float64(v.imageW)/width, (y-v.y)*float64(v.imageH)/height
-	iw, ih := w*float64(v.imageW)/width, h*float64(v.imageH)/height
-	length := func(n float64) uintptr { return uintptr(max(1., math.Round(n))) }
+	from, to := v.clipped()
 	rc, _, _ = gdip.NewProc("GdipDrawImageRectRectI").Call(g, catViewer.image,
-		uintptr(x), uintptr(y), length(w), length(h), uintptr(sourceX), uintptr(sourceY), length(iw), length(ih), 2, 0, 0, 0)
+		uintptr(to.x), uintptr(to.y), uintptr(to.w), uintptr(to.h), uintptr(from.x), uintptr(from.y), uintptr(from.w), uintptr(from.h), 2, 0, 0, 0)
 	if rc != 0 {
 		return fmt.Errorf(tr("图片绘制失败 (%d)"), rc)
 	}
@@ -232,12 +243,14 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		case 27:
 			closePhotoViewer()
 		case 32:
+			catViewer.frame.notice = ""
 			v.reset(v.w, v.h)
 			refresh()
 		}
 	case 0x203, wmClose:
 		closePhotoViewer()
 	case 0x20a:
+		catViewer.frame.notice = ""
 		user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&p)))
 		v.wheel(p, int16(w>>16))
 		refresh()
@@ -247,6 +260,7 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		user.NewProc("SetCapture").Call(hwnd)
 	case 0x200:
 		if catViewer.dragging {
+			catViewer.frame.notice = ""
 			v.x += float64(p.X - catViewer.cursor.X)
 			v.y += float64(p.Y - catViewer.cursor.Y)
 			catViewer.cursor = p
@@ -291,11 +305,18 @@ func (v *catViewport) setFrame(frame subjectFrame) {
 }
 func viewerAutoFrame(path string) {
 	v := &catViewer.canvas
+	if f := catViewer.frame; f.length > 0 && renderer != nil {
+		if saved := renderer.frames.lookup(path, f.screen.id); saved.Mode != "" {
+			v.applyFraming(saved)
+			return
+		}
+	}
 	img := renderBitmap{catViewer.image, renderSize{int(v.imageW), int(v.imageH)}}
 	size := renderSize{int(v.w), int(v.h)}
 	v.setFrame(adaptiveFrame(path, img, size))
 }
 func viewerToggleFit() {
+	catViewer.frame.notice = ""
 	v := &catViewer.canvas
 	if v.zoom > 1.0001 {
 		v.reset(v.w, v.h)

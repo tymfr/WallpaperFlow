@@ -27,9 +27,22 @@ var (
 	catBusy    = catSQL.NewProc("sqlite3_busy_timeout")
 )
 
-type catDatabase struct{ handle uintptr }
+type catDatabase struct {
+	handle uintptr
+	crypt  *indexCipher
+}
 
 func openCatDatabase(path string) (*catDatabase, error) {
+	if localProtection.Load() {
+		for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+			if !privacyLocalPath(path + suffix) {
+				return nil, errLocalOnly
+			}
+		}
+		lock := indexOpenLock(path)
+		lock.Lock()
+		defer lock.Unlock()
+	}
 	for _, p := range []*windows.LazyProc{catOpen, catClose, catPrepare, catBind, catColumn, catStep, catFinish, catMessage, catBusy} {
 		if err := p.Find(); err != nil {
 			return nil, fmt.Errorf("Windows SQLite 不可用：%w", err)
@@ -57,6 +70,12 @@ func openCatDatabase(path string) (*catDatabase, error) {
 			return nil, err
 		}
 	}
+	if localProtection.Load() {
+		if err := db.secure(path); err != nil {
+			db.close()
+			return nil, err
+		}
+	}
 	return db, nil
 }
 func (d *catDatabase) close() {
@@ -80,6 +99,17 @@ func (d *catDatabase) err(rc uintptr) error {
 	return fmt.Errorf("SQLite (%d) %s", rc, detail)
 }
 func (d *catDatabase) query(sql string, row func(string), args ...string) error {
+	if d.crypt != nil {
+		return d.crypt.query(d, sql, row, args)
+	}
+	return d.walk(sql, func(get func(int) string) error {
+		if row != nil {
+			row(get(0))
+		}
+		return nil
+	}, args...)
+}
+func (d *catDatabase) walk(sql string, row func(func(int) string) error, args ...string) error {
 	name, err := windows.BytePtrFromString(sql)
 	if err != nil {
 		return err
@@ -106,8 +136,15 @@ func (d *catDatabase) query(sql string, row func(string), args ...string) error 
 		switch rc {
 		case 100:
 			if row != nil {
-				val, _, _ := catColumn.Call(stmt, 0)
-				row(catText(val))
+				if e := row(func(i int) string {
+					val, _, _ := catColumn.Call(stmt, uintptr(i))
+					if val == 0 {
+						return ""
+					}
+					return catText(val)
+				}); e != nil {
+					return e
+				}
 			}
 		case 101:
 			return nil

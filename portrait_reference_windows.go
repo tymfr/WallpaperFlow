@@ -50,6 +50,7 @@ func portraitFolder(dir string) error {
 	portraitPrefs.dirty = true
 	portraitPrefs.Unlock()
 	portraitInvalidate()
+	dnaReferences(nil)
 	return portraitSave()
 }
 func portraitExcluded(path string) bool {
@@ -185,10 +186,12 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 	var pending []candidate
 	pool := 0
 	cat := catalogLive.Load()
+	references := map[string]bool{}
 	add := func(path, digest string, tags []string, v [512]int8) {
 		if !portraitTag(tags) || v == ([512]int8{}) || portraitRisk(path, tags) || sensitivePending(digest) {
 			return
 		}
+		references[digest] = true
 		p.add(v)
 	}
 	wait := func() error {
@@ -260,7 +263,7 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 				return nil
 			}
 			var v [512]int8
-			if aiUnpack(saved.Vision, v[:]) {
+			if aiUnpack(saved.Vision, v[:]) && !(saved.Portrait && contourMissing(saved.Digest)) {
 				seen[saved.Digest] = true
 				p.reused++
 				if saved.Portrait {
@@ -287,7 +290,7 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 				f.Labels = portraitExtend(f.Labels, corrected)
 			}
 			var v [512]int8
-			if (f.People != 0 || portraitTag(f.Labels)) && aiUnpack(f.Vision, v[:]) {
+			if (f.People != 0 || portraitTag(f.Labels)) && aiUnpack(f.Vision, v[:]) && !(f.People == 2 && contourMissing(digest)) {
 				p.reused++
 				add(path, digest, f.Labels, v)
 				return nil
@@ -360,6 +363,7 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 	if generation != portraitGeneration.Load() {
 		return nil, context.Canceled
 	}
+	dnaReferences(references)
 	portraitReference.Store(p)
 	if generation != portraitGeneration.Load() {
 		portraitReference.CompareAndSwap(p, nil)

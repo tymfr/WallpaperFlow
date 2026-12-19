@@ -55,6 +55,7 @@ type renderMeta struct {
 	size   renderSize
 }
 type renderService struct {
+	frames     frameMemory
 	dir        string
 	token      uintptr
 	requests   chan renderRequest
@@ -83,6 +84,7 @@ func renderInit(base string) error {
 		return err
 	}
 	renderer = &renderService{dir: dir, token: token, requests: make(chan renderRequest, 1), stop: make(chan struct{}), done: make(chan struct{}), metadata: make(map[string]renderMeta)}
+	renderer.frames.load(base)
 	go renderer.run()
 	return nil
 }
@@ -239,9 +241,6 @@ func (s *renderService) takeTransition(request renderRequest) preparedFade {
 }
 
 func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) {
-	if j.opt.direct() {
-		return slices.Clone(j.paths), nil
-	}
 	if j.opt.Mode == "panorama" && len(j.screens) > 1 {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -250,6 +249,19 @@ func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) 
 	screens := j.screens
 	if len(screens) == 0 {
 		screens = []monitor{{}}
+	}
+	if j.opt.direct() {
+		// Keep native mirroring as one path unless a screen has a saved crop.
+		custom := false
+		for i, m := range screens {
+			if len(j.paths) > 0 && s.frames.lookup(j.paths[i%len(j.paths)], m.id).Mode != "" {
+				custom = true
+				break
+			}
+		}
+		if !custom {
+			return slices.Clone(j.paths), nil
+		}
 	}
 	if len(j.paths) != 1 && len(j.paths) != len(screens) {
 		return nil, fmt.Errorf("屏幕与图片数量不匹配")
@@ -269,7 +281,7 @@ func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) 
 		}
 		path := j.paths[i%len(j.paths)]
 		s.mu.Lock()
-		file, err := s.prepareMonitor(path, renderDisplay(m), j.opt)
+		file, err := s.prepareMonitor(path, m, j.opt)
 		s.mu.Unlock()
 		if err != nil {
 			return nil, err
@@ -281,11 +293,18 @@ func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) 
 
 // In portrait-adaptation mode, landscape originals go directly to Windows.
 // Query the EXIF-aware dimensions, which may differ from an old thumbnail.
-func (s *renderService) prepareMonitor(path string, size renderSize, opt RenderOptions) (string, error) {
+func (s *renderService) prepareMonitor(path string, m monitor, opt RenderOptions) (string, error) {
+	if privateInput(path) != nil || vaultHidden(path) {
+		return "", errLocalOnly
+	}
+	size := renderDisplay(m)
+	if f := s.frames.lookup(path, m.id); f.Mode != "" && size.valid() {
+		return s.prepareFile(path, size, opt, f)
+	}
+	if opt.direct() {
+		return path, nil
+	}
 	if opt.Mode == "portrait-blur" {
-		if privateInput(path) != nil || vaultHidden(path) {
-			return "", errLocalOnly
-		}
 		image, err := renderOpen(path, false)
 		if err != nil {
 			return "", err
@@ -296,7 +315,7 @@ func (s *renderService) prepareMonitor(path string, size renderSize, opt RenderO
 			return path, nil
 		}
 	}
-	return s.prepareFile(path, size, opt)
+	return s.prepareFile(path, size, opt, framingSetting{})
 }
 
 func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
@@ -378,7 +397,7 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 	return out, nil
 }
 
-func (s *renderService) prepareFile(path string, size renderSize, opt RenderOptions) (string, error) {
+func (s *renderService) prepareFile(path string, size renderSize, opt RenderOptions, frame framingSetting) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err
@@ -386,14 +405,18 @@ func (s *renderService) prepareFile(path string, size renderSize, opt RenderOpti
 	if info.IsDir() {
 		return "", fmt.Errorf("图片路径指向目录")
 	}
-	key := sha256.Sum256([]byte(fmt.Sprintf("v3|%s|%d|%d|%d|%d|%d|%s", path, info.ModTime().UnixNano(), info.Size(), size.w, size.h, opt.Brightness, opt.Mode)))
+	mode := opt.Mode
+	if frame.Mode != "" {
+		mode = fmt.Sprintf("custom|%v", frame)
+	}
+	key := sha256.Sum256([]byte(fmt.Sprintf("v3|%s|%d|%d|%d|%d|%d|%s", path, info.ModTime().UnixNano(), info.Size(), size.w, size.h, opt.Brightness, mode)))
 	name := filepath.Join(s.dir, fmt.Sprintf("wall-%x.jpg", key[:16]))
 	if cached, e := os.Stat(name); e == nil && cached.Mode().IsRegular() && cached.Size() > 0 {
 		now := time.Now()
 		os.Chtimes(name, now, now)
 		return name, nil
 	}
-	b, err := renderCompose(path, size, opt)
+	b, err := renderCompose(path, size, opt, frame)
 	if err != nil {
 		return "", err
 	}
@@ -525,7 +548,7 @@ func renderApply(screens []monitor, paths photoSet, opt RenderOptions, apply fun
 	fade.close()
 	s.last = renderJob{slices.Clone(screens), output, opt}
 	s.originals = slices.Clone(paths)
-	if !opt.direct() || !prior.opt.direct() || len(prior.paths) == 0 {
+	if !opt.direct() || !prior.opt.direct() || len(prior.paths) == 0 || !slices.Equal(output, paths) {
 		renderPruneForBudget()
 	}
 	return nil

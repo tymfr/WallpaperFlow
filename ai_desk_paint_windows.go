@@ -63,7 +63,7 @@ func (u *studioUI) drawButton(d drawItem) {
 	if id >= adDaily && id <= adExplore && u.mode == studioModes[id-adDaily] || id == adMore || id == adSimilar || id == adCLIP {
 		fill, edge, color = pale, 0xafdcd3, teal
 	}
-	if id == adGetStandard || id == adTrain || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
+	if id == adDNA || id == adGetStandard || id == adTrain || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
 		fill, color = 0x087968, white
 		if darkUI {
 			fill, color = studioTeal, 0x092e30
@@ -400,7 +400,11 @@ func studioReason(reason string) string {
 func (u *studioUI) paintEditor(dc uintptr) {
 	c := u.cards[u.pick]
 	studioCard(dc, rect{178, 62, 688, 575}, "评分与标签")
-	label(dc, rect{205, 119, 664, 150}, fmt.Sprintf(tr("综合 %d  ·  画质 %d  ·  排名 %d / %d  ·  %s"), c.Score, c.Absolute, c.Rank, c.Total, studioGrade(c)), boldFont, teal, 0)
+	mine := "—"
+	if c.Rated {
+		mine = fmt.Sprint(c.Score)
+	}
+	label(dc, rect{205, 119, 664, 150}, fmt.Sprintf("美学 %d   ·   预测 %d   ·   我的 %s   ·   适配 %d", c.Aesthetic, c.Personal, mine, c.Fit), boldFont, teal, 0)
 	studioWrap(dc, rect{205, 164, 664, 221}, studioReason(c.Reason), ink)
 	label(dc, rect{205, 218, 664, 245}, tr("美学 30%  ·  技术画质与屏幕适配各 15%"), smallFont, muted, 0)
 	label(dc, rect{205, 245, 664, 272}, tr("构图、色彩、纯净度与个人偏好各 10%"), smallFont, muted, 0)

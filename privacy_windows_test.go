@@ -263,6 +263,15 @@ func TestPrivacyCenterNative(t *testing.T) {
 			capturePlayer(t, filepath.Join(dir, []string{"privacy", "network", "data"}[id-pvOverview]+".png"), privacyW, privacyH)
 		}
 	}
+	send(u.controls[pvTransfer], 0xf5, 0, 0)
+	if u.page != pvTransfer || send(u.controls[pvPassword], 0xd2, 0, 0) == 0 {
+		t.Fatal("backup password entry not masked")
+	}
+	setText(u.controls[pvPassword], "test-only")
+	send(u.controls[pvBack], 0xf5, 0, 0)
+	if u.page != pvData || editText(u.controls[pvPassword]) != "" {
+		t.Fatal("password retained on tab change")
+	}
 	send(u.controls[pvNetwork], 0xf5, 0, 0)
 	setSelection(u.controls[pvMode], 2)
 	send(h, wmCommand, pvMode|1<<16, u.controls[pvMode])

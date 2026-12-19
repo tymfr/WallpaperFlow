@@ -22,6 +22,7 @@ const (
 var hero = rect{201, 66, 939, 434}
 
 type flowView struct {
+	hidden                 bool
 	pair, focus, timing    bool
 	hot                    uintptr
 	pulse, hover, lastMove time.Time
@@ -93,11 +94,29 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 	if mini.active {
 		return false
 	}
+	if msg == wmCommand && l != 0 && appearance.CompactRail && !vaultLocked() && w>>16 == 0 {
+		for i, link := range deskLinks[:len(navGroups)] {
+			if w == link.id {
+				if picked := navPopup(link.id, navGroups[i], nil); picked != 0 {
+					describeError(command(picked))
+				}
+				return true
+			}
+		}
+	}
+	if !flow.focus && (msg == 0x200 || msg == 0x100 || msg == 0x201 || msg == 0x20 && l&0xffff == 1 || msg == 0x18 && w != 0) {
+		flow.lastMove = time.Now()
+		setDeckHidden(false)
+	}
 	if msg == 0x203 {
 		p := point{int32(int16(l)), int32(int16(l >> 16))}
 		if path := overviewPhotoAt(p); path != "" {
 			refreshPanel()
-			describeError(viewPhoto(path))
+			bounds := catFullScreen()
+			if desk.selected < len(displays.screens) && renderDisplay(displays.screens[desk.selected]).valid() {
+				bounds = displays.screens[desk.selected].bounds
+			}
+			describeError(viewPhotoAt(path, bounds))
 			return true
 		}
 	}
@@ -141,6 +160,10 @@ func flowFocus(on bool) {
 	for _, n := range deskLinks {
 		deskShow(controlID(n.id), !on)
 	}
+	deskShow(controlID(idRailToggle), !on)
+	for i := range navGroups {
+		deskShow(controlID(idNavGroup+uintptr(i)), !on && !appearance.CompactRail)
+	}
 	for _, id := range []uintptr{idHide, idMini} {
 		deskShow(controlID(id), !on)
 	}
@@ -166,6 +189,9 @@ func flowFocus(on bool) {
 	}
 	user.NewProc("SetWindowPos").Call(h, 0, x, y, 40, 40, 4|swpNoActivate|swpShow)
 	immersiveTools(on)
+	if !on {
+		layoutTransport()
+	}
 	if on {
 		user.NewProc("SetFocus").Call(mainWindow)
 	} else {
@@ -181,6 +207,9 @@ func flowSlot() int {
 }
 func flowLocked() bool { return !privateMode() && wall != nil && wall.locks[flowSlot()] != "" }
 func flowCommand(id uintptr) (bool, error) {
+	if handled, err := navCommand(id); handled {
+		return true, err
+	}
 	if flow.focus && (id == 2 || id == idMini) {
 		flowFocus(false)
 		return id == 2, nil
@@ -215,6 +244,7 @@ func flowCommand(id uintptr) (bool, error) {
 		return deskCommand(idLibrary)
 	case idFlowTheme:
 		next := appearance
+		next.Minimal = false
 		if darkUI {
 			next.Theme = 1
 		} else {
@@ -229,9 +259,11 @@ func flowCommand(id uintptr) (bool, error) {
 			return true, err
 		}
 		appearance.Theme = next.Theme
+		appearance.Minimal = false
 		repaintTheme()
 	case idFlowPair:
 		flow.pair = !flow.pair && len(displays.screens) > 1
+		layoutPairActions()
 		refreshPanel()
 	case idFlowFocus:
 		if !privateMode() {
@@ -298,8 +330,29 @@ func flowPanels() []rect {
 		return []rect{hero}
 	}
 	r := make([]rect, n)
+	weights := [3]int32{100, 100, 100}
+	var sum int32
 	for i := range r {
-		r[i] = rect{hero.Left + int32(i*744/n), hero.Top, hero.Left + int32((i+1)*744/n) - 6, hero.Bottom}
+		slot := flowPanelIndex(i)
+		if appearance.PanelRatio == 1 && slot == desk.selected {
+			weights[i] = 170
+		}
+		if appearance.PanelRatio == 2 {
+			size := renderDisplay(displays.screens[slot])
+			if size.valid() {
+				weights[i] = min(220, max(50, int32(100*size.w/size.h)))
+			}
+		}
+		sum += weights[i]
+	}
+	const floor = 230
+	left := hero.Left
+	for i := range r {
+		room := hero.Right + 6 - left - int32(n-i)*floor
+		width := floor + room*weights[i]/sum
+		r[i] = rect{left, hero.Top, left + width - 6, hero.Bottom}
+		left += width
+		sum -= weights[i]
 	}
 	return r
 }

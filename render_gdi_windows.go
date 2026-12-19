@@ -69,6 +69,9 @@ func (b renderBitmap) orientation() uint16 {
 }
 
 func renderOpen(path string, orient bool) (renderBitmap, error) {
+	if localProtection.Load() && protectedThumbPath(path) {
+		return readProtectedThumb(path)
+	}
 	var b renderBitmap
 	hr, _, _ := gdip.NewProc("GdipLoadImageFromFile").Call(uintptr(unsafe.Pointer(wide(path))), uintptr(unsafe.Pointer(&b.h)))
 	if hr != 0 {
@@ -215,7 +218,7 @@ func (b renderBitmap) saveJPEG(path string, quality uint32) error {
 	return nil
 }
 
-func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitmap, error) {
+func renderCompose(path string, size renderSize, opt RenderOptions, custom framingSetting) (renderBitmap, error) {
 	src, err := renderOpen(path, true)
 	if err != nil {
 		return renderBitmap{}, err
@@ -232,6 +235,10 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 		opt.Mode = "portrait-blur"
 	}
 	from, to := renderLayout(src.size, size, opt.Mode)
+	if custom.Mode != "" {
+		from, to = custom.layout(src.size, size)
+		opt.Mode = "blur"
+	}
 	if opt.Mode == "subject" {
 		frame := adaptiveFrame(path, src, size)
 		from, to = frame.from, frame.to

@@ -24,7 +24,7 @@ func privacyResetOnStart(base string) error {
 	}
 	// Keep originals, encrypted vault, recovery ledger and manual snapshots.
 	// The request is consumed before loading settings under the singleton lock.
-	for _, name := range append(append([]string{}, archiveFiles...), "playback.json", "daily.json", "jobs.json", "privacy.json", "maintenance.json", "welcome-draft.json", "pending-restore.json", "before-import.json", "privacy-audit.json", "sync-preview.json", portraitSeedName) {
+	for _, name := range append(append([]string{}, archiveFiles...), "playback.json", "daily.json", "jobs.json", "privacy.json", "maintenance.json", "welcome-draft.json", "pending-restore.json", "before-import.json", "privacy-audit.json", "sync-preview.json", portraitSeedName, "contour.json") {
 		for _, suffix := range []string{"", ".bak"} {
 			if e = removePrivateFile(filepath.Join(base, name+suffix)); e != nil {
 				return e
@@ -145,7 +145,7 @@ func privacyReview() string {
 	if !privacyLocalPath(appBase) {
 		findings++
 	}
-	for _, file := range []string{"settings.json", "preferences.json", "ai-settings.json", "taste.json", "privacy.json", "portrait.json", "playback.json"} {
+	for _, file := range []string{"settings.json", "preferences.json", "ai-settings.json", "taste.json", "privacy.json", "portrait.json", "playback.json", "contour.json", "dna.json", "frame-memory.json", indexKeyName} {
 		f := dataPath(file)
 		if !privacyLocalPath(f) {
 			findings++

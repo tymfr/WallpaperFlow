@@ -112,7 +112,7 @@ func flowWash() uintptr {
 	return flowMix(flowRail(), flowAccent(), n)
 }
 func flowMotion() bool {
-	if appearance.ReduceMotion || productLowEffects() {
+	if appearance.Minimal || appearance.ReduceMotion || productLowEffects() {
 		return false
 	}
 	var on uint32

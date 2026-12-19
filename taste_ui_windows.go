@@ -123,6 +123,7 @@ func tasteWindow() uintptr {
 	return 0
 }
 func closeTaste() {
+	closeDNA()
 	if h := tasteWindow(); h != 0 {
 		user.NewProc("DestroyWindow").Call(h)
 	}
@@ -162,7 +163,7 @@ func setupTaste(h uintptr) {
 	u.button(trainSkip, "跳过这组", 472, 436, 212, 40)
 	u.button(trainRefresh, "更换候选", 694, 436, 202, 40)
 	u.button(trainReset, "重置训练", 766, 21, 130, 37)
-	u.scope = formCombo(h, 472, 22, 155, []string{"综合训练", "人像专训"}, trainScope)
+	u.scope = formCombo(h, 472, 22, 155, []string{"综合训练", "人像专训", "每日 5 组"}, trainScope)
 	u.photos = tasteCandidates()
 	u.advance()
 }
@@ -171,12 +172,17 @@ func (u *tasteUI) training() tasteFile {
 	f := tasteCurrent()
 	if u.portrait() {
 		f.Answers = f.Portraits
+	} else if selected(u.scope) == 2 {
+		f.Answers = dailySlice(f)
 	}
 	return f
 }
 func (u *tasteUI) advance() {
 	f := u.training()
-	u.pair = tasteNext(u.photos, f)
+	u.pair = activeCompare(tasteNext(u.photos, f), u.photos, f)
+	if selected(u.scope) == 2 && len(f.Answers) >= 5 {
+		u.pair = [2]tastePhoto{}
+	}
 	available := u.pair[0].digest != ""
 	for _, id := range []uintptr{trainA, trainB, trainViewA, trainViewB, trainBoth, trainNeither, trainSkip} {
 		var on uintptr
@@ -202,9 +208,13 @@ func (u *tasteUI) action(id uintptr) error {
 		f := tasteCurrent()
 		if u.portrait() {
 			f.Portraits = nil
+		} else if selected(u.scope) == 2 {
+			f.Daily = nil
+			f.DailyStart = 0
 		} else {
 			f.Answers = nil
 		}
+		f.Predictions[selected(u.scope)] = nil
 		if err := tasteStore(f); err != nil {
 			return err
 		}
@@ -214,7 +224,11 @@ func (u *tasteUI) action(id uintptr) error {
 			return viewPhoto(path)
 		}
 	case trainA, trainB, trainBoth, trainNeither, trainSkip:
-		if err := tasteChooseMode(u.pair, int(id-trainA)+1, u.portrait()); err != nil {
+		if selected(u.scope) == 2 {
+			if err := dailyChoose(u.pair, int(id-trainA)+1); err != nil {
+				return err
+			}
+		} else if err := tasteChooseMode(u.pair, int(id-trainA)+1, u.portrait()); err != nil {
 			return err
 		}
 	default:
@@ -227,9 +241,13 @@ func (u *tasteUI) paint(dc uintptr) {
 	box(dc, rect{0, 0, tasteWidth, tasteHeight}, bg, bg, 0)
 	f := u.training()
 	n := len(f.Answers)
+	limit := tasteRounds
+	if selected(u.scope) == 2 {
+		limit = 5
+	}
 	label(dc, rect{24, 11, 466, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
-	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, tasteRounds), boldFont, teal, 2)
-	for i := range tasteRounds {
+	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, limit), boldFont, teal, 2)
+	for i := range limit {
 		left := int32(24 + 44*i)
 		c := uintptr(studioLine)
 		if i < n {
@@ -251,8 +269,11 @@ func (u *tasteUI) paint(dc uintptr) {
 			title = tr("请先分析至少两张人像")
 		}
 		note = tr("在 AI 工作台完成分析，再点击“更换候选”。")
-		if n >= tasteRounds {
+		if n >= limit {
 			title = tr("已完成 20 轮审美训练")
+			if limit == 5 {
+				title = "已完成今天的 5 组训练"
+			}
 			note = tr("已保存本地结果。打开 AI 工作台查看“猜你喜欢”。")
 		}
 		label(dc, rect{37, 162, 883, 221}, title, headingFont, ink, 1)
@@ -266,6 +287,9 @@ func (u *tasteUI) paint(dc uintptr) {
 			label(dc, rect{x + 16, 117, x + 51, 149}, []string{"A", "B"}[i], boldFont, studioTeal, 1)
 			label(dc, rect{x + 14, 325, x + 412, 360}, filepath.Base(p.path), smallFont, ink, 0x8000)
 		}
+	}
+	if pred := f.Predictions[selected(u.scope)]; len(pred) > 0 {
+		note = agreement(pred) + "    ·    仅统计明确二选一，平分不计"
 	}
 	if u.notice != "" {
 		note = u.notice

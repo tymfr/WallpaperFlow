@@ -61,10 +61,10 @@ func (g *wallpaperGlass) clear() {
 	*g = wallpaperGlass{}
 }
 func (g *wallpaperGlass) visible() bool {
-	return !privateMode() && !appearance.NoBackdrop && !flow.focus && len(g.frame) == glassBytes
+	return !privateMode() && !appearance.Minimal && !appearance.NoBackdrop && !flow.focus && len(g.frame) == glassBytes
 }
 func (g *wallpaperGlass) update(c *deskPreview, now time.Time) {
-	if privateMode() || appearance.NoBackdrop || c == nil || c.file == "" || c.failed || (c.pixels != nil && len(c.mist) != glassBytes) {
+	if privateMode() || appearance.Minimal || appearance.NoBackdrop || c == nil || c.file == "" || c.failed || (c.pixels != nil && len(c.mist) != glassBytes) {
 		g.clear()
 		return
 	}
@@ -131,7 +131,7 @@ func glassMaterial(src []byte, tone uintptr, dark, glow bool) []byte {
 			lum := (19*b + 183*g + 54*r) >> 8
 			// More light is allowed through the middle of the window than the
 			// top and bottom toolbars. The rail has a separate milky glass layer.
-			rail := x*5 < 184
+			rail := x*5 < int(railWidth())
 			light := 0
 			if glow {
 				dx, dy := x-130, y-41
@@ -175,12 +175,12 @@ func glassStretch(dc uintptr, x, y int32, p []byte, w, h int32) {
 func glassBase(dc uintptr) {
 	if !glass.visible() {
 		box(dc, rect{0, 0, panelW, panelH}, bg, bg, 0)
-		box(dc, rect{0, 0, 184, panelH}, flowRail(), flowRail(), 0)
+		box(dc, rect{0, 0, railWidth(), panelH}, flowRail(), flowRail(), 0)
 		return
 	}
 	glassStretch(dc, 0, 0, glass.frame, glassWidth, glassHeight)
 	edge := glassLine()
-	box(dc, rect{183, 0, 184, panelH}, edge, edge, 0)
+	box(dc, rect{railWidth() - 1, 0, railWidth(), panelH}, edge, edge, 0)
 }
 func glassLine() uintptr {
 	if !glass.visible() {

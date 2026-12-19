@@ -121,6 +121,9 @@ func aiProfile() map[string]int {
 	return out
 }
 func aiResetProfile() error {
+	if err := dnaReset(); err != nil {
+		return err
+	}
 	if err := portraitReset(); err != nil {
 		return err
 	}
@@ -162,7 +165,7 @@ func aiAffinity(tags []string) int {
 func aiPairMode() int       { aiService.Lock(); defer aiService.Unlock(); return aiService.conf.Pair }
 func aiPlayingMode() string { aiService.Lock(); defer aiService.Unlock(); return aiService.conf.Play }
 func aiSetPair(mode int) error {
-	if mode < 0 || mode > 6 {
+	if mode < 0 || mode >= len(studioPairs) {
 		return errors.New("未知多屏策略")
 	}
 	aiService.Lock()
@@ -291,7 +294,13 @@ func aiBalance(img *image.RGBA) int {
 	return int(math.Round(sum * 100 / weight))
 }
 func aiPairScore(mode, slot, n int, first, item *catalogRow) int {
-	if item == nil || item.AI == nil {
+	if item == nil || first != nil && slot != 0 && item.Digest != "" && first.Digest == item.Digest {
+		return 0
+	}
+	if mode >= pairSeries {
+		return smartPairScore(mode, slot, first, item)
+	}
+	if item.AI == nil && mode != 1 {
 		return 0
 	}
 	if mode == 6 {
@@ -320,7 +329,7 @@ func aiPairScore(mode, slot, n int, first, item *catalogRow) int {
 	return 0
 }
 func aiPairChoice(mode, slot int, chosen, shown photoSet, paths []string) int {
-	if slot == 0 && mode != 6 {
+	if slot == 0 && mode != 6 && mode < pairPortrait {
 		return -1
 	}
 	c := catalogLive.Load()
@@ -332,12 +341,37 @@ func aiPairChoice(mode, slot int, chosen, shown photoSet, paths []string) int {
 	defer c.mu.RUnlock()
 	first := c.rows[catKey(chosen[0])]
 	best, value := -1, 0
-	for i, p := range paths[:min(96, len(paths))] {
+	limit := min(96, len(paths))
+	favorite := mode == pairExplore && slot == pairPrimary()
+	var favorites map[string]bool
+	if favorite {
+		if len(prefs.Favorites) == 0 {
+			return -1
+		}
+		favorites = make(map[string]bool, len(prefs.Favorites))
+		for _, p := range prefs.Favorites {
+			favorites[strings.ToLower(p)] = true
+		}
+		limit = len(paths)
+	}
+	for i, p := range paths[:limit] {
+		if favorite && !favorites[strings.ToLower(p)] {
+			continue
+		}
 		if slices.Contains(shown, p) || slices.Contains(chosen, p) || !allowed(p) || !albumSlotAllows(slot, p) || len(dirs) > 0 && !pathUnder(p, dirs) {
 			continue
 		}
 		it := c.rows[catKey(p)]
 		if it == nil || it.Broken {
+			continue
+		}
+		if it.Digest != "" && slices.ContainsFunc(chosen, func(other string) bool {
+			if other == "" {
+				return false
+			}
+			row := c.rows[catKey(other)]
+			return row != nil && row.Digest == it.Digest
+		}) {
 			continue
 		}
 		if score := aiPairScore(mode, slot, len(chosen), first, it); score > value {
@@ -384,6 +418,7 @@ func aiOrder(paths []string) []string {
 			continue
 		}
 		p := tasteInterest(tasteFor(r.AutoTags), nil, r.Digest, aiInterest(r.AutoTags, weights))
+		p = dnaMatch(r.Digest, r.AutoTags, p)
 		score := personalizedScore(r.Digest, aiMix(*r.AI, p))
 		rank = append(rank, ranked{path, aiRank(mode, path, day, score, p, r.Plays), portraitMatch(r.AutoTags, weights, p), portraitNovel(r.Plays, score, p)})
 	}

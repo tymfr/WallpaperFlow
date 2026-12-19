@@ -120,6 +120,10 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 			v.redraw(h)
 			return true
 		}
+		if catViewer.frame.click(p) {
+			v.redraw(h)
+			return true
+		}
 		if !r.body.contains(p) || (!v.ready && p.Y < r.body.Bottom-48) {
 			return false
 		}
@@ -154,6 +158,12 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 		}
 		if w == 'F' {
 			viewerToggleFit()
+			v.reveal(h)
+			v.redraw(h)
+			return true
+		}
+		if (w == 'S' || w == 'D') && catViewer.frame.length > 0 {
+			catViewer.frame.save(w == 'D')
 			v.reveal(h)
 			v.redraw(h)
 			return true
@@ -226,6 +236,7 @@ func (v *viewerRating) paint(dc uintptr) {
 	label(dc, r.fit, fit+"  ·  F", smallFont, bright, 1)
 	box(dc, r.exit, bgc, edge, 22)
 	label(dc, r.exit, "×", headingFont, bright, 1)
+	catViewer.frame.paint(dc)
 	b := r.body
 	if !v.ready {
 		b.Top = b.Bottom - 48

@@ -1,0 +1,25 @@
+name: Windows
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - run: ./privacy-check.ps1 -SelfTest -PrePush
+      - run: go vet ./...
+      - run: go test -shuffle=on -timeout 12m ./...
+      - run: go test -tags recoverycheck -timeout 6m -run '^TestPrivacyUpgradeScale$' .
+      - run: go test -tags releasecheck -timeout 4m -run '^TestReleaseScaledDashboardText$' .

@@ -133,6 +133,9 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 	v.Personal = interest
 	v.Tags = slices.Clone(r.AutoTags)
 	var reasons []string
+	if _, why := dnaAdjustment(r.Digest, r.AutoTags); why != "" {
+		reasons = append(reasons, why)
+	}
 	if interest >= 68 {
 		reasons = append(reasons, "贴合审美训练")
 	}
@@ -268,6 +271,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 				}
 			}
 		}
+		p = dnaMatch(r.Digest, r.AutoTags, p)
 		score := personalizedScore(r.Digest, aiMix(*r.AI, p))
 		scores[max(0, min(100, score))]++
 		total++

@@ -114,7 +114,7 @@ func setupAlbums(h uintptr) {
 	u.kind = formCombo(h, 254, 105, 400, []string{"自定义相册   ·   手动添加图片", "智能相册   ·   按规则自动更新"}, alFilter)
 	albumText(h, "筛选规则   ·   可使用图库搜索条件", 254, 153, 404, true)
 	u.rule = formControl(h, "EDIT", "", 0x810080, 254, 187, 400, 30, 0)
-	albumText(h, "例如   横屏 quality>=80    或    最近7天 深色", 254, 227, 408, false)
+	albumText(h, "例  近30天未播放的横屏人像，AI评分80以上", 254, 227, 408, false)
 	u.notice = formControl(h, "STATIC", "", 0x80, 254, 272, 400, 78, 0)
 	albumButton(h, alNew, "＋ 新建", 22, 389, 100)
 	albumButton(h, alRemove, "移除相册", 132, 389, 100)
@@ -267,6 +267,16 @@ func albumAction(id uintptr) error {
 		}
 		setText(u.notice, "相册已保存。")
 	case alRemove, alToggle, alView:
+		if id == alView && selected(u.kind) == 1 {
+			q := editText(u.rule)
+			if q == "" {
+				return fmt.Errorf("请输入智能相册筛选条件。")
+			}
+			if _, _, err := galleryQuery(q); err != nil {
+				return err
+			}
+			return showAlbum(album{Name: editText(u.name), Query: q})
+		}
 		if idx < 0 || idx >= len(u.data.Albums) {
 			return fmt.Errorf("请先保存或选择相册。")
 		}

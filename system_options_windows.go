@@ -75,6 +75,15 @@ type fileChoice struct {
 func makeFileChoice(kind, initial string) (fileChoice, error) {
 	var choice fileChoice
 	switch kind {
+	case "backup", "restore":
+		choice.title = "从密码备份恢复"
+		choice.ext = "wfbak"
+		choice.filter = tr("拾景密码备份 (*.wfbak)") + "\x00*.wfbak\x00\x00"
+		if kind == "backup" {
+			choice.save = true
+			choice.title = "保存密码备份"
+			choice.name = "拾景.wfbak"
+		}
 	case "art-music":
 		choice.title = "选择本地背景音乐"
 		choice.filter = tr("音频文件 (*.mp3, *.wav)") + "\x00*.mp3;*.wav\x00\x00"
@@ -190,7 +199,10 @@ func chooseLocalFile(owner uintptr, kind, initial string) (string, error) {
 		return "", fmt.Errorf("文件选择失败 (0x%X)", code)
 	}
 	path := windows.UTF16ToString(buf)
-	if choice.ext != "" && !strings.EqualFold(filepath.Ext(path), ".json") {
+	if choice.ext == "wfbak" && !strings.EqualFold(filepath.Ext(path), ".wfbak") {
+		return "", fmt.Errorf("请选择 .wfbak 密码备份")
+	}
+	if choice.ext == "json" && !strings.EqualFold(filepath.Ext(path), ".json") {
 		return "", fmt.Errorf("请选择 .json 设置文件")
 	}
 	if kind == "image" {

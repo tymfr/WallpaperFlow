@@ -52,12 +52,13 @@ func aiRuntimeStart() {
 	portraitStart()
 	sensitiveStart()
 	tasteStart()
+	dnaStart()
 	c := aiSettings{Economy: true, Fullscreen: true, Battery: true}
 	if err := readJSON("ai-settings.json", &c); err != nil {
 		c = aiSettings{Economy: true, Fullscreen: true, Battery: true}
 		loadWarning = "AI 设置读取失败，已暂停自动分析。"
 	}
-	if c.Pair < 0 || c.Pair > 6 {
+	if c.Pair < 0 || c.Pair >= len(studioPairs) {
 		c.Pair = 0
 	}
 	if !slices.Contains([]string{"daily", "like", "explore"}, c.Play) {
@@ -99,6 +100,7 @@ func aiRuntimeStop() {
 	portraitInvalidate()
 	sensitiveFlags.Store(nil)
 	defer tasteStop()
+	defer dnaStop()
 	aiService.Lock()
 	cancel, done := aiService.cancel, aiService.done
 	aiService.Unlock()
@@ -171,7 +173,10 @@ func aiWaitReason(s aiState) string {
 		}
 	}
 	if s.Fullscreen {
-		_, full := foregroundRuleApp()
+		front, full := foregroundRuleApp()
+		if appMatches(meetingApps, front) {
+			return "会议应用在前台，已暂停"
+		}
 		var st uint32
 		hr, _, _ := shell.NewProc("SHQueryUserNotificationState").Call(uintptr(unsafe.Pointer(&st)))
 		if full || hr == 0 && (st == 3 || st == 4) {
@@ -486,7 +491,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			if wantChinese && (prior == nil || !prior.HasChinese) {
 				secondary = append(secondary, key)
 			}
-			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) {
+			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && contourMissing(digest) && !sensitivePending(digest)) {
 				indexed++
 				notify(i + 1)
 				continue

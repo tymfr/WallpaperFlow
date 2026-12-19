@@ -25,20 +25,22 @@ const (
 	checkMove
 	checkUndo
 	checkHistory
+	checkRebind
 )
 
 type healthUI struct {
 	reviewWindow
-	mode, rows   uintptr
-	inputs       [4]uintptr
-	filter, page int
-	filtered     []int
-	marked       map[int]bool
-	tickets      []string
-	report       healthReport
-	done         chan healthReport
-	cancel       context.CancelFunc
-	progress     atomic.Int64
+	mode, rows, root uintptr
+	roots            []string
+	inputs           [4]uintptr
+	filter, page     int
+	filtered         []int
+	marked           map[int]bool
+	tickets          []string
+	report           healthReport
+	done             chan healthReport
+	cancel           context.CancelFunc
+	progress         atomic.Int64
 }
 
 var healthView *healthUI
@@ -101,10 +103,13 @@ func setupHealth(h uintptr) {
 	u.button(checkOriginal, "预览原图", 568, 472, 108, 37)
 	u.button(checkReference, "预览参考", 682, 472, 112, 37)
 	u.button(checkMark, "勾选", 800, 472, 126, 37)
+	u.root = formCombo(h, 24, 553, 292, nil, 0)
+	u.refreshRoots()
+	u.button(checkRebind, "迁移目录", 323, 548, 127, 38)
 	u.button(checkHistory, "回收记录", 468, 548, 126, 38)
 	u.button(checkUndo, "撤销上次", 602, 548, 126, 38)
 	u.button(checkMove, "回收勾选项", 736, 548, 190, 38)
-	u.notice = tr("点击开始扫描，软件只读取索引和缩略图。")
+	u.notice = tr("检查下方目录或开始扫描，回收前请核对原图。")
 	u.refresh()
 }
 func (u *healthUI) preset(p healthPlan) {
@@ -144,6 +149,7 @@ func (u *healthUI) scan() error {
 		return errors.New("图库未启动")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	u.refreshRoots()
 	u.cancel = cancel
 	out := make(chan healthReport, 1)
 	u.done = out
@@ -268,6 +274,8 @@ func (u *healthUI) action(id uintptr) error {
 		closeHealth()
 	case id == checkRun:
 		return u.scan()
+	case id == checkRebind:
+		return u.rebind()
 	case id == checkMode:
 		mode := selected(u.mode)
 		if mode < len(healthPresets) {
@@ -350,7 +358,13 @@ func (u *healthUI) invalidateReport() {
 func (u *healthUI) paint(dc uintptr) {
 	box(dc, rect{0, 0, healthWidth, healthHeight}, bg, bg, 0)
 	label(dc, rect{24, 3, 300, 46}, tr("图库健康中心"), desk.title, ink, 0)
-	label(dc, rect{301, 5, 925, 43}, fmt.Sprintf(tr("待复核 %.1f MB    ·    其中完全重复 %.1f MB    ·    勾选 %d 张"), float64(u.report.possible)/(1<<20), float64(u.report.exact)/(1<<20), len(u.marked)), smallFont, teal, 2)
+	var markedBytes int64
+	for n := range u.marked {
+		if n >= 0 && n < len(u.report.entries) {
+			markedBytes += u.report.entries[n].size
+		}
+	}
+	label(dc, rect{301, 5, 925, 43}, fmt.Sprintf(tr("待复核 %.1f MB  ·  完全重复 %.1f MB  ·  勾选 %d 张 / %.1f MB"), float64(u.report.possible)/(1<<20), float64(u.report.exact)/(1<<20), len(u.marked), float64(markedBytes)/(1<<20)), smallFont, teal, 2)
 	label(dc, rect{24, 47, 164, 78}, tr("检查方案"), smallFont, muted, 0)
 	for i, name := range []string{"分辨率下限 %", "画面保留 %", "细节阈值", "相似距离"} {
 		x := int32(180 + i*148)
@@ -375,8 +389,8 @@ func (u *healthUI) paint(dc uintptr) {
 		}
 		label(dc, rect{576, 427, 911, 453}, desc, smallFont, muted, 0x4000)
 	}
-	box(dc, rect{24, 530, 926, 531}, studioLine, studioLine, 0)
-	studioWrap(dc, rect{24, 546, 459, 599}, u.notice, muted)
+	box(dc, rect{24, 543, 926, 544}, studioLine, studioLine, 0)
+	label(dc, rect{24, 515, 926, 544}, u.notice, smallFont, muted, 0x8000)
 }
 func healthProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := healthView; u != nil && u.h == h {

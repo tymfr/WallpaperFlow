@@ -353,7 +353,7 @@ func (a *aiAnalyzer) release() {
 		a.held = false
 	}
 }
-func (a *aiAnalyzer) close() { a.release(); a.db.close() }
+func (a *aiAnalyzer) close() { a.release(); a.db.close(); dnaFlush() }
 func (a *aiAnalyzer) enter() error {
 	if !a.held {
 		aiWaiting.Add(1)
@@ -384,7 +384,7 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		return r, e
 	}
 	needVision := !aiUnpack(f.Vision, r.Vector[:]) || len(f.Labels) == 0
-	needPortrait := a.people && (f.People == 0 || a.checkHead && !f.HeadChecked && f.People > 1)
+	needPortrait := (a.people || contourMissing(digest)) && (f.People == 0 || f.People == 2 && contourMissing(digest) || a.checkHead && !f.HeadChecked && f.People > 1)
 	if needVision || a.needNima && !f.HasNima || needPortrait {
 		begin := time.Now()
 		a.beforeDecode(path)
@@ -411,6 +411,9 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 					f.HeadChecked = true
 					f.People = uint8(1 + len(faces))
 					peopleTags = portraitLabels(faces)
+					if len(faces) == 1 && !portraitRisk(path, f.Labels) && !vaultHidden(path) {
+						dnaAnalyze(digest, img, faces)
+					}
 				}
 			}
 			if needVision {

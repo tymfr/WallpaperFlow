@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -98,6 +99,17 @@ func catThumbnail(path string, meta ...*catalogRow) (*image.RGBA, int, int, erro
 
 func catWriteThumb(dir, digest string, img *image.RGBA) (string, error) {
 	dest := filepath.Join(dir, digest+".jpg")
+	if localProtection.Load() {
+		var b bytes.Buffer
+		if err := jpeg.Encode(&b, img, &jpeg.Options{Quality: 85}); err != nil {
+			return "", err
+		}
+		key, err := thumbCipher(dir)
+		if err != nil {
+			return "", err
+		}
+		return dest, saveProtectedThumb(dest, key, b.Bytes())
+	}
 	if stat, err := os.Stat(dest); err == nil && stat.Size() > 0 {
 		return dest, nil
 	}

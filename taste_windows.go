@@ -28,10 +28,14 @@ type tasteAnswer struct {
 	Choice      int
 }
 type tasteFile struct {
-	Ratings   []photoRating `json:",omitempty"`
-	Portraits []tasteAnswer `json:",omitempty"`
-	Answers   []tasteAnswer
-	Feedback  []tasteVote
+	Daily       []tasteAnswer `json:",omitempty"`
+	Day         string        `json:",omitempty"`
+	Predictions [3][]int      `json:",omitempty"`
+	DailyStart  int           `json:",omitempty"`
+	Ratings     []photoRating `json:",omitempty"`
+	Portraits   []tasteAnswer `json:",omitempty"`
+	Answers     []tasteAnswer
+	Feedback    []tasteVote
 }
 type tasteModel struct {
 	file     tasteFile
@@ -89,7 +93,7 @@ func tasteStart() {
 	activeTaste.Store(nil)
 	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings) == 0 {
+	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {
@@ -123,11 +127,11 @@ func tasteLevels(choice int) (int, int) {
 // The saved profile keeps digest references only. Positive and negative
 // centroids are rebuilt from at most 40 comparisons and 96 explicit votes.
 func tasteTrain(f tasteFile) (*tasteModel, error) {
-	if len(f.Answers) > tasteRounds || len(f.Feedback) > 96 {
+	if len(f.Answers) > tasteRounds || len(f.Feedback) > 96 || len(f.Daily) > 40 {
 		return nil, errors.New("审美记录超出范围。")
 	}
 	m := &tasteModel{file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
-	for _, pair := range f.Answers {
+	for _, pair := range append(slices.Clone(f.Answers), f.Daily...) {
 		l, r := tasteLevels(pair.Choice)
 		m.votes[pair.Left] += l
 		m.votes[pair.Right] += r
@@ -221,6 +225,7 @@ func tasteStore(f tasteFile) error {
 	}
 	activePortrait.Store(p)
 	activeTaste.Store(m)
+	dnaLearn()
 	return nil
 }
 
@@ -362,6 +367,11 @@ func tasteChooseMode(pair [2]tastePhoto, choice int, portrait bool) error {
 	if choice < tasteLeft || choice > tasteSkip || pair[0].digest == "" || pair[1].digest == "" || pair[0].digest == pair[1].digest || len(f.Answers) >= tasteRounds {
 		return errors.New("请选择两张已分析的不同图片。")
 	}
+	mode := 0
+	if portrait {
+		mode = 1
+	}
+	recordPrediction(&f, mode, pair, choice, len(f.Answers))
 	f.Answers = append(slices.Clone(f.Answers), tasteAnswer{pair[0].digest, pair[1].digest, choice})
 	if portrait {
 		f.Answers, f.Portraits = f.Portraits, f.Answers

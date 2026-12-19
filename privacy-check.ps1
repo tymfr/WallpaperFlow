@@ -11,12 +11,12 @@ try{
  $roots=@($env:USERPROFILE,$env:LOCALAPPDATA,$PSScriptRoot,(Split-Path -Parent $PSScriptRoot))
  $deny=@($roots|Where-Object {$_ -and $_.Length -gt 4}|ForEach-Object { $_; $_.Replace('\','/');$_.Replace('\','\\') }|Select-Object -Unique)
  function Assert-PublicContent([string]$Name,[byte[]]$Bytes) {
-  if($Name -match '(^|/)(checks|dist|Data|logs|Backups|thumbs-v1|render|PrivateVault|Reports|\.env|\.codex|\.ssh|\.vscode)(/|$)|(\.bak|\.db|\.sqlite3?(-wal|-shm)?|\.jsonl?|\.log|\.pfx|\.pem|\.key|\.part|\.onnx|\.dat|\.zip|\.csv|\.exe|\.scr|\.msi|\.pyc|\.dmp)$'){throw 'Private artifacts are not allowed in the source tree'}
+  if($Name -match '(^|/)(checks|dist|Data|logs|Backups|thumbs-v1|render|PrivateVault|Reports|\.env|\.codex|\.ssh|\.vscode)(/|$)|(\.bak|\.db|\.sqlite3?(-wal|-shm)?|\.jsonl?|\.log|\.pfx|\.pem|\.key|\.part|\.onnx|\.dat|\.wfbak|\.zip|\.csv|\.exe|\.scr|\.msi|\.pyc|\.dmp)$'){throw 'Private artifacts are not allowed in the source tree'}
   if($known.ContainsKey($Name)){
     if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)) -ne $known[$Name]){throw 'Public media checksum mismatch'}
     return
   }
-  if($Name -notmatch '(\.(go|md|ps1|py|mod|sum|txt)$|^\.git(ignore|attributes)$|^\.githooks/pre-push$)' -or $Bytes.Length -gt 2MB -or $Bytes -contains 0){throw 'Unapproved file type or binary content'}
+  if($Name -notmatch '(\.(go|md|ps1|py|mod|sum|txt)$|^\.git(ignore|attributes)$|^\.githooks/pre-push$|^\.github/workflows/windows\.yml$)' -or $Bytes.Length -gt 2MB -or $Bytes -contains 0){throw 'Unapproved file type or binary content'}
   $text=[Text.UTF8Encoding]::new($false,$true).GetString($Bytes)
   foreach($root in $deny){if($text.Contains($root,[StringComparison]::OrdinalIgnoreCase)){throw 'User or workspace path detected'}}
   if($text -match '(?i)([A-Z]:[\\/]+Users[\\/]+(?!Public[\\/])[^\\/]+[\\/]+(AppData|Pictures|Desktop|Documents)|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[a-z0-9_]{32,}|gh[pousr]_[0-9a-zA-Z]{35,}|data:image/[a-z]+;base64,[a-z0-9+/]{80,})'){throw 'Private content signature detected'}
@@ -24,7 +24,7 @@ try{
     if($Name -notin 'privacy_network_windows.go','ai_download_windows.go','product_update_windows.go','internal/release/remote_windows.go' -and $text -match '"(net/http|net|net/smtp|winhttp.dll|wininet.dll|curl.exe)"'){throw 'Unreviewed network mechanism'}
     if($text -match 'http\.(Post|PostForm|MethodPost|MethodPut|MethodPatch)|"POST"|"PUT"'){throw 'Outbound method not permitted'}
     foreach($embed in [regex]::Matches($text,'(?m)^//go:embed\s+([^\r\n]+)')){
-      if($embed.Groups[1].Value.Trim() -notin 'internal/art/ai-prompts.txt','internal/art/laion-b32.f32','internal/art/yunet.bin','WallpaperFlow.ico','internal/art/welcome/*.jpg'){throw 'Unapproved embedded asset'}
+      if($embed.Groups[1].Value.Trim() -notin 'internal/art/ai-prompts.txt','internal/art/laion-b32.f32','internal/art/yunet.bin','internal/art/contour.bin','WallpaperFlow.ico','internal/art/welcome/*.jpg'){throw 'Unapproved embedded asset'}
     }
   }
  }

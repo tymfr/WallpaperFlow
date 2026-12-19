@@ -14,6 +14,27 @@ func flowIconOnly(id uintptr) bool {
 	return false
 }
 
+func deckColor() uintptr { return flowMix(0x091222, flowAccent(), 27) }
+
+// Sample the same low-resolution, already blurred wallpaper as the rail.
+// Parent and child HWNDs use a common origin, including across screen seams.
+func deckSurface(p []byte, r rect) {
+	base := deckColor()
+	glow := glass.visible() && !productLowEffects()
+	for y := r.Top; y < r.Bottom; y++ {
+		for x := r.Left; x < r.Right; x++ {
+			i := 4 * ((y-r.Top)*(r.Right-r.Left) + x - r.Left)
+			c := base
+			if glow && x >= 0 && y >= 0 && x < panelW && y < panelH {
+				j := 4 * ((y/5)*glassWidth + x/5)
+				q := glass.frame[j : j+3]
+				c = flowMix(base, uintptr(q[0])|uintptr(q[1])<<8|uintptr(q[2])<<16, 34)
+			}
+			p[i], p[i+1], p[i+2] = byte(c), byte(c>>8), byte(c>>16)
+		}
+	}
+}
+
 // The native buttons share the pixels beneath them. This keeps the playback
 // controls keyboard accessible without a rectangular background over the photo.
 func flowTransport(d drawItem) {
@@ -50,6 +71,9 @@ func flowTransport(d drawItem) {
 		}
 	}
 	accent := flowAccent()
+	if !flow.focus && id != idFlowFocus && id != idPickStar {
+		deckSurface(p, r)
+	}
 	hot := flowHot(d)
 	fill, fg := uintptr(0x0b1c30), uintptr(0xf4f7ff)
 	radius := float64(min(w, h))/2 - 1
@@ -234,10 +258,13 @@ func drawFlowButton(d drawItem) bool {
 		label(dc, r, glyph, desk.symbol, ink, 1)
 	case flowIconOnly(id):
 		flowTransport(d)
-	case id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idAppearance || id == idAdvanced || id == idSafe:
+	case id == idPairSettings || id == idPairNext || id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idAppearance || id == idAdvanced || id == idSafe:
 		glassButtonBase(d, bg)
 		fill, edge, fg := uintptr(bg), glassLine(), glassText()
 		s := editText(d.Window)
+		if id == idPairSettings {
+			s += "  ⌄"
+		}
 		if id == idFlowAdd {
 			s = "＋ " + s
 			fg = ink

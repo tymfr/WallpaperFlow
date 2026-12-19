@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"1.8.0", []string{"新增审美 DNA、每日训练与可清除的加密轮廓偏好。", "甄选分组、自然语言相册和图库迁移。", "多屏搭配、单图构图记忆与密码备份。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.3", []string{"双击总览图片全屏查看，按 F 切换铺满或完整显示。", "可保存个人评分，原 AI 分保留，偏好仅在本机学习。", "横图交给系统显示，竖图保留完整前景。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.2", []string{"双屏和多屏同览分别显示各张壁纸的 AI 评分。", "未分析的图片显示已有画质分。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.1", []string{"人像完整显示，竖图保留头顶和下巴。", "人像甄选新增头部贴边提醒。", "优化多屏构图、图库预览和画廊缩放。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -86,6 +87,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"新增审美 DNA、每日训练与可清除的加密轮廓偏好。":     "Taste DNA, daily comparisons and erasable encrypted contours.",
+		"甄选分组、自然语言相册和图库迁移。":             "Grouped picks, natural language albums and library relocation.",
+		"多屏搭配、单图构图记忆与密码备份。":             "Display pairing, per-photo framing and password backups.",
 		"双击总览图片全屏查看，按 F 切换铺满或完整显示。":     "Double-click to view full screen. Press F for fill or fit.",
 		"可保存个人评分，原 AI 分保留，偏好仅在本机学习。":    "Personal ratings retain original AI scores. Learning stays local.",
 		"横图交给系统显示，竖图保留完整前景。":            "Windows handles landscapes. Portraits remain fully visible.",

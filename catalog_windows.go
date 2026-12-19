@@ -25,6 +25,9 @@ type localCatalog struct {
 	mu               sync.RWMutex
 	db               *catDatabase
 	thumbs           string
+	thumbKey         *indexCipher
+	upgradeDone      chan struct{}
+	upgradeFailed    atomic.Bool
 	dirs             []string
 	rows             map[string]*catalogRow
 	paths            []string
@@ -76,6 +79,11 @@ func catalogStart(base string, dirs []string) error {
 		c.db.close()
 		return err
 	}
+	c.thumbKey = c.db.crypt
+	if c.thumbKey != nil {
+		c.upgradeDone = make(chan struct{})
+		go c.upgradeCache(base)
+	}
 	catalogLive.Store(c)
 	go c.run()
 	return nil
@@ -90,6 +98,9 @@ func catalogStop() {
 	}
 	close(c.stop)
 	<-c.done
+	if c.upgradeDone != nil {
+		<-c.upgradeDone
+	}
 	c.mu.Lock()
 	c.db.close()
 	c.db = nil

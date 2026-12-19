@@ -232,6 +232,8 @@ func (b *artBuilder) saverProgram(base string, paths []string) artProgram {
 			rc, _, _ := open.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&db.handle)), 1, 0)
 			if rc != 0 {
 				db.close()
+			} else if key, err := loadIndexCipher(base, false); err == nil {
+				db.crypt = key
 			}
 		}
 	}

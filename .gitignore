@@ -39,6 +39,7 @@ portable.flag
 *.npz
 *.bin
 !/internal/art/yunet.bin
+!/internal/art/contour.bin
 *.pyc
 __pycache__/
 .venv/
@@ -57,3 +58,4 @@ Desktop.ini
 /Reports/
 /PrivateVault/
 /Backups/
+*.wfbak

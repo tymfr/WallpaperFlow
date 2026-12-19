@@ -50,3 +50,9 @@ go test -race -count=1 -shuffle=on -timeout 8m ./...
 - 运行 build.ps1 进行本地构建。
 - 运行 release.ps1 从源码生成 MSI 和便携包，并校验打包结果。详见 [发布指南](release.md)。
 - 带 packaged 等构建标记的升级配对测试、长期稳定性检查可能需要本地保存的旧版安装包。旧版产物和原始测试记录不随源码分发。
+
+## 1.8.0 新增验证
+
+- `go test -count=1 -run 'Test(DNA|Fallback|Selection|SavedFrame|PairChoice|HomeControls|Privacy)' .` 检查本机学习、加密删除、独立便携副本校验、甄选和多屏构图。设置 WF_CROP_FIXTURE 指向公开的 NASA astronaut PNG，可验证真实模型推理。
+- `go test -tags recoverycheck -run '^TestPrivacyUpgradeScale$' .` 使用临时数据库验证迁移、读取和恢复。
+- `go test -tags releasecheck -run '^Test(Health20000|ReleaseProcessStartup|ReleaseDisplayLayout|ReleaseScaledDashboardText)$' .` 检查启动及不同缩放布局。Windows Server 持续集成不能代替客户机实测。

@@ -1,14 +1,22 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 正式版 1.2.3**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
+**Windows x64 正式版 1.8.0**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
-[下载最新版](https://github.com/tymfr/WallpaperFlow/releases/latest) · [1.2.3 安装包与便携包校验](https://github.com/tymfr/WallpaperFlow/releases/tag/v1.2.3)
+[下载最新版](https://github.com/tymfr/WallpaperFlow/releases/latest) · [1.8.0 安装包与便携包校验](https://github.com/tymfr/WallpaperFlow/releases/tag/v1.8.0)
 
 Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。当前版本未签名，下载后请按发布页说明核对 SHA-256。可选 AI 模型需另行获取。
 
 [快速构建](#快速构建) · [使用说明](#安装和首次使用) · [测试指南](TESTING.md) · [开源许可](LICENSE.md)
 
 WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos across monitors and virtual desktops, curate a local library, and optionally enable on-device AI search and scoring.
+
+## 1.8.0 让推荐逐步贴合你的选择
+
+- **AI 工作台 → 审美画像 → 我的审美 DNA**。可调节人物风格、服装、姿态、构图、环境、色彩、光线和轮廓权重。用每日 5 组对比训练偏好，查看预测一致率和撤销记录。服装、姿态等依赖对应标签，缺少时可手动补充。
+- **本机脸型偏好**。新用户默认关闭。开启后仅在本机计算，粗粒度轮廓比例使用 Windows 账户加密。可单独关闭或清除。请在 AI 工作台分析图库，或运行人像甄选。更多限制见 [AI 说明](AI.md)。
+- **全屏构图**。滚轮缩放、拖动位置，按 S 为当前图片和屏幕保存构图，按 D 还原。多屏支持主屏人像配副屏风景、同色系等搭配。
+- **图库管理**。甄选支持强度和数量限制、相似组择优与复核反馈。智能相册支持本地规则解析。图库迁移可以重新绑定已经移动的目录。
+- **隐私中心**。图库、AI 特征、甄选记录和缩略图逐步升级为本地加密存储。首次升级请预留额外磁盘空间。可另建密码备份，范围及限制见 [升级说明](release.md)。
 
 ## 1.2.3 全屏看图与个人评分
 
@@ -46,7 +54,7 @@ cd WallpaperFlow
 
 ## 安装和首次使用
 
-1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-1.2.3-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](release.md)。
+1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-1.8.0-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](release.md)。
 2. 安装完成后点击“打开拾景，设置第一张壁纸”，也可稍后从开始菜单打开。已有配置会直接沿用。要重新体验引导，请打开“轮换设置 → 初始向导”。
 3. 程序常驻系统托盘。点山景图标显示主窗口。点选一块屏幕，随后点大图右上角的爱心。右键托盘图标可只换一屏、锁定、收藏或切换到安全壁纸。
 4. 免安装时解压 `WallpaperFlow-portable.zip` 到可写目录再启动 `PhotoRotator.exe`。便携模式将设置保存在相邻的 Data 目录。不要同时启动两个版本。

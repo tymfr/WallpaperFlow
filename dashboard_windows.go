@@ -40,21 +40,15 @@ type deskLink struct {
 }
 
 var deskLinks = []deskLink{
-	{idOverview, "桌面总览", "\ue80f"},
-	{idJournal, "今日画报", "\ue8fd"},
-	{idArtGallery, "艺术画廊", "\ue7b4"},
-	{idLibrary, "我的图库", "\ueb9f"},
-	{idAlbums, "智能相册", "\ue8b7"},
-	{idFavorites, "我的收藏", "\ueb51"},
-	{idHistory, "播放历史", "\ue81c"},
-	{idAIStudio, "AI 工作台", "\ue945"},
+	{idOverview, "桌面", "\ue80f"},
+	{idJournal, "发现", "\ue8fd"},
+	{idLibrary, "图库", "\ueb9f"},
+	{idAIStudio, "AI", "\ue945"},
+	{idProductCenter, "工具", "\ue896"},
+	{idLayout, "设置", "\ue713"},
 	{idCurate, "图片甄选", "\ue71c"},
-	{idDedup, "重复管理", "\ue8c8"},
 	{idJobs, "任务中心", "\ue9d5"},
-	{idRules, "智能场景", "\ue823"},
 	{idPrivacyCenter, "隐私中心", "\ue72e"},
-	{idProductCenter, "资源中心", "\ue896"},
-	{idLayout, "轮换设置", "\ue713"},
 	{idHelp, "帮助与关于", "\ue897"},
 }
 
@@ -163,15 +157,12 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	desk.count = 0
 	desk.overview = nil
 	desk.setup = nil
+	button(idRailToggle, tr("折叠导航"), 12, 601, 42, 40)
 	for i, n := range deskLinks {
-		y := int32(73 + i*32)
-		if i >= 7 {
-			y += 6
+		button(n.id, tr(n.name), 12, 80, 160, 40)
+		if i < len(navGroups) {
+			button(idNavGroup+uintptr(i), tr(n.name)+" ›", 139, 80, 34, 40)
 		}
-		if i >= 11 {
-			y += 6
-		}
-		button(n.id, tr(n.name), 12, y, 160, 30)
 	}
 	button(idMini, tr("迷你视图"), 853, 14, 38, 38)
 	button(idHide, tr("隐藏到托盘"), 899, 14, 38, 38)
@@ -194,6 +185,8 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	home(idFlowFocus, "沉浸查看", 882, 81, 40, 40)
 	home(idJournalCover, "今日画报", 702, 440, 105, 32)
 	home(idFlowLibrary, "查看图库", 815, 440, 122, 32)
+	home(idPairNext, "只换此屏", 702, 440, 105, 32)
+	home(idPairSettings, "搭配策略", 815, 440, 122, 32)
 	for i := range flowQueueSize {
 		h := home(idFlowTile+uintptr(i), "等待壁纸", 201+int32(i)*150, 478, 138, 68)
 		user.NewProc("EnableWindow").Call(h, 0)
@@ -249,6 +242,9 @@ func showDeskPage(settings bool) {
 	for _, h := range desk.overview {
 		deskShow(h, !settings)
 	}
+	flow.hidden = false
+	flow.lastMove = time.Now()
+	layoutHome()
 	desk.count = 0
 	layoutMonitors()
 	if mainWindow != 0 {
@@ -278,7 +274,7 @@ func layoutMonitors() {
 		w = 92
 	}
 	pair := controlID(idFlowPair)
-	xPair := int32(201) + int32(k)*(w+4)
+	xPair := hero.Left + int32(k)*(w+4)
 	deskShow(pair, k > 1 && !desk.settings)
 	if k <= 1 {
 		flow.pair = false
@@ -294,13 +290,14 @@ func layoutMonitors() {
 			deskShow(h, false)
 			continue
 		}
-		x := 201 + int32(i)*(w+4)
+		x := hero.Left + int32(i)*(w+4)
 		user.NewProc("SetWindowPos").Call(h, 0, uintptr(x), 14, uintptr(w), 38, 4|swpNoActivate|swpShow)
 		setText(h, fmt.Sprintf(tr("显示器 %d"), desk.offset+i+1))
 	}
+	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
-	for _, h := range []uintptr{journalWindow(), productCenterWindow(), tasteWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
+	for _, h := range []uintptr{journalWindow(), productCenterWindow(), tasteWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}
@@ -361,6 +358,7 @@ func deskCommand(id uintptr) (bool, error) {
 	case idDeskScreen, idDeskScreen + 1, idDeskScreen + 2:
 		flow.pair = false
 		desk.selected = desk.offset + int(id-idDeskScreen)
+		layoutPairActions()
 		if mainWindow != 0 {
 			user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
 		}
@@ -403,6 +401,9 @@ func drawDeskControl(d drawItem) bool {
 	if drawFlowButton(d) {
 		return true
 	}
+	if drawNavButton(d) {
+		return true
+	}
 	for _, link := range deskLinks {
 		if link.id != id {
 			continue
@@ -427,8 +428,12 @@ func drawDeskControl(d drawItem) bool {
 		if active {
 			box(dc, rect{0, 6, 4, r.Bottom - 6}, flowInk(), flowInk(), 2)
 		}
-		label(dc, rect{10, 0, 45, r.Bottom}, link.icon, desk.symbol, fg, 1)
-		label(dc, rect{50, 0, 158, r.Bottom}, editText(d.Window), font, fg, 0x8000)
+		if appearance.CompactRail {
+			label(dc, r, link.icon, desk.symbol, fg, 1)
+		} else {
+			label(dc, rect{8, 0, 43, r.Bottom}, link.icon, desk.symbol, fg, 1)
+			label(dc, rect{48, 0, r.Right, r.Bottom}, editText(d.Window), font, fg, 0x8000)
+		}
 		return true
 	}
 	return false
@@ -440,14 +445,7 @@ func paintDashboard(dc uintptr) {
 		return
 	}
 	glassBase(dc)
-	drawBrand(dc, 19, 23)
-	label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
-	label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
-	for _, y := range []int32{299, 433, 599} {
-		box(dc, rect{22, y, 161, y + 1}, glassLine(), glassLine(), 0)
-	}
-	box(dc, rect{24, 613, 32, 621}, flowInk(), flowInk(), 4)
-	label(dc, rect{43, 596, 179, 638}, "v"+productVersion, smallFont, glassText(), 0)
+	paintRail(dc)
 	if desk.settings {
 		title := tr("轮换设置")
 		label(dc, rect{211, 15, 511, 53}, title, desk.title, ink, 0)
@@ -464,7 +462,7 @@ func paintDashboard(dc uintptr) {
 	if note == "" {
 		note = tr("选择屏幕后可以收藏当前壁纸")
 	}
-	if !desk.settings && flow.hot != 0 && flowIconOnly(childID(flow.hot)) {
+	if flow.hot != 0 && (flowIconOnly(childID(flow.hot)) || appearance.CompactRail) {
 		note = editText(flow.hot)
 	}
 	if loadWarning != "" {
@@ -478,8 +476,8 @@ func paintDashboard(dc uintptr) {
 	} else if keysProblem != nil {
 		note = "快捷键未启用，请打开高级设置。"
 	}
-	box(dc, rect{212, 601, 932, 602}, glassLine(), glassLine(), 0)
-	label(dc, rect{214, 604, 698, 646}, note, smallFont, glassText(), 0x8000)
+	box(dc, rect{hero.Left + 11, 601, 932, 602}, glassLine(), glassLine(), 0)
+	label(dc, rect{hero.Left + 13, 604, 698, 646}, note, smallFont, glassText(), 0x8000)
 	if !privateMode() {
 		label(dc, rect{702, 604, 932, 646}, jobsSummary(), smallFont, flowInk(), 2|0x8000)
 	}
@@ -526,6 +524,7 @@ func deskTick() {
 			return
 		}
 		layoutMonitors()
+		hideDeckIfIdle()
 		user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -62,6 +63,9 @@ func openJobData(base string) (*catDatabase, error) {
 	return d, nil
 }
 func saveDecision(d *catDatabase, id string, r jobRecord) error {
+	return writeJobRecord(d, id, r, true)
+}
+func writeJobRecord(d *catDatabase, id string, r jobRecord, cache bool) error {
 	b, e := json.Marshal(r)
 	if e != nil {
 		return e
@@ -70,7 +74,7 @@ func saveDecision(d *catDatabase, id string, r jobRecord) error {
 	if e = d.query("INSERT OR REPLACE INTO reports(job,path,reason,record,score) VALUES(?,?,?,?,?)", nil, id, path, r.Reason, string(b), fmt.Sprint(r.score())); e != nil {
 		return e
 	}
-	if r.Reason != resultFailure {
+	if cache && r.Reason != resultFailure {
 		return d.query("INSERT OR REPLACE INTO decisions VALUES(?,?,?)", nil, r.Rules, path, string(b))
 	}
 	return nil
@@ -117,6 +121,12 @@ func jobRulesKey(s jobSpec, screens []renderSize) string {
 	s.Source = ""
 	s.Retry = ""
 	s.Full = false
+	// Re-rank cached candidates when only the count or grouping changes.
+	if s.aiEnabled() {
+		s.MaxPicks, s.Series = 0, false
+	} else if s.pickRanked() {
+		s.MaxPicks, s.Series = 1, false
+	}
 	b, _ := json.Marshal(s)
 	key := fmt.Sprintf("q2-%s-%v", b, screens)
 	if s.aiEnabled() {
@@ -161,6 +171,8 @@ func jobImage(path string, s jobSpec, screens []renderSize, r *jobRecord) error 
 		case s.SkipFlat && flat:
 			r.Reason = resultReject
 			r.Error = "接近纯色"
+		case !s.aiEnabled() && r.rejectQuality(s):
+			return nil
 		case !s.aiEnabled() && r.Quality.Score < s.Quality.Minimum:
 			r.Reason = resultReject
 			r.Error = "评分低于门槛"
@@ -239,7 +251,7 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 		if err != nil {
 			return err
 		}
-		if old.current(info, e.rules) {
+		if old.current(info, e.rules) && !(old.AI != nil && portraitTag(old.AI.Tags) && !slices.Contains(old.AI.Tags, "合影") && contourMissing(old.Digest) && !sensitivePending(old.Digest)) {
 			*r = old
 			if e.spec.aiEnabled() && r.AI != nil {
 				var read *catDatabase
@@ -255,6 +267,8 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 				if r.rescorePick(e.spec, read, e.samples) {
 					return nil
 				}
+			} else if e.spec.pickRanked() && (r.Reason == resultCopy || r.Reason == resultDuplicate || r.Reason == resultReview || r.Error == pickQuota) {
+				r.Reason, r.Error = resultCandidate, ""
 			} else if r.Reason == resultWeak {
 				r.Reason = resultCandidate
 				r.Similar = ""
@@ -295,7 +309,7 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 	if dup {
 		r.Reason = resultDuplicate
 		r.Target, err = jobFileInfo(e.index.seen[digest])
-		if err != nil || !e.spec.aiEnabled() {
+		if err != nil || !e.spec.aiEnabled() && !e.spec.pickRanked() {
 			return err
 		}
 	}

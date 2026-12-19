@@ -721,12 +721,12 @@ func drawThumb(canvas uintptr, path string, r rect) {
 	if path == "" {
 		return
 	}
-	var img uintptr
-	result, _, _ := gdip.NewProc("GdipLoadImageFromFile").Call(uintptr(unsafe.Pointer(wide(path))), uintptr(unsafe.Pointer(&img)))
-	if result != 0 {
+	b, err := renderOpen(path, true)
+	if err != nil {
 		return
 	}
-	defer gdip.NewProc("GdipDisposeImage").Call(img)
+	defer b.close()
+	img := b.h
 	var w, h uint32
 	gdip.NewProc("GdipGetImageWidth").Call(img, uintptr(unsafe.Pointer(&w)))
 	gdip.NewProc("GdipGetImageHeight").Call(img, uintptr(unsafe.Pointer(&h)))

@@ -54,9 +54,13 @@ const (
 	jAIPick
 	jModelPick
 	jSavePick
+	jLevel
+	jInclude
+	jExclude
 )
 
 var jobView struct {
+	level, maxPicks, series                                                     uintptr
 	ai, aiHelp                                                                  uintptr
 	criteria                                                                    [7]uintptr
 	aiSelected                                                                  bool
@@ -167,8 +171,12 @@ func setupJobs(h uintptr) {
 	jobView.flat = check("跳过近纯色", 22, 193, 158)
 	jobView.best = check("相似组优先最高分", 193, 193, 219)
 	jobView.review = check("先复核，再复制", 432, 193, 280)
-	head("评分权重", 22, 236, 111)
-	label("各项 0–100，自动按比例折算。分析任务只生成报告。", 141, 237, 605)
+	label("甄选强度", 22, 235, 90)
+	jobView.level = combo(jLevel, pickLevels, 117, 231, 120)
+	label("上限（0 不限）", 250, 235, 127)
+	jobView.maxPicks = edit(382, 231, 85)
+	jobView.series = check("同组写真择优", 485, 231, 163)
+	label("权重 ↓", 666, 235, 90)
 	for i, name := range qualityCriteria {
 		x := int32(22 + i*106)
 		jobView.criteria[i] = label(name, x, 269, 104)
@@ -194,11 +202,13 @@ func setupJobs(h uintptr) {
 	btn(jReport, "导出明细", 641, 101, 115)
 	jobView.report = list(jSource, 22, 154, 734, 210)
 	jobView.detail = makeControl("EDIT", "", 0xa10844, 22, 375, 734, 115, 0)
-	btn(jPreview, "全屏预览", 22, 512, 112)
-	btn(jApprove, "复制所选", 142, 512, 122)
-	btn(jApproveAll, "通过全部待复核", 272, 512, 166)
-	btn(jSavePick, "保存虚拟相册", 446, 512, 152)
-	btn(jDuplicate, "管理重复图片", 606, 512, 150)
+	btn(jPreview, "全屏预览", 22, 512, 107)
+	btn(jInclude, "补选", 137, 512, 77)
+	btn(jExclude, "去选", 222, 512, 77)
+	btn(jApprove, "复制所选", 307, 512, 115)
+	btn(jApproveAll, "通过全部待复核", 430, 512, 162)
+	btn(jSavePick, "保存虚拟相册", 600, 512, 156)
+	label("补选和去选仅更新待复核名单。开启自动学习后，AI 会参考你的选择。", 22, 558, 734)
 	loadJobSpec(jobs.Defaults)
 	resetJobMenus()
 	jobPage(0)
@@ -233,6 +243,9 @@ func resetJobMenus() {
 }
 func loadJobSpec(spec jobSpec) {
 	setSelection(jobView.ai, spec.AI)
+	setSelection(jobView.level, spec.Selectivity)
+	setTick(jobView.series, spec.Series)
+	setText(jobView.maxPicks, strconv.Itoa(spec.MaxPicks))
 	switchPickMode(false)
 	if spec.Source != "" {
 		setText(jobView.src, spec.Source)
@@ -258,6 +271,12 @@ func readJobSpec() (jobSpec, error) {
 	spec.Quality.Best = ticked(jobView.best)
 	spec.Quality.Review = ticked(jobView.review)
 	var err error
+	spec.Selectivity = selected(jobView.level)
+	spec.Series = ticked(jobView.series)
+	spec.MaxPicks, err = strconv.Atoi(editText(jobView.maxPicks))
+	if err != nil {
+		return spec, errors.New("请核对甄选强度和数量上限（0–1000000）。")
+	}
 	spec.Quality.Minimum, err = strconv.Atoi(editText(jobView.cutoff))
 	if err != nil {
 		return spec, errors.New("请填写最低分。")
@@ -571,7 +590,7 @@ func manageJobReport(ctx context.Context, base, id, path string) error {
 				var r jobRecord
 				err = json.Unmarshal([]byte(row), &r)
 				next := catKey(r.Source.Path)
-				if next <= last {
+				if d.pathOrder(next) <= d.pathOrder(last) {
 					err = errors.New("任务明细排序异常")
 				}
 				last = next

@@ -46,8 +46,8 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 		c.protected = photo.protected
 		c.tone = flowSample(p)
 		c.mist = photo.mist
-		if !flow.focus {
-			flowShade(p, int(w), int(h), tile)
+		if tile {
+			flowShade(p, int(w), int(h), true)
 		}
 		c.pixels = p
 		if c.old != nil {
@@ -99,7 +99,20 @@ func flowShade(p []byte, w, h int, tile bool) {
 func flowPhoto(dc uintptr, r rect, c *deskPreview, rad int32, tile bool) {
 	p := flowFrame(c)
 	if len(p) > 0 {
-		flowRound(dc, r, rad, func() { flowBlit(dc, r.Left, r.Top, c.w, c.h, p) })
+		flowRound(dc, r, rad, func() {
+			flowBlit(dc, r.Left, r.Top, c.w, c.h, p)
+			if !tile && !flow.focus && !flow.hidden {
+				rows := min(int32(144), c.h)
+				if c.shaded == nil || len(c.old) > 0 {
+					c.shaded = append(c.shaded[:0], p[(c.h-rows)*c.w*4:]...)
+					flowShade(c.shaded, int(c.w), int(rows), false)
+				}
+				flowBlit(dc, r.Left, r.Bottom-rows, c.w, rows, c.shaded)
+				if len(c.old) > 0 {
+					c.shaded = nil
+				}
+			}
+		})
 		return
 	}
 	box(dc, r, 0x182638, 0x233348, rad)
@@ -188,7 +201,7 @@ func paintOverview(dc uintptr) {
 	if flow.focus {
 		box(dc, rect{0, 0, panelW, panelH}, 0x080d15, 0x080d15, 0)
 	}
-	if !glass.visible() && !flow.focus && !appearance.NoGlow && !privateMode() && !productLowEffects() {
+	if !glass.visible() && !flow.focus && !appearance.Minimal && !appearance.NoGlow && !privateMode() && !productLowEffects() {
 		for j := int32(10); j > 0; j-- {
 			c := flowMix(themeColor(bg), flowAccent(), uintptr(2*(11-j)))
 			box(dc, flowInset(hero, -j), c, c, 16+j)
@@ -222,6 +235,8 @@ func paintOverview(dc uintptr) {
 		return
 	}
 	flowPrepare()
+	left := hero.Left
+	dx := (left - 201) / 2
 	state := tr("已暂停")
 	if rotating() {
 		state = tr("正在轮换")
@@ -233,43 +248,59 @@ func paintOverview(dc uintptr) {
 		state = tr("安全模式")
 	}
 	if len(panels) == 1 {
-		box(dc, rect{218, 83, 329, 116}, 0x102335, 0x334959, 17)
-		box(dc, rect{231, 97, 238, 104}, flowAccent(), flowAccent(), 4)
-		label(dc, rect{244, 83, 321, 116}, state, smallFont, white, 1)
-	}
-	if p := flowPath(desk.selected); p != "" {
-		if len(panels) == 1 {
-			immersiveBadge(dc, p, 337, 83)
-		}
-		label(dc, rect{222, 354, 440, 392}, flowCaption(p), desk.title, white, 0x8000)
-		dir := albumPlayingName()
-		if dir == "" {
-			dir = filepath.Base(filepath.Dir(p))
-		}
-		if desk.selected < len(displays.screens) {
-			b := displays.screens[desk.selected].bounds
-			label(dc, rect{223, 391, 312, 419}, dir, smallFont, 0xe1e9f5, 0x8000)
-			label(dc, rect{318, 391, 445, 419}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+		box(dc, rect{left + 17, 83, left + 128, 116}, 0x102335, 0x334959, 17)
+		box(dc, rect{left + 30, 97, left + 37, 104}, flowAccent(), flowAccent(), 4)
+		label(dc, rect{left + 43, 83, left + 120, 116}, state, smallFont, white, 1)
+		if p := flowPath(desk.selected); p != "" {
+			immersiveBadge(dc, p, left+136, 83)
 		}
 	}
-	timer, remaining := flowProgress()
-	caption := tr("下次切换")
-	if !rotating() || flowLocked() {
-		caption = state
-		timer = "—"
-		remaining = 0
+	if !flow.hidden {
+		deck := rect{434 + dx, 355, 705 + dx, 421}
+		box(dc, deck, deckColor(), flowMix(deckColor(), flowAccent(), 78), 33)
+		if glass.visible() && !productLowEffects() {
+			deck = flowInset(deck, 1)
+			w, h := deck.Right-deck.Left, deck.Bottom-deck.Top
+			p := make([]byte, w*h*4)
+			deckSurface(p, deck)
+			flowRound(dc, deck, 32, func() { flowBlit(dc, deck.Left, deck.Top, w, h, p) })
+		}
+		if p := flowPath(desk.selected); p != "" {
+			label(dc, rect{left + 21, 354, 427 + dx, 392}, flowCaption(p), desk.title, white, 0x8000)
+			dir := albumPlayingName()
+			if dir == "" {
+				dir = filepath.Base(filepath.Dir(p))
+			}
+			if desk.selected < len(displays.screens) {
+				b := displays.screens[desk.selected].bounds
+				label(dc, rect{left + 22, 391, 301 + dx, 419}, dir, smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{307 + dx, 391, 433 + dx, 419}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+			}
+		}
+		timer, remaining := flowProgress()
+		caption := tr("下次切换")
+		if !rotating() || flowLocked() {
+			caption = state
+			timer = "—"
+			remaining = 0
+		}
+		label(dc, rect{705, 357, 866, 390}, timer, desk.number, white, 2)
+		label(dc, rect{705, 387, 866, 415}, caption, smallFont, 0xe1e9f5, 2)
+		flowRing(dc, 879, 369, remaining)
+		if remaining > 0 {
+			width := int(919 - left - 20)
+			studioBar(dc, rect{left + 20, 425, 919, 428}, int((1-remaining)*float64(width)), width, 0x405265, flowAccent())
+		}
 	}
-	label(dc, rect{705, 357, 866, 390}, timer, desk.number, white, 2)
-	label(dc, rect{705, 387, 866, 415}, caption, smallFont, 0xe1e9f5, 2)
-	flowRing(dc, 879, 369, remaining)
-	if remaining > 0 {
-		studioBar(dc, rect{221, 425, 919, 428}, int((1-remaining)*698), 698, 0x405265, flowAccent())
+	label(dc, rect{left + 1, 439, left + 90, 473}, tr("接下来"), boldFont, ink, 0)
+	if len(panels) > 1 {
+		label(dc, rect{left + 91, 440, 690, 473}, pairCaption(), smallFont, flowInk(), 0x8000)
+		return
 	}
-	label(dc, rect{202, 439, 302, 473}, tr("接下来"), boldFont, ink, 0)
 	if !privateMode() {
 		total, curated := catalogStats()
 		info := fmt.Sprintf("%s %d   ·   %s %d   ·   %s %d   ·   %s %d", tr("今日已欣赏"), playedToday(time.Now()), tr("图库"), total, tr("收藏"), len(prefs.Favorites), tr("已甄选"), curated)
-		label(dc, rect{290, 440, 696, 473}, info, smallFont, glassText(), 0x8000)
+		label(dc, rect{left + 89, 440, 696, 473}, info, smallFont, glassText(), 0x8000)
 	}
 }
 func flowControlRect(h uintptr) rect {

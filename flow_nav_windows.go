@@ -1,0 +1,277 @@
+package main
+
+import (
+	"fmt"
+	"time"
+)
+
+const (
+	idRailToggle = 4630 + iota
+	idPairNext
+	idPairSettings
+	idForYou
+	idNavSearch
+	idNavTaste
+	idNavGroup
+)
+
+type navItem struct {
+	id    uintptr
+	label string
+}
+
+var navGroups = [][]navItem{
+	{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
+	{{idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
+	{{idLibrary, "我的图库"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
+	{{idAIStudio, "AI 工作台"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idNavTaste, "审美学习"}},
+	{{idProductCenter, "资源中心"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
+	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
+}
+
+func railWidth() int32 {
+	if appearance.CompactRail {
+		return 68
+	}
+	return 184
+}
+func moveHome(id uintptr, x, y, w, h int32) {
+	user.NewProc("SetWindowPos").Call(controlID(id), 0, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 4|swpNoActivate)
+}
+func layoutHome() {
+	hero.Left = railWidth() + 17
+	for i, n := range deskLinks {
+		x, y, width := int32(12), int32(78+48*i), int32(160)
+		primary := i < len(navGroups)
+		if primary {
+			width -= 34
+		} else {
+			y += 44
+		}
+		if appearance.CompactRail {
+			x, width = 10, 48
+		}
+		moveHome(n.id, x, y, width, 42)
+		deskShow(controlID(n.id), true)
+		if primary {
+			id := idNavGroup + uintptr(i)
+			moveHome(id, 138, y, 34, 42)
+			deskShow(controlID(id), !appearance.CompactRail)
+		}
+	}
+	deskShow(controlID(idRailToggle), true)
+	title := "折叠导航"
+	if appearance.CompactRail {
+		title = "展开导航"
+	}
+	flowSetCaption(idRailToggle, tr(title))
+	width := hero.Right - hero.Left
+	for i := range flowQueueSize {
+		a, b := int32(i)*(width+12)/flowQueueSize, int32(i+1)*(width+12)/flowQueueSize
+		moveHome(idFlowTile+uintptr(i), hero.Left+a, 478, b-a-12, 68)
+	}
+	for i, id := range []uintptr{idDisplaySettings, idMedia, idAppearance, idOptions, idAdvanced, idSafe} {
+		a, b := int32(i)*(width+12)/6, int32(i+1)*(width+12)/6
+		moveHome(id, hero.Left+a, 554, b-a-12, 38)
+	}
+	layoutTransport()
+}
+func layoutTransport() {
+	dx := (hero.Left - 201) / 2
+	for i, id := range []uintptr{idFlowLock, idPrev, idStart, idNext, idPeek} {
+		if id == idStart {
+			moveHome(id, 542+dx, 361, 54, 54)
+			continue
+		}
+		moveHome(id, []int32{445, 491, 0, 607, 653}[i]+dx, 366, 40, 44)
+	}
+}
+func layoutPairActions() {
+	if mini.active || flow.focus {
+		return
+	}
+	show := !desk.settings && flow.pair
+	deskShow(controlID(idPairSettings), show)
+	deskShow(controlID(idPairNext), show && !mirrorMode() && !panoramaActive())
+	deskShow(controlID(idJournalCover), !desk.settings && !show)
+	deskShow(controlID(idFlowLibrary), !desk.settings && !show)
+}
+func paintRail(dc uintptr) {
+	if appearance.CompactRail {
+		drawBrand(dc, 14, 23)
+	} else {
+		drawBrand(dc, 19, 23)
+		label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
+		label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
+		label(dc, rect{26, 370, 170, 403}, tr("常用工具"), smallFont, glassText(), 0)
+		label(dc, rect{61, 601, 175, 641}, "v"+productVersion, smallFont, glassText(), 0)
+	}
+	for _, y := range []int32{366, 596} {
+		box(dc, rect{17, y, railWidth() - 17, y + 1}, glassLine(), glassLine(), 0)
+	}
+}
+func drawNavButton(d drawItem) bool {
+	id := uintptr(d.ID)
+	if id != idRailToggle && (id < idNavGroup || id >= idNavGroup+uintptr(len(navGroups))) {
+		return false
+	}
+	glyph := "\ue76c"
+	if id == idRailToggle {
+		glyph = "\ue700"
+	}
+	glassButtonBase(d, flowRail())
+	fg := glassText()
+	if flowHot(d) {
+		box(d.DC, d.Bounds, flowWash(), flowWash(), 10)
+		fg = flowInk()
+	}
+	label(d.DC, d.Bounds, glyph, desk.symbol, fg, 1)
+	return true
+}
+
+func navPopup(button uintptr, items []navItem, checked map[uintptr]bool) uintptr {
+	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
+	if menu == 0 {
+		return 0
+	}
+	defer user.NewProc("DestroyMenu").Call(menu)
+	for _, item := range items {
+		var flags uintptr
+		if item.id == 0 {
+			flags = 0x800
+		}
+		if checked[item.id] {
+			flags |= 8
+		}
+		menuItem(menu, item.id, item.label, flags)
+	}
+	bounds := windowBounds(controlID(button))
+	id, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(bounds.Left), uintptr(bounds.Bottom), 0, mainWindow, 0)
+	return id
+}
+func saveHome(a appearanceSettings) error {
+	pending := a
+	var stored appearanceSettings
+	if readJSON("appearance.json", &stored) == nil {
+		pending.Language = stored.Language
+	}
+	if err := atomicJSON(dataPath("appearance.json"), pending); err != nil {
+		return err
+	}
+	appearance = a
+	glass.clear()
+	showDeskPage(desk.settings)
+	repaintTheme()
+	return nil
+}
+func navCommand(id uintptr) (bool, error) {
+	if id >= idNavGroup && id < idNavGroup+uintptr(len(navGroups)) {
+		if picked := navPopup(id, navGroups[id-idNavGroup], nil); picked != 0 {
+			return true, command(picked)
+		}
+		return true, nil
+	}
+	switch id {
+	case idRailToggle:
+		a := appearance
+		a.CompactRail = !a.CompactRail
+		return true, saveHome(a)
+	case idPairNext:
+		if privateMode() || !flow.pair || panoramaActive() || mirrorMode() {
+			return true, nil
+		}
+		return true, singleScreen(desk.selected, "")
+	case idPairSettings:
+		return true, pairPopup()
+	case idForYou, idNavSearch, idNavTaste:
+		if privateMode() || needsSetup {
+			return true, command(idAIStudio)
+		}
+		if e := openAIDesk(); e != nil {
+			return true, e
+		}
+		if id == idForYou {
+			studio.setTab(adPicks)
+			return true, studio.action(adLike)
+		}
+		if id == idNavTaste {
+			studio.setTab(adTaste)
+		} else {
+			studio.setTab(adSearch)
+		}
+		return true, nil
+	}
+	return false, nil
+}
+func pairPopup() error {
+	items := []navItem{{1, "等分"}, {2, "突出选中屏幕"}, {3, "按显示器比例"}, {0, ""}}
+	checked := map[uintptr]bool{uintptr(1 + appearance.PanelRatio): true}
+	if !privateMode() && !mirrorMode() && !panoramaActive() {
+		for i, name := range studioPairs {
+			items = append(items, navItem{uintptr(10 + i), name})
+		}
+		checked[uintptr(10+aiPairMode())] = true
+	}
+	action := navPopup(idPairSettings, items, checked)
+	if action >= 10 && !privateMode() && !vaultLocked() {
+		return aiSetPair(int(action) - 10)
+	}
+	if action >= 1 && action <= 3 {
+		a := appearance
+		a.PanelRatio = int(action) - 1
+		return saveHome(a)
+	}
+	return nil
+}
+func pairCaption() string {
+	if privateMode() || mirrorMode() || panoramaActive() {
+		return tr("调整比例")
+	}
+	mode := aiPairMode()
+	desc := tr("色彩和谐")
+	if mode > 0 && mode < len(studioPairs) {
+		desc = tr(studioPairs[mode])
+	}
+	score := "—"
+	if n, ok := currentPairScore(); ok {
+		score = fmt.Sprint(n)
+	}
+	return tr("搭配分") + "  " + score + "    ·    " + desc
+}
+
+var deckIDs = []uintptr{idPrev, idNext, idPeek, idStart, idFlowLock}
+
+func setDeckHidden(hidden bool) {
+	if flow.hidden == hidden || desk.settings || flow.focus || mini.active {
+		return
+	}
+	flow.hidden = hidden
+	for _, id := range deckIDs {
+		deskShow(controlID(id), !hidden)
+	}
+	user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
+}
+func hideDeckIfIdle() {
+	if !rotating() {
+		setDeckHidden(false)
+		return
+	}
+	if flow.hidden || desk.settings || flow.focus || time.Since(flow.lastMove) < 3*time.Second || len(desk.previews[0].pixels) == 0 {
+		return
+	}
+	focus, _, _ := user.NewProc("GetFocus").Call()
+	for _, id := range deckIDs {
+		h := controlID(id)
+		// Respect keyboard focus cues. Mouse-activated buttons also get
+		// focus, but should not pin the deck after the pointer leaves.
+		if flow.hot == h || focus == h && send(h, 0x129, 0, 0)&1 == 0 {
+			return
+		}
+	}
+	setDeckHidden(true)
+}
+func init() {
+	for zh, en := range map[string]string{"沉浸 · 跟随壁纸": "Immersive · wallpaper", "极简": "Minimal", "常用工具": "Quick access", "折叠导航": "Collapse sidebar", "展开导航": "Expand sidebar", "桌面": "Desktop", "发现": "Discover", "图库": "Library", "工具": "Tools", "设置": "Settings", "播放或暂停": "Play or pause", "审美学习": "Taste learning"} {
+		english[zh] = en
+	}
+}

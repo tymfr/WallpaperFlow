@@ -65,3 +65,11 @@ AI 工作台同时展示画质绝对分、含个人偏好的综合分和已分�
 - [LAION Aesthetics V1](https://github.com/LAION-AI/aesthetic-predictor) 采用配套 B/32 评分参数。见 [许可声明](NOTICE.md)。
 - [idealo NIMA](https://github.com/idealo/image-quality-assessment) 技术评分模型约 13 MB，从 Keras 转换为单图 FP32 ONNX。见标准包内 LICENSE-idealo.txt。
 - [Chinese-CLIP RN50](https://huggingface.co/OFA-Sys/chinese-clip-rn50) 图像、文本和词表合计约 78.8 MB。已将原始权重拆分并按通道量化，保留部分高精度权重。[上游词表](https://github.com/OFA-Sys/Chinese-CLIP)保持原样。见中文包内 LICENSE-Apache-2.0.txt 与 LICENSE-Chinese-CLIP.txt。
+
+## 可选的本机轮廓偏好
+
+在「AI 工作台 → 审美画像 → 我的审美 DNA」中主动开启。手选样本会跳过各级「甄选」目录。YuNet 检测到单人后，Intel 35 点模型用正方形 60 × 60 输入估计关键点。仅保留按 2% 量化的下半脸长度、两处下颌宽度和唇到下巴的距离比例。原始坐标和临时面部像素不会写入轮廓库。该功能不识别身份。
+
+脸太小、多人、接近边界或左右明显不对称时不采用结果。遮挡、光线和拍摄角度仍会影响判断。参考图和明确的评分调整、二选一会改变正负参考均值。轮廓与标签加起来最多调整 20 点偏好分。调低某张图片的原评分会提供负反馈，个人评分优先。预测一致率针对有明确偏向的二选一，样本很少时波动可能较大。
+
+关闭功能会停止提取和使用，清除会删除本机轮廓库并关闭功能。智能构图仍可在内存中检测人物位置。加密文件依赖当前 Windows 账户。图片内容摘要用于匹配缓存，不会发送给远端。首次使用时请等待分析或甄选结束。

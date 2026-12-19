@@ -33,7 +33,7 @@ var pickWeights = [7]int{30, 15, 15, 10, 10, 10, 10}
 
 func (s jobSpec) aiEnabled() bool { return s.AI != pickOff && s.Approval == "" }
 func (s jobSpec) pickRanked() bool {
-	return s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
+	return s.Approval == "" && (s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
 }
 func (s jobSpec) title() string {
 	if s.AI != pickOff {
@@ -109,9 +109,12 @@ func (r *jobRecord) scorePick(s jobSpec) {
 	if s.AI == pickPortrait || s.AI == pickPersonal {
 		p.Score = personalizedScore(r.Digest, p.Score)
 	}
-	if (s.AI == pickPortrait || s.AI == pickPersonal) && p.Parts[6] <= 22 {
+	if _, rated := personalRating(r.Digest); !rated && (s.AI == pickPortrait || s.AI == pickPersonal) && p.Parts[6] <= 22 {
 		r.Reason = resultReject
 		r.Error = "与个人审美反馈不符"
+		return
+	}
+	if r.rejectQuality(s) {
 		return
 	}
 	if p.Score < pickMinimum(s.AI, s.Quality.Minimum) {
@@ -137,6 +140,7 @@ func (r *jobRecord) rescorePick(s jobSpec, read *catDatabase, samples *portraitS
 	} else {
 		r.AI.Reference = 0
 	}
+	r.AI.Parts[6] = dnaMatch(r.Digest, r.AI.Tags, r.AI.Parts[6])
 	r.Reason, r.Error, r.Similar = resultCandidate, "", ""
 	r.scorePick(s)
 	return old != r.AI.Score
@@ -201,8 +205,8 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 		}
 		e.ai = a
 	}
-	e.ai.checkHead = e.spec.AI == pickPortrait
-	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal
+	e.ai.checkHead = e.spec.AI == pickPortrait || e.spec.Selectivity > 0
+	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal || e.spec.Selectivity > 0
 	a, err := e.ai.analyze(r.Source.Path, r.Digest, r.Quality)
 	if err != nil {
 		return err
@@ -215,6 +219,7 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 			a.Tags = append(a.Tags, "竖图可虚化填充")
 		}
 	}
+	a.Preference = dnaMatch(r.Digest, a.Tags, a.Preference)
 	r.setPickResult(a, e.spec)
 	r.AI.Reference = sim + 1
 	return nil
@@ -230,9 +235,10 @@ type pickRep struct {
 	vector        catVector
 }
 type pickGroups struct {
-	db    *catDatabase
-	exact map[string]string
-	bands map[uint32][]*pickRep
+	db     *catDatabase
+	exact  map[string]string
+	bands  map[uint32][]*pickRep
+	series map[string][]pickRep
 }
 
 func (g *pickGroups) vector(digest string) (v [512]int8, ok bool) {
@@ -307,9 +313,12 @@ func (e *jobEngine) selectAI() error {
 		return err
 	}
 	limit := pickLimit(e.spec.AI, len(paths))
-	best := e.spec.Quality.Best || e.spec.Kind == jobDuplicates
+	if e.spec.MaxPicks > 0 {
+		limit = min(limit, e.spec.MaxPicks)
+	}
+	best := e.spec.Quality.Best || e.spec.Series || e.spec.Kind == jobDuplicates
 	var groups pickGroups
-	if best && len(paths) > 1 {
+	if best && e.spec.aiEnabled() && len(paths) > 1 {
 		d, err := aiDB()
 		if err != nil {
 			return err
@@ -328,11 +337,16 @@ func (e *jobEngine) selectAI() error {
 		if err != nil {
 			return err
 		}
-		if r.Reason != resultCandidate || r.AI == nil {
+		if r.Reason != resultCandidate || e.spec.aiEnabled() && r.AI == nil {
 			return errors.New("AI 候选记录不完整，请重新运行。")
 		}
 		if best && chosen < limit {
-			r.Similar = groups.match(&r)
+			if e.spec.Series {
+				r.Similar = groups.matchSeries(&r)
+			}
+			if r.Similar == "" {
+				r.Similar = groups.match(&r)
+			}
 		}
 		switch {
 		case chosen >= limit:
@@ -341,7 +355,10 @@ func (e *jobEngine) selectAI() error {
 			r.Reason = resultWeak
 		default:
 			err = e.publish(&r)
-			if err == nil {
+			if err == nil && r.Reason != resultReject {
+				if e.spec.Series {
+					groups.keepSeries(r)
+				}
 				chosen++
 			}
 		}

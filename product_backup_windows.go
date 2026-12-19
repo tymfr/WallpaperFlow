@@ -14,7 +14,7 @@ import (
 )
 
 // Never include live job queues, arbitrary user files, model weights or images.
-var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json"}
+var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json", "dna.json", "frame-memory.json"}
 
 const archiveMax = 64 << 20
 
@@ -84,7 +84,20 @@ func archiveValid(name string, b []byte) bool {
 		return json.Unmarshal(b, &p) == nil && p.valid()
 	case "ai-settings.json":
 		var c aiSettings
-		return json.Unmarshal(b, &c) == nil && c.Pair >= 0 && c.Pair <= 6
+		return json.Unmarshal(b, &c) == nil && c.Pair >= 0 && c.Pair < len(studioPairs)
+	case "dna.json":
+		var cfg dnaConfig
+		if json.Unmarshal(b, &cfg) != nil {
+			return false
+		}
+		for _, w := range cfg.Weights {
+			if w < -3 || w > 3 {
+				return false
+			}
+		}
+		return true
+	case "frame-memory.json":
+		return validFrameMemory(b)
 	case "taste.json":
 		var v tasteFile
 		return json.Unmarshal(b, &v) == nil
@@ -116,6 +129,10 @@ func archiveRead(file string) (archiveEnvelope, error) {
 	if err != nil {
 		return a, err
 	}
+	return archiveDecode(raw)
+}
+func archiveDecode(raw []byte) (archiveEnvelope, error) {
+	var a archiveEnvelope
 	if json.Unmarshal(raw, &a) == nil {
 		sealed, e := archiveSeal(a.Payload)
 		if e == nil && sealed.Digest == a.Digest {
@@ -195,6 +212,10 @@ func scheduleRestore(base, name string, c *localCatalog, keep int, confirm func(
 	if e != nil {
 		return e
 	}
+	return stageRestore(base, a, c, keep, confirm)
+}
+func stageRestore(base string, a archiveEnvelope, c *localCatalog, keep int, confirm func(int, int) bool) error {
+	var e error
 	var p preferences
 	if b := a.Payload.Files["preferences.json"]; b != nil {
 		if e = json.Unmarshal(b, &p); e != nil {

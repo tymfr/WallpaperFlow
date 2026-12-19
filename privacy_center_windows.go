@@ -37,6 +37,13 @@ const (
 	pvErase
 	pvReset
 	pvFolder
+	pvContour
+	pvTransfer
+	pvPassword
+	pvRepeat
+	pvExport
+	pvImport
+	pvBack
 )
 
 type privacyUI struct {
@@ -112,8 +119,17 @@ func setupPrivacy(h uintptr) {
 	btn(pvForgetLog, "清空记录", 589, 241, 132)
 	btn(pvResources, "更新设置", 566, 111, 148)
 	for i, s := range []string{"清理缩略图", "清除播放历史", "重置审美", "清理 AI 索引", "管理备份", "清除使用记录", "重置设置", "本机目录"} {
-		btn(pvThumbs+uintptr(i), s, 46+int32(i%4)*171, 326+int32(i/4)*47, 160)
+		btn(pvThumbs+uintptr(i), s, 46+int32(i%4)*171, 293+int32(i/4)*43, 160)
 	}
+	btn(pvContour, "清除脸型数据", 46, 379, 160)
+	btn(pvTransfer, "密码备份与恢复", 217, 379, 205)
+	for i, id := range []uintptr{pvPassword, pvRepeat} {
+		u.controls[id] = formControl(h, "EDIT", "", 0x8100a0, 220, 203+int32(i)*55, 460, 36, id)
+		send(u.controls[id], 0xc5, 128, 0)
+	}
+	btn(pvExport, "保存密码备份", 64, 353, 218)
+	btn(pvImport, "从备份恢复", 292, 353, 218)
+	btn(pvBack, "返回", 520, 353, 160)
 	u.refresh()
 }
 func (u *privacyUI) refresh() {
@@ -122,7 +138,7 @@ func (u *privacyUI) refresh() {
 	}
 	p := networkPolicy()
 	for id, h := range u.controls {
-		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs
+		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && id > pvTransfer
 		deskShow(h, show)
 		if id >= pvOverview && id <= pvData {
 			user.NewProc("InvalidateRect").Call(h, 0, 0)
@@ -153,7 +169,24 @@ func (u *privacyUI) action(id uintptr) error {
 	}
 	p := networkPolicy()
 	u.status = ""
+	if u.page == pvTransfer && id != pvExport && id != pvImport {
+		clear(vaultEntry(u.controls[pvPassword]))
+		clear(vaultEntry(u.controls[pvRepeat]))
+	}
 	switch id {
+	case pvContour:
+		if confirm("清除本机加密的脸型轮廓比例？照片、评分和其他偏好将保留。") {
+			if e := clearContours(); e != nil {
+				return e
+			}
+			u.status = tr("已清除本机脸型数据。")
+		}
+	case pvTransfer:
+		u.page = pvTransfer
+	case pvBack:
+		u.page = pvData
+	case pvExport, pvImport:
+		return u.offline(id == pvImport)
 	case 2:
 		closePrivacyCenter()
 	case pvOverview, pvNetwork, pvData:
@@ -288,11 +321,18 @@ func (u *privacyUI) paint(dc uintptr) {
 		text("本机授权记录", 46, 246, 228, boldFont, ink)
 		text("保留时间", 305, 246, 105, smallFont, muted)
 		text("授权记录表示允许或阻止的操作，不等同于实际传输量。", 46, 425, 672, smallFont, muted)
+	case pvTransfer:
+		text("密码备份与恢复", 62, 103, 606, boldFont, ink)
+		text("包含设置、收藏、偏好及图片记录，不含照片、私人空间或脸型轮廓。", 62, 149, 638, smallFont, muted)
+		text("备份密码", 62, 205, 150, font, ink)
+		text("再次输入", 62, 260, 150, font, ink)
+		text("至少 8 个字符，忘记密码无法恢复。恢复时只需填写第一行。", 62, 305, 633, smallFont, muted)
+		text("仅选择可信的本地磁盘。密码备份不受 Windows 账户限制。", 62, 402, 636, smallFont, muted)
 	case pvData:
 		text("仅管理本机数据", 46, 92, 642, boldFont, ink)
 		d := product.disk
 		for i, s := range []string{"图库索引", "AI 特征", "模型文件", "图片缓存", "收藏", "定时备份"} {
-			x, y := int32(46+i%3*222), int32(136+i/3*69)
+			x, y := int32(46+i%3*222), int32(126+i/3*61)
 			text(s, x, y, 210, smallFont, muted)
 			data := ""
 			switch i {
@@ -311,7 +351,7 @@ func (u *privacyUI) paint(dc uintptr) {
 			}
 			text(data, x, y+26, 211, boldFont, teal)
 		}
-		text("缩略图、索引和渲染缓存为本机文件，不在配置加密范围内。", 46, 277, 670, smallFont, muted)
+		text(indexStatus(), 46, 252, 670, smallFont, muted)
 		text("清理不删除原图。旧版备份或已导出副本需另行管理。", 46, 419, 670, smallFont, muted)
 	}
 	status := u.status
@@ -366,7 +406,7 @@ func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			label(d.DC, d.Bounds, editText(d.Window), font, fg, 1)
 			return 1
 		case wmCommand:
-			if w>>16 <= 1 && w&0xffff != pvLog {
+			if w>>16 <= 1 && w&0xffff != pvLog && w&0xffff != pvPassword && w&0xffff != pvRepeat {
 				if e := u.action(w & 0xffff); e != nil {
 					u.status = tr(e.Error())
 				}

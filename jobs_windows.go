@@ -24,7 +24,10 @@ const (
 )
 
 type jobSpec struct {
-	AI                    int `json:",omitempty"` // Zero retains the classic rules and its cache key.
+	MaxPicks              int  `json:",omitempty"`
+	Selectivity           int  `json:",omitempty"`
+	Series                bool `json:",omitempty"`
+	AI                    int  `json:",omitempty"` // Zero retains the classic rules and its cache key.
 	Source, Destination   string
 	Rule                  int
 	SkipFlat, Full        bool
@@ -129,6 +132,9 @@ func (m *jobsState) save() error {
 	return nil
 }
 func (s jobSpec) validate() error {
+	if s.MaxPicks < 0 || s.MaxPicks > 1000000 || s.Selectivity < 0 || s.Selectivity >= len(pickLevels) {
+		return errors.New("请核对甄选强度和数量上限（0–1000000）。")
+	}
 	if s.AI < 0 || s.AI >= len(pickModes) || !filepath.IsAbs(s.Source) || s.Rule < 0 || s.Rule >= len(curationRules) || !s.Quality.valid() || strings.ContainsRune(s.Source, 0) {
 		return errors.New("请核对来源目录、甄选档位和评分权重。")
 	}
