@@ -373,15 +373,39 @@ func TestDeskNativeIntegration(t *testing.T) {
 	capture("overview-pair.png")
 	assertPair := func() {
 		t.Helper()
-		name := filepath.Join(t.TempDir(), "pair.png")
-		capturePlayer(t, name, panelW, panelH)
-		img := renderRead(t, name)
+		var sample func(x, y int32) (uint32, uint32, uint32)
+		// Server sessions may provide an empty PrintWindow surface. Inspect
+		// the real GDI painter in a memory DC on these workers.
+		if os.Getenv("GITHUB_ACTIONS") == "true" {
+			screen, _, _ := user.NewProc("GetDC").Call(0)
+			defer user.NewProc("ReleaseDC").Call(0, screen)
+			mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(screen)
+			defer gdi.NewProc("DeleteDC").Call(mem)
+			bitmap, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(screen, panelW, panelH)
+			defer gdi.NewProc("DeleteObject").Call(bitmap)
+			old, _, _ := gdi.NewProc("SelectObject").Call(mem, bitmap)
+			defer gdi.NewProc("SelectObject").Call(mem, old)
+			paintOverview(mem)
+			get := gdi.NewProc("GetPixel")
+			sample = func(x, y int32) (uint32, uint32, uint32) {
+				c, _, _ := get.Call(mem, uintptr(x), uintptr(y))
+				if uint32(c) == 0xffffffff {
+					t.Fatal("GDI readback failed")
+				}
+				return uint32(c&255) * 257, uint32(c>>8&255) * 257, uint32(c>>16&255) * 257
+			}
+		} else {
+			name := filepath.Join(t.TempDir(), "pair.png")
+			capturePlayer(t, name, panelW, panelH)
+			img := renderRead(t, name)
+			sample = func(x, y int32) (uint32, uint32, uint32) { r, g, b, _ := img.At(int(x), int(y)).RGBA(); return r, g, b }
+		}
 		for i, r := range flowPanels() {
 			b := overviewScoreBounds(r)
 			gold, teal := 0, 0
 			for y := b.Top + 4; y < b.Bottom-4; y++ {
 				for x := b.Left + 16; x < b.Right-16; x++ {
-					red, green, blue, _ := img.At(int(x), int(y)).RGBA()
+					red, green, blue := sample(x, y)
 					if green > 150*257 && red > blue+40*257 {
 						gold++
 					}

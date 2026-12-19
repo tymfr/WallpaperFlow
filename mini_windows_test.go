@@ -162,18 +162,11 @@ func capturePlayer(t *testing.T, name string, w, h int, popup ...uintptr) {
 	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, uintptr(w), uintptr(h))
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
-	// Server runners can return an empty surface from PrintWindow even
-	// after DwmFlush. Draw the same production overview directly into
-	// the memory DC there, retaining the per-display pixel assertions.
-	if os.Getenv("GITHUB_ACTIONS") == "true" && flow.pair && !mini.active && len(popup) == 0 && w == panelW && h == panelH {
-		box(mem, rect{0, 0, panelW, panelH}, white, white, 0)
-		paintOverview(mem)
-	} else {
-		// The first print can still contain the previous DWM surface.
-		user.NewProc("PrintWindow").Call(mainWindow, mem, 3)
-		syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmFlush").Call()
-		user.NewProc("PrintWindow").Call(mainWindow, mem, 3)
-	}
+	// The first print after the offscreen style change can still contain
+	// the previous DWM surface. Wait for a full frame before reading back.
+	user.NewProc("PrintWindow").Call(mainWindow, mem, 3)
+	syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmFlush").Call()
+	user.NewProc("PrintWindow").Call(mainWindow, mem, 3)
 	for _, h := range popup {
 		// Read only our private test HWNDs, even if the user's desktop is active.
 		r := flowControlRect(h)

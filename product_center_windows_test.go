@@ -392,6 +392,9 @@ func TestAutoBackupScheduleAndSafety(t *testing.T) {
 		t.Fatal(product.backupNote)
 	}
 	productStop()
+	// Simulate an actual restart after the previous backup's wall-clock
+	// tick. Windows Server can expose the same timestamp for 15.6 ms.
+	time.Sleep(25 * time.Millisecond)
 	productStart()
 	if time.Until(product.nextSave) < 23*time.Hour {
 		t.Fatal("schedule did not survive restart")
