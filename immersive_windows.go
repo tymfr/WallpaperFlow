@@ -100,12 +100,17 @@ func journalScore(score int, ai bool) string {
 	return fmt.Sprintf(tr("画质  %d"), score)
 }
 func immersiveBadge(dc uintptr, path string, x, y int32) {
+	drawScoreBadge(dc, path, rect{x, y, x + 105, y + 33})
+}
+func drawScoreBadge(dc uintptr, path string, b rect) {
+	if path == "" || privateMode() || vaultHidden(path) {
+		return
+	}
 	c, ai := journalPhoto(path)
-	if c.Score <= 0 {
+	if c.Score <= 0 && !ai {
 		return
 	}
 	text := journalScore(c.Score, ai)
-	b := rect{x, y, x + 105, y + 33}
 	box(dc, b, 0x0d2130, 0x375362, 16)
 	fg := uintptr(studioTeal)
 	if c.Score >= 90 {

@@ -4,7 +4,7 @@ param(
  [uri]$TimestampServer,
  [uri]$FeedURL,
  [switch]$ValidateOnly,
- [string]$Notes='人像完整显示、头部贴边提醒、多人及全景构图保护，修复竖图预览裁切。'
+ [string]$Notes='双屏和多屏同览分别显示各张壁纸的 AI 评分。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

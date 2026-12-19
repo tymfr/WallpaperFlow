@@ -173,6 +173,16 @@ func prepareDashboard() {
 	}
 }
 
+// Three columns leave less room on the last monitor beside the favorite
+// and focus buttons. Keep all badges aligned within the same row of panels.
+func overviewScoreBounds(panel rect) rect {
+	x, y := panel.Left+127, panel.Top+15
+	if panel.Right-panel.Left < 335 {
+		x, y = panel.Left+13, panel.Top+52
+	}
+	return rect{x, y, x + 105, y + 31}
+}
+
 func paintOverview(dc uintptr) {
 	panels := flowPanels()
 	if flow.focus {
@@ -204,6 +214,7 @@ func paintOverview(dc uintptr) {
 				text = "✓ " + text
 			}
 			label(dc, badge, text, smallFont, fg, 1)
+			drawScoreBadge(dc, flowPath(idx), overviewScoreBounds(r))
 		}
 	}
 	if flow.focus {

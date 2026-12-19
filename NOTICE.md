@@ -1,4 +1,4 @@
-# 拾景 1.2.1 第三方组件和模型
+# 拾景 1.2.2 第三方组件和模型
 
 应用内置 LAION-Aesthetics Predictor V1 的 ViT-B/32 评分参数。上游文件为 sa_0_4_vit_b_32_linear.pth，原 SHA-256 为 c7b14cead230694acc7b9447974d3cad78003c72da032e402a303b6c2429e85f。仅取 512 个权重和 1 个偏置并按顺序保存为小端浮点数。来源见 https://github.com/LAION-AI/aesthetic-predictor 。下附 LAION 许可。
 

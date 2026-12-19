@@ -214,6 +214,26 @@ func TestPanoramaPhysicalLayout(t *testing.T) {
 	}
 }
 
+func TestOverviewScoreLayout(t *testing.T) {
+	deskSession(t)
+	old := flow
+	defer func() { flow = old }()
+	flow = flowView{pair: true}
+	displays.screens = make([]monitor, 6)
+	for _, n := range []int{2, 3, 5, 6} {
+		displays.screens = displays.screens[:n]
+		desk.offset = (n - 1) / 3 * 3
+		desk.selected = n - 1
+		for i, r := range flowPanels() {
+			b := overviewScoreBounds(r)
+			if flowPanelIndex(i) != desk.offset+i || b.Left < r.Left || b.Right > r.Right || b.Top < r.Top || b.Bottom > r.Bottom ||
+				(b.Left < r.Left+119 && b.Top < r.Top+46) || (b.Right > 836 && b.Top < 121) {
+				t.Fatal("score overlaps controls", n, i, b)
+			}
+		}
+	}
+}
+
 func TestDeskNativeIntegration(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -342,12 +362,46 @@ func TestDeskNativeIntegration(t *testing.T) {
 	if len(flowPanels()) != 2 {
 		t.Fatal("multi monitor overview")
 	}
+	// Simulate two different indexed AI results and verify the actual
+	// offscreen window, including the unselected display.
+	cat := catalogLive.Load()
+	cat.mu.Lock()
+	for i, v := range []int{98, 80} {
+		cat.rows[catKey(paths[i])].AI = &aiMarks{Version: aiVersion, Aesthetic: v, Technical: v, Fit: v, Composition: v, Color: v, Clean: v}
+	}
+	cat.mu.Unlock()
 	capture("overview-pair.png")
+	assertPair := func() {
+		t.Helper()
+		name := filepath.Join(t.TempDir(), "pair.png")
+		capturePlayer(t, name, panelW, panelH)
+		img := renderRead(t, name)
+		for i, r := range flowPanels() {
+			b := overviewScoreBounds(r)
+			gold, teal := 0, 0
+			for y := b.Top + 4; y < b.Bottom-4; y++ {
+				for x := b.Left + 16; x < b.Right-16; x++ {
+					red, green, blue, _ := img.At(int(x), int(y)).RGBA()
+					if green > 150*257 && red > blue+40*257 {
+						gold++
+					}
+					if green > 150*257 && blue > red+40*257 {
+						teal++
+					}
+				}
+			}
+			if i == 0 && gold < 10 || i == 1 && teal < 10 {
+				t.Fatalf("panel %d missing score, gold=%d teal=%d", i, gold, teal)
+			}
+		}
+	}
+	assertPair()
 	send(mainWindow, 0x201, 1, 750|200<<16)
 	if desk.selected != 1 || !flow.pair {
 		t.Fatal("click the second monitor while comparing")
 	}
 	capture("")
+	assertPair()
 	if glass.key.file != paths[1] || bytes.Equal(night, glass.frame) {
 		t.Fatal("pair mode ignored the selected monitor")
 	}
