@@ -35,6 +35,9 @@ var backupIntervals = []int{0, 1, 6, 24, 168}
 var backupRetention = []int{7, 14, 30}
 
 func productMode() int {
+	if sceneEconomyActive() {
+		return 0
+	}
 	if p := performance.Load(); p != nil {
 		return p.Mode
 	}
@@ -42,7 +45,7 @@ func productMode() int {
 }
 func productLowEffects() bool {
 	p := performance.Load()
-	return p != nil && (p.LowEffects || p.Mode == 0)
+	return sceneEconomyActive() || p != nil && (p.LowEffects || p.Mode == 0)
 }
 func productRenderBudget() int64 {
 	if p := performance.Load(); p != nil {
@@ -51,6 +54,9 @@ func productRenderBudget() int64 {
 	return 256 << 20
 }
 func productLimit() int32 {
+	if sceneEconomyActive() {
+		return 2
+	}
 	if p := performance.Load(); p != nil {
 		return [4]int32{2, 1, 0, 0}[p.Mode]
 	}

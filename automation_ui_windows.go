@@ -312,6 +312,7 @@ func (u *autoDialog) save() error {
 		return err
 	}
 	r := u.draft
+	r.Smart, r.Art = autoEngine.rules.Smart, autoEngine.rules.Art
 	r.PauseFull, r.PauseVideo, r.PausePPT, r.PauseRemote, r.PauseBattery = ruleChecked(u.pause[0]), ruleChecked(u.pause[1]), ruleChecked(u.pause[2]), ruleChecked(u.pause[3]), ruleChecked(u.pause[4])
 	r.PauseRunning = ruleText(u.running)
 	r.SafeProject, r.SafeExtra, r.SafeMeeting = ruleChecked(u.project), ruleChecked(u.extra), ruleChecked(u.meeting)

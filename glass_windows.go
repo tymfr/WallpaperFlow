@@ -240,7 +240,7 @@ func systemPhoto(i int) string {
 		return ""
 	}
 	entry, ok := systemPhotos[displays.screens[i].id]
-	if !ok || entry.desktop != displays.desktop.id || entry.original != playlistPhoto(i) {
+	if !ok || vaultHidden(entry.path) || entry.desktop != displays.desktop.id || entry.original != playlistPhoto(i) {
 		return ""
 	}
 	return entry.path
@@ -280,7 +280,7 @@ func syncSystemPhotos(read func(string) (string, error)) {
 	}
 	for i, m := range displays.screens {
 		path, err := read(m.id)
-		if err != nil || !filepath.IsAbs(path) || !photoFile(path) || strings.EqualFold(path, renderedWallpaper(i)) || strings.EqualFold(path, playlistPhoto(i)) {
+		if err != nil || vaultHidden(path) || privateInput(path) != nil || !filepath.IsAbs(path) || !photoFile(path) || strings.EqualFold(path, renderedWallpaper(i)) || strings.EqualFold(path, playlistPhoto(i)) {
 			continue
 		}
 		if renderer != nil && pathUnder(path, []string{renderer.dir}) {

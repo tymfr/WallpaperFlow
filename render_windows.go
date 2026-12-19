@@ -141,7 +141,7 @@ func renderOrder(queue []string, shown photoSet, screens []monitor) []string {
 
 func normalizedRender(opt RenderOptions) RenderOptions {
 	switch opt.Mode {
-	case "fit", "fill", "blur", "smart", "center", "panorama", "subject":
+	case "fit", "fill", "blur", "smart", "center", "panorama", "subject", "portrait-blur":
 	default:
 		opt.Mode = "native"
 	}
@@ -269,7 +269,32 @@ func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) 
 		}
 		path := j.paths[i%len(j.paths)]
 		s.mu.Lock()
-		file, err := s.prepareFile(path, renderDisplay(m), j.opt)
+		opt := j.opt
+		if opt.Mode == "portrait-blur" {
+			size := renderDisplay(m)
+			opt.Mode = "native"
+			if size.w > size.h {
+				width, height := 0, 0
+				if it, ok := catalogLookup(path); ok {
+					width, height = it.Width, it.Height
+				}
+				if width == 0 || height == 0 {
+					if b, e := renderOpen(path, false); e == nil {
+						width, height = b.size.w, b.size.h
+						b.close()
+					}
+				}
+				if height > width {
+					opt.Mode = "blur"
+				}
+			}
+		}
+		if opt.direct() {
+			output[i] = path
+			s.mu.Unlock()
+			continue
+		}
+		file, err := s.prepareFile(path, renderDisplay(m), opt)
 		s.mu.Unlock()
 		if err != nil {
 			return nil, err

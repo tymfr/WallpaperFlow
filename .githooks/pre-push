@@ -1,0 +1,2 @@
+#!/bin/sh
+exec pwsh -NoProfile -NonInteractive -File ./privacy-check.ps1 -PrePush -SelfTest

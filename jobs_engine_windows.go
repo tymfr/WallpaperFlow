@@ -152,7 +152,7 @@ func jobImage(path string, s jobSpec, screens []renderSize, r *jobRecord) error 
 	r.Reason = resultCandidate
 	if s.Kind == jobCuration && s.Approval == "" {
 		switch {
-		case !curationRules[s.Rule].matches(img.size, screens):
+		case s.AI != pickPortrait && !curationRules[s.Rule].matches(img.size, screens):
 			r.Reason = resultReject
 			r.Error = "分辨率或比例不符"
 		case s.SkipFlat && flat:
@@ -167,6 +167,7 @@ func jobImage(path string, s jobSpec, screens []renderSize, r *jobRecord) error 
 }
 
 type jobEngine struct {
+	samples                 *portraitSamples
 	ai                      *aiAnalyzer
 	nextProbe, lastAnalysis time.Time
 	ctx                     context.Context
@@ -239,7 +240,7 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 			*r = old
 			if e.spec.aiEnabled() && r.AI != nil {
 				var read *catDatabase
-				if m := activeTaste.Load(); m != nil && len(m.votes) > 0 {
+				if m := tasteFor(r.AI.Tags); m != nil && len(m.votes) > 0 || e.samples != nil {
 					if e.ai == nil {
 						e.ai, err = newAIAnalyzer(e.ctx)
 						if err != nil {
@@ -248,7 +249,7 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 					}
 					read = e.ai.db
 				}
-				if r.rescorePick(e.spec, read) {
+				if r.rescorePick(e.spec, read, e.samples) {
 					return nil
 				}
 			} else if r.Reason == resultWeak {
@@ -310,6 +311,11 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 	return nil
 }
 func (e *jobEngine) publish(r *jobRecord) error {
+	if vaultHidden(r.Source.Path) || !privacyLocalPath(r.Source.Path) || e.dest != "" && !privacyLocalPath(e.dest) || sensitivePending(r.Digest) {
+		r.Reason = resultReject
+		r.Error = "私密或待复核图片"
+		return nil
+	}
 	if e.spec.Kind != jobCuration {
 		r.Reason = "已分析"
 		return nil
@@ -376,6 +382,9 @@ type jobEntry struct {
 }
 
 func (e *jobEngine) collect() ([]jobEntry, error) {
+	if !privacyLocalPath(e.spec.Source) || e.spec.Kind == jobCuration && !privacyLocalPath(e.spec.Destination) {
+		return nil, errors.New("请选择本机非同步文件夹。")
+	}
 	src, err := filepath.EvalSymlinks(e.spec.Source)
 	if err != nil {
 		return nil, err
@@ -407,7 +416,10 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			if e.ctx.Err() != nil {
 				return e.ctx.Err()
 			}
-			if d.Type().IsRegular() && photoFile(path) {
+			if d.IsDir() && !privacyLocalPath(path) {
+				return fs.SkipDir
+			}
+			if d.Type().IsRegular() && photoFile(path) && !vaultHidden(path) && privacyLocalEntry(d) {
 				info, err := d.Info()
 				if err != nil {
 					return err
@@ -434,7 +446,7 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 				return
 			}
 			path := r.Source.Path
-			if !pathUnder(path, []string{src}) || pathUnder(path, []string{e.dest}) || !photoFile(path) {
+			if vaultHidden(path) || !privacyLocalPath(path) || !pathUnder(path, []string{src}) || pathUnder(path, []string{e.dest}) || !photoFile(path) {
 				return
 			}
 			if e.spec.Only != "" && !strings.EqualFold(path, e.spec.Only) {
@@ -459,7 +471,7 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			return nil
 		}
 		if d.IsDir() {
-			if strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+			if !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
 				return fs.SkipDir
 			}
 			if destInfo != nil {
@@ -472,7 +484,7 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			}
 			return nil
 		}
-		if d.Type().IsRegular() && photoFile(path) {
+		if d.Type().IsRegular() && photoFile(path) && !vaultHidden(path) && privacyLocalEntry(d) {
 			files = append(files, jobEntry{path: path})
 			e.stats.Total = len(files)
 			e.pulse()
@@ -482,6 +494,9 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 	return files, err
 }
 func (e *jobEngine) run() (jobStats, error) {
+	if err := e.preparePortrait(); err != nil {
+		return e.stats, err
+	}
 	if err := e.awaitAI(); err != nil {
 		return e.stats, err
 	}
@@ -528,8 +543,16 @@ func (e *jobEngine) run() (jobStats, error) {
 		r := jobRecord{Rules: e.rules, Source: jobFile{Path: item.path}}
 		old := e.stats.Skipped
 		err = item.err
+		if vaultHidden(item.path) {
+			continue
+		}
 		if err == nil {
 			err = e.inspect(item.path, &r)
+		}
+		if vaultHidden(item.path) || sensitivePending(r.Digest) {
+			e.stats.Scanned++
+			e.stats.Rejected++
+			continue
 		}
 		if err == nil && r.Reason == resultCandidate && !best {
 			err = e.publish(&r)

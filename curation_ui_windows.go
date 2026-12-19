@@ -120,7 +120,7 @@ func setupCuration(h uintptr) {
 	curateUI.view = button(curateGallery, "在图片库查看", 180, 406, 144)
 	curateUI.background = button(curateBackground, "后台运行", 352, 406, 124)
 	curateUI.start = button(curateStart, "开始甄选", 488, 406, 124)
-	button(curateAI, "AI 甄选", 24, 467, 124)
+	button(curateAI, "AI 人像甄选", 24, 467, 124)
 	button(curateAdvanced, "评分、模板与监听", 156, 467, 178)
 	button(curateJobs, "任务中心", 342, 467, 134)
 	curateUI.pause = button(curatePause, "暂停甄选", 488, 467, 124)
@@ -322,11 +322,11 @@ func curationAction(id uintptr) error {
 			setSelection(jobView.kind, 0)
 			setSelection(jobView.rule, selected(curateUI.rule))
 			if id == curateAI {
-				setSelection(jobView.ai, pickA)
+				setSelection(jobView.ai, pickPortrait)
 				switchPickMode(true)
 				setTick(jobView.review, true)
 				setTick(jobView.best, true)
-				setText(jobView.cutoff, "80")
+				setText(jobView.cutoff, "55")
 			} else {
 				setSelection(jobView.ai, 0)
 				switchPickMode(false)

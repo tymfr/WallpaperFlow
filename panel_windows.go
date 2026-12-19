@@ -94,6 +94,13 @@ func runPanel(mode string) error {
 	if e != nil {
 		return e
 	}
+	if err := privacyBoot(base); err != nil {
+		return err
+	}
+	if err := vaultBoot(base); err != nil {
+		return err
+	}
+	defer vaultStop()
 	if err := prepareProfile(base); err != nil {
 		return err
 	}
@@ -144,6 +151,7 @@ func runPanel(mode string) error {
 	buildControls()
 	shell.NewProc("DragAcceptFiles").Call(mainWindow, 1)
 	ensureTray()
+	vaultRegister(mainWindow)
 	keysDeferred = needsSetup
 	if !needsSetup {
 		enablePlaybackKeys()
@@ -160,7 +168,9 @@ func runPanel(mode string) error {
 		refreshPanel()
 	}
 	if shellWallpaperPath != "" {
-		describeError(applyShellWallpaper(shellWallpaperPath))
+		if !vaultLocked() {
+			describeError(applyShellWallpaper(shellWallpaperPath))
+		}
 		shellWallpaperPath = ""
 	}
 	loop()
@@ -395,6 +405,15 @@ func stopWall() {
 }
 
 func command(id uintptr) error {
+	if vaultLocked() {
+		return vaultPrompt()
+	}
+	if id == vaultMenuID {
+		return openVault()
+	}
+	if id == vaultLockID {
+		return privacyLockNow()
+	}
 	if needsSetup && !privateMode() {
 		switch id {
 		case idStart, idAIStudio, idFlowAdd, idSave, idNext, idPrev, idPeek, idPreview, idInstall, idBrowse, idDifferent, idIndependent, idAdvanced, idAuto,
@@ -417,9 +436,12 @@ func command(id uintptr) error {
 	}
 	switch id {
 	case idSafe:
+		if sceneRuntime.held != "" {
+			return openSmartScenes()
+		}
 		return toggleSafety()
 	case idRules:
-		return openAutomation()
+		return openSmartScenes()
 	case idLibrary:
 		return openGallery()
 	case idCurate:
@@ -467,7 +489,7 @@ func command(id uintptr) error {
 		return nil
 	case idPrev, idNext:
 		checkDisplays()
-		if err := navigate(id == idPrev); err != nil {
+		if err := manualNavigate(id == idPrev); err != nil {
 			return err
 		}
 		if rotating() {
@@ -518,6 +540,9 @@ func command(id uintptr) error {
 }
 
 func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
+	if vaultPanelMessage(hwnd, msg, w, l) {
+		return 0
+	}
 	if msg == wmShellWallpaper {
 		return receiveShellWallpaper(l)
 	}

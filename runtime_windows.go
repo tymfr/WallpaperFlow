@@ -241,6 +241,9 @@ func warmNext() {
 }
 
 func afterChange(previous photoSet) {
+	if wall != nil && len(wall.shown) > 0 && !privateMode() {
+		portraitWallpaper(wall.shown[min(len(wall.shown)-1, max(0, flowSlot()))])
+	}
 	if !services {
 		return
 	}
@@ -253,7 +256,7 @@ func afterChange(previous photoSet) {
 		}
 		if len(fresh) > 0 {
 			catalogPlayed(fresh)
-			albumsPlayback(previous, wall.shown)
+			albumsRecordPlayback(previous, wall.shown, manualAdvance)
 			countPhotosToday(len(fresh))
 		}
 	}
@@ -275,6 +278,9 @@ func allLists() []*playlist {
 }
 
 func mustSkip(path string) bool {
+	if vaultHidden(path) || privateInput(path) != nil {
+		return true
+	}
 	if item, ok := catalogLookup(path); ok && item.Broken {
 		return true
 	}
@@ -290,8 +296,7 @@ func syncCatalog() {
 		return
 	}
 	catalogVersion = version
-	items := catalogItems()
-	albumPrepare(items)
+	items := catalogPlayRefs(albumSharedMode())
 	dirs := activeDirs()
 	latest := make(map[string]bool, len(items))
 	for _, item := range items {
@@ -299,7 +304,7 @@ func syncCatalog() {
 			latest[item.Path] = true
 		}
 	}
-	if len(latest) == 0 && len(items) > 0 && !slices.ContainsFunc(items, func(item CatalogItem) bool { return pathUnder(item.Path, dirs) }) {
+	if len(latest) == 0 && len(items) > 0 && !slices.ContainsFunc(items, func(item playRef) bool { return pathUnder(item.Path, dirs) }) {
 		return
 	}
 	for _, p := range allLists() {
@@ -329,7 +334,7 @@ func syncCatalog() {
 			}
 		}
 		for _, item := range items {
-			if latest[item.Path] && !known[item.Path] && !members[item.Path] && allowed(item.Path) && albumQueueAllows(item) {
+			if latest[item.Path] && !known[item.Path] && !members[item.Path] && allowed(item.Path) && albumQueueAllows(CatalogItem{Path: item.Path}) {
 				p.queue = append(p.queue, item.Path)
 			}
 		}
@@ -337,7 +342,7 @@ func syncCatalog() {
 		removed := func(set photoSet) bool { return slices.ContainsFunc(set, missing) }
 		p.trimPending(removed)
 		p.queue = slices.DeleteFunc(p.queue, missing)
-		p.queue = aiOrder(catalogOrder(p.queue, prefs.Recommend))
+		p.queue = sceneOrder(aiOrder(catalogOrder(p.queue, prefs.Recommend)))
 		p.history = slices.DeleteFunc(p.history, removed)
 		p.forward = slices.DeleteFunc(p.forward, removed)
 	}
@@ -352,6 +357,8 @@ func serviceTick() {
 	if !services || displays.busy {
 		return
 	}
+	vaultTick()
+	scenesTick()
 	jobsTick()
 	productTick()
 	aiRuntimeTick()
@@ -406,6 +413,13 @@ func startServices(mode string) {
 	if err = readJSON("preferences.json", &prefs); err != nil || prefs.validate() != nil {
 		prefs = preferences{Safety: true}
 		loadWarning = "偏好文件异常，已进入安全模式。"
+	}
+	portraitPrepared.Store(0)
+	if localProtection.Load() {
+		portraitPrepared.Store(int64(len(readPortraitSeed())))
+	}
+	if prefs.Fit == "" && portraitPrepared.Load() > 0 {
+		prefs.Fit = "portrait-blur"
 	}
 	if err = automationInit(base); err != nil {
 		loadWarning = err.Error()
@@ -471,6 +485,14 @@ func startServices(mode string) {
 }
 
 func startPlayback(mode string) error {
+	if services && (mode == "settings" || mode == "welcome") && privateMode() {
+		if e := showSafety(); e != nil {
+			return e
+		}
+	}
+	if vaultLocked() && (mode == "settings" || mode == "welcome") {
+		return vaultPrompt()
+	}
 	if !services {
 		return errors.New("无法初始化配置目录。")
 	}
@@ -489,7 +511,13 @@ func startPlayback(mode string) error {
 		return err
 	}
 	if privateMode() {
-		return showSafety()
+		if e := showSafety(); e != nil {
+			return e
+		}
+		if vaultLocked() && mode != "startup" {
+			return vaultPrompt()
+		}
+		return nil
 	}
 	if plan.Paused && len(wall.shown) == 0 {
 		return nil
@@ -499,10 +527,14 @@ func startPlayback(mode string) error {
 	}
 	warmNext()
 	checkpoint()
+	if vaultLocked() && mode != "startup" {
+		return vaultPrompt()
+	}
 	return nil
 }
 
 func shutdownServices() {
+	scenesStop()
 	productStop()
 	closeAIDesk()
 	albumPlaybackStop()

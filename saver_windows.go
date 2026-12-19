@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"syscall"
 	"unsafe"
 )
@@ -134,9 +135,15 @@ func runSaver(s settings, parent uintptr) {
 		return
 	}
 	base, _ := dataDir()
-	if automationInit(base) == nil {
-		n, _, _ := user.NewProc("GetSystemMetrics").Call(80)
-		plan = automationPoll(int(n))
+	if automationInit(base) != nil {
+		return
+	}
+	n, _, _ := user.NewProc("GetSystemMetrics").Call(80)
+	displays.desktop = readDesktop()
+	plan = automationPoll(int(n))
+	rules := autoEngine.rules
+	if saverProtected() || (rules.SafeProject || rules.Smart.Project) && projectingDisplay() || rules.Smart.Sharing && sceneSharing() {
+		plan.Safe = true
 	}
 	var p *playlist
 	if privateMode() {
@@ -149,15 +156,31 @@ func runSaver(s settings, parent uintptr) {
 			s.Minutes = plan.Minutes
 		}
 		var err error
-		p, err = newPlaylist(s)
-		if err != nil {
-			return
+		p, err = saverPlaylist(s)
+		if err != nil || saverProtected() {
+			plan.Safe = true
+			p = &playlist{queue: []string{safePath()}}
 		}
 	}
 	saver.preview = parent != 0
 	saver.photos = p
 	if !saver.preview {
 		user.NewProc("SetProcessDPIAware").Call()
+		if rules.Art.Saver && !privateMode() && vaultGalleryAllowed() {
+			loadAppearance()
+			initStyle()
+			defer freeStyle()
+			shots := newArtBuilder(s.Directories).saverProgram(base, p.queue).selectTheme(rules.Art.Theme)
+			if len(shots) > 0 && !saverProtected() && artLaunch(shots, rules.Art, artSaverBoxes(), false, true, true) == nil {
+				defer artStop()
+				loop()
+				return
+			}
+			// An empty themed or private selection must never widen to all photos.
+			plan.Safe = true
+			p = &playlist{queue: []string{safePath()}}
+			saver.photos = p
+		}
 	}
 	token, err := initGraphics()
 	if err != nil {
@@ -165,7 +188,11 @@ func runSaver(s settings, parent uintptr) {
 	}
 	defer gdip.NewProc("GdiplusShutdown").Call(token)
 	defer releaseImage()
-	if p.next(loadImage) != nil || register(saverClass, saverProc, 0) != nil {
+	load := saverLoad
+	if privateMode() {
+		load = loadImage
+	}
+	if p.next(load) != nil || register(saverClass, saverProc, 0) != nil {
 		return
 	}
 	if saver.preview {
@@ -189,6 +216,9 @@ func runSaver(s settings, parent uintptr) {
 	if setTimer(first, s.Minutes) != nil {
 		return
 	}
+	if !privateMode() {
+		user.NewProc("SetTimer").Call(first, artTimer, 1000, 0)
+	}
 	for _, wnd := range saver.windows {
 		user.NewProc("ShowWindow").Call(wnd, 4)
 	}
@@ -202,7 +232,13 @@ func runSaver(s settings, parent uintptr) {
 func saverProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	switch msg {
 	case wmTimer:
-		if !privateMode() && saver.photos.next(loadImage) == nil {
+		if w == artTimer {
+			if saverProtected() {
+				user.NewProc("PostQuitMessage").Call(0)
+			}
+			return 0
+		}
+		if !saverProtected() && saver.photos.next(saverLoad) == nil {
 			for _, window := range saver.windows {
 				user.NewProc("InvalidateRect").Call(window, 0, 0)
 			}
@@ -235,4 +271,27 @@ func saverProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return v
 	}
 	return 0
+}
+
+func saverLoad(path string) error {
+	if !allowed(path) || !privacyLocalPath(path) {
+		return errLocalOnly
+	}
+	return loadImage(path)
+}
+
+func saverPlaylist(s settings) (*playlist, error) {
+	s.Directories = slices.DeleteFunc(slices.Clone(s.Directories), func(dir string) bool { return !privacyLocalPath(dir) || vaultHidden(dir) })
+	p, err := newPlaylist(s)
+	if err != nil {
+		return nil, err
+	}
+	// scanPhotos already rejected network paths, reparse points and vault
+	// entries. Recheck at decode time instead of walking every ancestor twice.
+	if len(p.queue) == 0 {
+		return nil, errLocalOnly
+	}
+	// Subsequent rounds cannot admit an unchecked file from a changing folder.
+	p.seed = slices.Clone(p.queue)
+	return p, nil
 }

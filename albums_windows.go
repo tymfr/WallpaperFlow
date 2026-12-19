@@ -57,7 +57,8 @@ var albumStarted map[string]time.Time
 
 // Only observe images actually presented. Locked screens retain their start
 // stamp when another display advances.
-func albumsPlayback(previous, current photoSet) {
+func albumsPlayback(previous, current photoSet) { albumsRecordPlayback(previous, current, true) }
+func albumsRecordPlayback(previous, current photoSet, manual bool) {
 	if privateMode() {
 		albumStarted = nil
 		return
@@ -89,6 +90,9 @@ func albumsPlayback(previous, current photoSet) {
 			continue
 		}
 		old := r.Feedback
+		if !manual && now.Sub(started) < 15*time.Second {
+			continue
+		}
 		updateFeedback(r, started, now.Sub(started))
 		if old != r.Feedback {
 			aiLearn(r.AutoTags, r.Feedback[started.Hour()/6]-old[started.Hour()/6])

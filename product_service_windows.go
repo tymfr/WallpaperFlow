@@ -29,6 +29,7 @@ type productState struct {
 var product productState
 
 func productStart() {
+	privacyStart(appBase)
 	p := defaultPolicy
 	if readJSON("resources.json", &p) != nil || !p.valid() {
 		p = defaultPolicy
@@ -65,6 +66,10 @@ func productCheckpoint(check bool) {
 	_ = atomicJSON(dataPath("maintenance.json"), last)
 }
 func productPrivate() {
+	closePrivacyCenter()
+	closeArtGallery()
+	closeSensitive()
+	closeVault()
 	closeJournal()
 	closeTaste()
 	closeHealth()
@@ -76,6 +81,7 @@ func productPrivate() {
 	}
 }
 func productStop() {
+	privacyStop()
 	productPrivate()
 	if product.cancel != nil {
 		product.cancel()
@@ -168,11 +174,22 @@ func productSave(manual bool) {
 		ch <- productResult{err: e}
 	}()
 }
-func productCheck(download bool) {
+func productCheck(download, scheduled bool) {
 	if product.checking != nil || product.ctx == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(product.ctx, 10*time.Minute)
+	var permit networkPermit
+	var e error
+	if scheduled {
+		permit, e = issuePermit(networkUpdate, false, nil)
+	} else {
+		permit, e = manualPermit(productCenterWindow(), networkUpdate)
+	}
+	if e != nil {
+		product.updateNote = tr(e.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(permit.bind(product.ctx), 30*time.Minute)
 	product.stopCheck = cancel
 	ch := make(chan productResult, 1)
 	product.checking = ch
@@ -199,6 +216,9 @@ func productTick() {
 	case r := <-product.sizing:
 		product.sizing = nil
 		product.disk = r.cache
+		if u := privacyView; u != nil && u.page == pvData {
+			u.refresh()
+		}
 		product.diskNote = ""
 		if r.cache.Removed > 0 {
 			product.diskNote = fmt.Sprintf(tr("已释放 %s"), mib(r.cache.Removed))
@@ -249,8 +269,8 @@ func productTick() {
 		return
 	}
 	p := product.conf
-	if p.Check && now.After(product.nextCheck) {
-		productCheck(p.Download)
+	if p.Check && now.After(product.nextCheck) && networkPolicy().allows(networkUpdate, false) {
+		productCheck(p.Download, true)
 	}
 	if p.BackupHours > 0 && now.After(product.nextSave) && catalogLive.Load() != nil {
 		if _, err := os.Stat(dataPath("settings.json")); err == nil {

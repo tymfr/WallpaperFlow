@@ -52,7 +52,7 @@ func aiCacheKey() string {
 	return fmt.Sprintf("ai-v%d-%t-%d", aiVersion, aiModelReady("nima"), v)
 }
 func aiLearn(tags []string, change int) {
-	if change == 0 || len(tags) == 0 {
+	if change == 0 || len(tags) == 0 || !portraitRecord(tags, change, false) {
 		return
 	}
 	aiService.Lock()
@@ -71,11 +71,31 @@ func aiLearn(tags []string, change int) {
 	aiService.dirty = true
 }
 func aiPrefer(path string, change int) error {
-	item, ok := catalogLookup(path)
-	if !ok || len(item.AutoTags) == 0 {
-		return errors.New("请先分析这张图片。")
+	if path == "" || vaultHidden(path) {
+		return nil
 	}
-	aiLearn(item.AutoTags, min(10, max(-10, change)))
+	item, ok := catalogLookup(path)
+	if !ok {
+		return nil
+	}
+	tags := slices.Clone(item.AutoTags)
+	if len(tags) == 0 {
+		tags = append(tags, item.Tags...)
+		if item.Category != "" {
+			tags = append(tags, item.Category)
+		}
+	}
+	if item.Width > item.Height {
+		tags = append(tags, "横屏构图")
+	} else if item.Height > 0 {
+		tags = append(tags, "竖屏构图")
+	}
+	if item.Brightness > 0 && item.Brightness < .35 {
+		tags = append(tags, "深色")
+	} else if item.Brightness > .65 {
+		tags = append(tags, "明亮")
+	}
+	aiLearn(tags, min(10, max(-10, change)))
 	return nil
 }
 func aiProfile() map[string]int {
@@ -87,7 +107,10 @@ func aiProfile() map[string]int {
 			out[tag] = 50 + v
 		}
 	}
-	if model := activeTaste.Load(); model != nil {
+	for _, model := range []*tasteModel{activeTaste.Load(), activePortrait.Load()} {
+		if model == nil {
+			continue
+		}
 		for tag, x := range model.tags {
 			if x == 0 {
 				continue
@@ -98,6 +121,9 @@ func aiProfile() map[string]int {
 	return out
 }
 func aiResetProfile() error {
+	if err := portraitReset(); err != nil {
+		return err
+	}
 	if err := tasteStore(tasteFile{}); err != nil {
 		return err
 	}
@@ -123,7 +149,7 @@ func aiAffinity(tags []string) int {
 	sum, n := 0, 0
 	for _, t := range tags {
 		x := aiService.conf.Affinity[t]
-		if m := activeTaste.Load(); m != nil {
+		if m := tasteFor(tags); m != nil {
 			x = min(50, max(-50, x+m.tags[t]))
 		}
 		if x != 0 {
@@ -207,7 +233,7 @@ func aiSaveAlbum(name string, paths []string, play bool) error {
 		return errors.New("没有可保存的图片。")
 	}
 	for _, path := range paths {
-		if !filepath.IsAbs(path) {
+		if !filepath.IsAbs(path) || vaultHidden(path) || !privacyLocalPath(path) {
 			return errors.New("无效的图片路径。")
 		}
 	}
@@ -346,24 +372,29 @@ func aiOrder(paths []string) []string {
 	weights := aiProfile()
 	day := time.Now().Format(time.DateOnly)
 	type ranked struct {
-		path  string
-		value int
+		path         string
+		value        int
+		match, fresh int
 	}
 	rank := make([]ranked, 0, len(paths))
 	c.mu.RLock()
 	for _, path := range paths {
 		r := c.rows[catKey(path)]
-		if r == nil || r.AI == nil || r.Snooze > time.Now().Unix() {
+		if r == nil || r.AI == nil || vaultHidden(path) || sensitivePending(r.Digest) || r.Snooze > time.Now().Unix() {
 			continue
 		}
-		p := tasteInterest(activeTaste.Load(), nil, r.Digest, aiInterest(r.AutoTags, weights))
-		rank = append(rank, ranked{path, aiRank(mode, path, day, aiMix(*r.AI, p), p, r.Plays)})
+		p := tasteInterest(tasteFor(r.AutoTags), nil, r.Digest, aiInterest(r.AutoTags, weights))
+		score := aiMix(*r.AI, p)
+		rank = append(rank, ranked{path, aiRank(mode, path, day, score, p, r.Plays), portraitMatch(r.AutoTags, weights, p), portraitNovel(r.Plays, score, p)})
 	}
 	c.mu.RUnlock()
 	if len(rank) < max(2, screenCount()) || customDisplays() {
 		return paths
 	}
 	slices.SortStableFunc(rank, func(a, b ranked) int { return b.value - a.value })
+	if mode == "daily" || mode == "like" {
+		rank = portraitMix(rank, func(r ranked) int { return r.match }, func(r ranked) int { return r.fresh }, nil)
+	}
 	if mode == "daily" {
 		rank = rank[:min(len(rank), max(20, screenCount()*2))]
 	}

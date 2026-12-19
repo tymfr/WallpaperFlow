@@ -322,14 +322,21 @@ func (u *studioUI) paintTaste(dc uintptr) {
 		label(dc, rect{215, 200, 933, 256}, tr("还没有偏好记录"), desk.title, ink, 1)
 		label(dc, rect{215, 252, 933, 312}, tr("开始审美训练，或在图片详情中告诉拾景你的喜好。"), font, muted, 1)
 	}
-	for i, key := range u.interests[:min(10, len(u.interests))] {
-		y := int32(137 + i*32)
+	for i, key := range u.interests[:min(5, len(u.interests))] {
+		y := int32(172 + i*31)
 		label(dc, rect{207, y, 400, y + 26}, studioTag(key), font, ink, 0x8000)
 		studioBar(dc, rect{403, y + 9, 863, y + 18}, u.profile[key], 100, studioLine, teal)
 		label(dc, rect{867, y, 937, y + 26}, fmt.Sprintf("%d%%", u.profile[key]), font, teal, 2)
 	}
+	label(dc, rect{205, 104, 678, 136}, portraitReference.Load().summary(), smallFont, teal, 0x8000)
+	label(dc, rect{205, 136, 944, 166}, tr("样本")+"  "+portraitRoot(), smallFont, muted, 0x4000)
+	label(dc, rect{205, 335, 944, 368}, portraitMonthly(), smallFont, teal, 0x8000)
+	label(dc, rect{205, 389, 403, 423}, tr("推荐比例 · 合计 100%"), smallFont, ink, 0)
+	for i, name := range []string{"偏好 %", "相似 %", "全新 %"} {
+		x := int32(433 + i*119)
+		label(dc, rect{x, 389, x + 116, 423}, tr(name), smallFont, muted, 0)
+	}
 }
-
 func (u *studioUI) paintPlay(dc uintptr) {
 	studioCard(dc, rect{178, 71, 966, 211}, "智能轮换")
 	studioWrap(dc, rect{205, 129, 581, 197}, tr("选择每日精选、猜你喜欢或探索发现，让推荐结果参与后续轮换。"), muted)

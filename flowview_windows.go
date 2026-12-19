@@ -320,7 +320,9 @@ func flowFocusFade() int {
 	if !flow.focus || time.Since(flow.lastMove) < 2*time.Second {
 		return 255
 	}
-	if !flowMotion() {return 0}
+	if !flowMotion() {
+		return 0
+	}
 	return max(0, 255-int((time.Since(flow.lastMove)-2*time.Second)/time.Millisecond))
 }
 func flowFocusRing(dc uintptr, r rect) {

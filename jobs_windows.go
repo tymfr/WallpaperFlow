@@ -55,6 +55,7 @@ type taskBook struct {
 	Limit     int
 }
 type jobWork struct {
+	sample string
 	cancel context.CancelFunc
 	done   chan struct{}
 	update chan jobStats
@@ -363,7 +364,7 @@ func (m *jobsState) dispatch() {
 			return
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		w := &jobWork{id: j.ID, cancel: cancel, start: time.Now(), done: make(chan struct{}), update: make(chan jobStats, 1)}
+		w := &jobWork{sample: portraitRoot(), id: j.ID, cancel: cancel, start: time.Now(), done: make(chan struct{}), update: make(chan jobStats, 1)}
 		w.limit.Store(int32(m.Limit))
 		m.worker = w
 		spec, base := j.Spec, m.base

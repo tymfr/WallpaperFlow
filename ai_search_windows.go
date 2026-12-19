@@ -16,12 +16,14 @@ import (
 var aiScoreTerm = regexp.MustCompile("(?:评分|分数|质量|score|quality)[在 :：]*(?:>=|≥|超过|大于)?[ ]*([0-9]{1,3})[ ]*(?:分)?(?:以上)?")
 
 type aiCriteria struct {
-	query                     string
-	exact                     string
-	terms                     []string
-	minimum                   int
-	after                     int64
-	favorite, hd, wide, clean bool
+	query                                                                      string
+	omitFav, office, liked, current, large, strict, scene, blue, night, people bool
+	notPlayedAfter                                                             int64
+	exact                                                                      string
+	terms                                                                      []string
+	minimum                                                                    int
+	after                                                                      int64
+	favorite, hd, wide, clean                                                  bool
 }
 
 func aiParseSearch(text string, now time.Time) aiCriteria {
@@ -39,7 +41,18 @@ func aiParseSearch(text string, now time.Time) aiCriteria {
 		out.minimum, _ = strconv.Atoi(match[1])
 		s = strings.ReplaceAll(s, match[0], " ")
 	}
-	out.favorite = strings.Contains(s, "收藏")
+	out.omitFav = strings.Contains(s, "排除") && strings.Contains(s, "收藏") || strings.Contains(s, "未收藏") || strings.Contains(s, "不要收藏")
+	out.favorite = strings.Contains(s, "收藏") && !out.omitFav
+	out.liked = strings.Contains(s, "可能喜欢") || strings.Contains(s, "我喜欢") || strings.Contains(s, "符合我的审美")
+	out.current = strings.Contains(s, "当前壁纸") && strings.Contains(s, "相似")
+	out.large = strings.Contains(s, "4k")
+	out.strict = strings.Contains(s, "大于4k") || strings.Contains(s, "超过4k") || strings.Contains(s, ">4k")
+	out.office = strings.Contains(s, "办公")
+	out.scene = strings.Contains(s, "风景")
+	out.blue = strings.Contains(s, "蓝色")
+	out.night = strings.Contains(s, "夜景")
+	out.people = strings.Contains(s, "人像") || strings.Contains(s, "美女") || strings.Contains(s, "写真")
+	s = strings.NewReplacer("美女", "人像", "写真", "人像").Replace(s)
 	switch {
 	case strings.Contains(s, "半年"):
 		out.after = now.AddDate(0, -6, 0).Unix()
@@ -48,9 +61,19 @@ func aiParseSearch(text string, now time.Time) aiCriteria {
 	case strings.Contains(s, "七天") || strings.Contains(s, "7天"):
 		out.after = now.AddDate(0, 0, -7).Unix()
 	}
+	if strings.Contains(s, "没有播放") || strings.Contains(s, "没播放") || strings.Contains(s, "未播放") {
+		out.notPlayedAfter = out.after
+		if out.notPlayedAfter == 0 {
+			out.notPlayedAfter = now.Unix() + 1
+		}
+		out.after = 0
+	}
 	out.hd = strings.Contains(s, "高清")
 	out.wide = strings.Contains(s, "双屏") || strings.Contains(s, "横屏")
 	out.clean = strings.Contains(s, "无水印") || strings.Contains(s, "没有明显水印") || strings.Contains(s, "没有水印")
+	if strings.Contains(s, "画面干净") {
+		out.clean = true
+	}
 	if out.clean {
 		s = strings.ReplaceAll(s, "水印", "")
 	}
@@ -67,7 +90,17 @@ func aiParseSearch(text string, now time.Time) aiCriteria {
 }
 
 func (q aiCriteria) filter(it *catalogRow, fav bool, score, pref int, now time.Time) bool {
-	if score < q.minimum || q.favorite && !fav || it.Added < q.after || q.hd && max(it.Width, it.Height) < 1920 || q.wide && it.Width <= it.Height || q.clean && (it.AI.Clean < 55 || slices.Contains(it.AutoTags, "水印")) {
+	if q.current && it.Path == "" || q.omitFav && fav || q.notPlayedAfter != 0 && it.LastPlayed > 0 && (q.notPlayedAfter > now.Unix() || it.LastPlayed >= q.notPlayedAfter) {
+		return false
+	}
+	if q.large && (max(it.Width, it.Height) < 3840 || min(it.Width, it.Height) < 2160 || q.strict && it.Width*it.Height <= 3840*2160) {
+		return false
+	}
+	has := func(tag string) bool { return slices.Contains(it.AutoTags, tag) || slices.Contains(it.Tags, tag) }
+	if q.scene && !slices.ContainsFunc([]string{"风景", "雪山", "山川", "湖泊", "海边", "森林", "草原", "自然", "星空", "山峰", "海洋", "瀑布", "花海", "沙漠", "雪景"}, has) || q.blue && !has("蓝色") || q.night && !has("夜景") || q.people && !portraitTag(it.AutoTags) && !portraitTag(it.Tags) || q.office && (!has("办公") && it.AI.Clean < 75 || it.AI.Clean < 55) {
+		return false
+	}
+	if score < q.minimum || q.favorite && !fav || it.Added < q.after || q.hd && max(it.Width, it.Height) < 1920 || q.wide && it.Width <= it.Height || q.clean && (it.AI.Clean < 55 || it.HealthMark || has("水印")) {
 		return false
 	}
 	switch q.exact {
@@ -122,13 +155,14 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 }
 
 type aiHit struct {
-	key        string
-	similarity float64
-	group      int
-	digest     string
-	hash       uint64
-	rank       float64
-	preference int
+	key                  string
+	similarity           float64
+	group                int
+	digest               string
+	hash                 uint64
+	rank                 float64
+	preference           int
+	match, fresh, source int
 }
 
 func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
@@ -149,6 +183,14 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 	var q aiCriteria
 	if mode == "search" {
 		q = aiParseSearch(text, now)
+	}
+	if q.current {
+		path := portraitCurrent.Load()
+		if path == nil || *path == "" || vaultHidden(*path) {
+			return nil, errors.New("没有可供对比的当前壁纸。")
+		}
+		mode = "similar"
+		text = *path
 	}
 	semantic := mode == "search" && q.exact == "" && q.query != "" && aiModelReady("chinese")
 	var target [512]int8
@@ -182,7 +224,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		zh = aiQuantize(v[:])
 	}
 	var db *catDatabase
-	if semantic || mode == "similar" || mode == "best" || taste != nil && len(taste.votes) > 0 {
+	if mode == "portrait" || semantic || mode == "similar" || mode == "best" || taste != nil && len(taste.votes) > 0 || activePortrait.Load() != nil {
 		d, e := aiDB()
 		if e != nil {
 			return nil, e
@@ -198,7 +240,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if exclude != nil && (*exclude)[key] {
+		if vaultHidden(key) || exclude != nil && (*exclude)[key] {
 			continue
 		}
 		c.mu.RLock()
@@ -209,10 +251,25 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		r, fav := *row, c.favorites[key]
 		c.mu.RUnlock()
-		p := tasteInterest(taste, db, r.Digest, aiInterest(r.AutoTags, weights))
+		if sensitivePending(r.Digest) || mode == "portrait" && (r.HealthMark || portraitRisk(r.Path, r.AutoTags) || portraitRisk(r.Path, r.Tags)) {
+			continue
+		}
+		p := tasteInterest(tasteFor(r.AutoTags), db, r.Digest, aiInterest(r.AutoTags, weights))
+		if mode == "portrait" && portraitTag(r.AutoTags) {
+			if ref := portraitReference.Load(); ref != nil {
+				f, e := aiRead(db, r.Digest)
+				var v [512]int8
+				if e == nil && aiUnpack(f.Vision, v[:]) {
+					p = portraitBlend(r.Digest, r.AutoTags, p, ref.similarity(v))
+				}
+			}
+		}
 		score := aiMix(*r.AI, p)
 		scores[max(0, min(100, score))]++
 		total++
+		if mode == "portrait" && !portraitTag(r.AutoTags) && !portraitTag(r.Tags) {
+			continue
+		}
 		if !q.filter(&r, fav, score, p, now) {
 			continue
 		}
@@ -227,6 +284,9 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		var similarity float64
 		rank := float64(aiRank(mode, r.Path, day, score, p, r.Plays))
+		if mode == "portrait" {
+			rank = float64(p*6 + score*3 + min(1, max(0, int(r.AI.People)-1))*10)
+		}
 		if mode == "similar" {
 			if strings.EqualFold(text, r.Path) {
 				continue
@@ -261,12 +321,15 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 				if aiUnpack(f.Chinese, vec[:]) {
 					similarity = aiCos(zh, vec[:])
 				}
-			} else if matches == 0 && q.query != "" && (len(q.terms) > 0 || !(q.clean || q.favorite || q.hd || q.wide || q.minimum > 0 || q.after != 0)) {
+			} else if matches == 0 && q.query != "" && !(q.large || q.omitFav || q.notPlayedAfter != 0 || q.people || q.scene || q.liked || q.office || q.night || q.blue) && (len(q.terms) > 0 || !(q.clean || q.favorite || q.hd || q.wide || q.minimum > 0 || q.after != 0)) {
 				continue
 			}
 			rank = similarity*1000 + float64(matches*14) + float64(score)/8
 		}
-		hits = append(hits, aiHit{key: key, preference: p, digest: r.Digest, hash: r.DHash, rank: rank, similarity: similarity})
+		if q.liked {
+			rank += float64(p) * 2
+		}
+		hits = append(hits, aiHit{match: portraitMatch(r.AutoTags, weights, p), fresh: portraitNovel(r.Plays, score, p), key: key, preference: p, digest: r.Digest, hash: r.DHash, rank: rank, similarity: similarity})
 	}
 	slices.SortStableFunc(hits, func(a, b aiHit) int {
 		if a.rank > b.rank {
@@ -277,6 +340,9 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		return strings.Compare(a.key, b.key)
 	})
+	if mode == "like" || mode == "daily" {
+		hits = portraitMix(hits, func(h aiHit) int { return h.match }, func(h aiHit) int { return h.fresh }, func(h *aiHit, source int) { h.source = source })
+	}
 	if mode == "best" {
 		var err error
 		hits, err = aiBest(ctx, db, hits)
@@ -329,6 +395,14 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		if mode == "explore" && snapshot.Plays == 0 {
 			card.Reason = "还未播放 · " + card.Reason
+		}
+		if hit.source == 1 {
+			card.Reason = "相近风格 · " + card.Reason
+		} else if hit.source == 2 {
+			card.Reason = "探索推荐 · " + card.Reason
+		}
+		if mode == "portrait" {
+			card.Reason = "人像偏好优先 · " + card.Reason
 		}
 		if mode == "daily" {
 			card.Reason = "今日精选 · " + card.Reason
@@ -451,6 +525,12 @@ func aiClearCache() error {
 			return "", err
 		}
 		if e = d.query("DELETE FROM features", nil); e != nil {
+			return "", e
+		}
+		if e = d.query("DROP TABLE IF EXISTS portrait_paths", nil); e != nil {
+			return "", e
+		}
+		if e = portraitForgetSeed(); e != nil {
 			return "", e
 		}
 		if e = d.query("VACUUM", nil); e != nil {

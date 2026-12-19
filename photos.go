@@ -51,6 +51,9 @@ func photoFile(path string) bool {
 }
 
 func scanPhotos(dir string) ([]string, error) {
+	if !privacyLocalPath(dir) {
+		return nil, errLocalOnly
+	}
 	info, err := os.Stat(dir)
 	if err != nil {
 		return nil, err
@@ -63,10 +66,10 @@ func scanPhotos(dir string) ([]string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+		if d.IsDir() && (strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") || vaultHidden(path) || !privacyLocalPath(path)) {
 			return fs.SkipDir
 		}
-		if d.Type().IsRegular() && photoFile(path) {
+		if d.Type().IsRegular() && photoFile(path) && !vaultHidden(path) && privacyLocalEntry(d) {
 			files = append(files, path)
 		}
 		return nil

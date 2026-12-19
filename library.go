@@ -64,7 +64,7 @@ func togglePath(list []string, path string) []string {
 	return slices.Delete(out, i, i+1)
 }
 func allowed(path string) bool {
-	return path != "" && pathIndex(prefs.Excluded, path) < 0 && (!favorOnly() || pathIndex(prefs.Favorites, path) >= 0)
+	return path != "" && !vaultHidden(path) && pathIndex(prefs.Excluded, path) < 0 && (!favorOnly() || pathIndex(prefs.Favorites, path) >= 0)
 }
 func availablePaths(paths []string) []string {
 	blocked := map[string]bool{}
@@ -80,7 +80,7 @@ func availablePaths(paths []string) []string {
 	out := make([]string, 0, len(paths))
 	for _, path := range paths {
 		k := strings.ToLower(path)
-		if path != "" && !blocked[k] && (!favorOnly() || fav[k]) {
+		if path != "" && !vaultHidden(path) && !blocked[k] && (!favorOnly() || fav[k]) {
 			out = append(out, path)
 		}
 	}
@@ -97,6 +97,7 @@ func queueFor(dirs []string, last string) ([]string, error) {
 	if catalogReady {
 		paths = catalogOrder(paths, prefs.Recommend)
 		paths = aiOrder(paths)
+		paths = sceneOrder(paths)
 	}
 	if len(paths) == 0 {
 		return nil, errors.New("当前目录没有符合筛选条件的可用图片。")

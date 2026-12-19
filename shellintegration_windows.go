@@ -33,6 +33,9 @@ func shellImagePath(path string) (string, error) {
 		return "", bad
 	}
 	path = filepath.Clean(path)
+	if privateInput(path) != nil || vaultHidden(path) {
+		return "", errLocalOnly
+	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return "", err

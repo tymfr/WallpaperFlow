@@ -390,6 +390,9 @@ func showJobReport() error {
 		if json.Unmarshal([]byte(row), &r) != nil {
 			return
 		}
+		if vaultHidden(r.Source.Path) || vaultHidden(r.Target.Path) || sensitivePending(r.Digest) {
+			return
+		}
 		jobView.records = append(jobView.records, r)
 		score := "—"
 		if r.AI != nil {
@@ -554,8 +557,15 @@ func manageJobReport(ctx context.Context, base, id, path string) error {
 			if err = ctx.Err(); err != nil {
 				return
 			}
-			_, err = buf.WriteString(sep + row)
-			sep = ",\n"
+			var item jobRecord
+			if e := json.Unmarshal([]byte(row), &item); e != nil {
+				err = e
+				return
+			}
+			if !vaultHidden(item.Source.Path) && !vaultHidden(item.Target.Path) && !sensitivePending(item.Digest) {
+				_, err = buf.WriteString(sep + row)
+				sep = ",\n"
+			}
 			count++
 			if count == 256 && err == nil {
 				var r jobRecord

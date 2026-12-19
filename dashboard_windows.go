@@ -30,6 +30,7 @@ const (
 )
 
 const idAIStudio = 4750
+const idArtGallery = 4782
 
 const rail = 0x0b1019
 
@@ -41,6 +42,7 @@ type deskLink struct {
 var deskLinks = []deskLink{
 	{idOverview, "桌面总览", "\ue80f"},
 	{idJournal, "今日画报", "\ue8fd"},
+	{idArtGallery, "艺术画廊", "\ue7b4"},
 	{idLibrary, "我的图库", "\ueb9f"},
 	{idAlbums, "智能相册", "\ue8b7"},
 	{idFavorites, "我的收藏", "\ueb51"},
@@ -49,14 +51,15 @@ var deskLinks = []deskLink{
 	{idCurate, "图片甄选", "\ue71c"},
 	{idDedup, "重复管理", "\ue8c8"},
 	{idJobs, "任务中心", "\ue9d5"},
-	{idRules, "场景管理", "\ue823"},
+	{idRules, "智能场景", "\ue823"},
+	{idPrivacyCenter, "隐私中心", "\ue72e"},
 	{idProductCenter, "资源中心", "\ue896"},
 	{idLayout, "轮换设置", "\ue713"},
 	{idHelp, "帮助与关于", "\ue897"},
 }
 
 type deskPreview struct {
-	shaded []byte
+	shaded     []byte
 	file       string
 	w, h       int32
 	pixels     []byte
@@ -153,14 +156,14 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	desk.overview = nil
 	desk.setup = nil
 	for i, n := range deskLinks {
-		y := int32(79 + i*35)
-		if i >= 6 {
-			y += 10
+		y := int32(73 + i*32)
+		if i >= 7 {
+			y += 6
 		}
 		if i >= 11 {
-			y += 10
+			y += 6
 		}
-		button(n.id, tr(n.name), 12, y, 160, 33)
+		button(n.id, tr(n.name), 12, y, 160, 30)
 	}
 	button(idMini, tr("迷你视图"), 853, 14, 38, 38)
 	button(idHide, tr("隐藏到托盘"), 899, 14, 38, 38)
@@ -289,7 +292,7 @@ func layoutMonitors() {
 	}
 }
 func deskDialog(child uintptr) uintptr {
-	for _, h := range []uintptr{journalWindow(), productCenterWindow(), tasteWindow(), healthWindow()} {
+	for _, h := range []uintptr{journalWindow(), productCenterWindow(), tasteWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}
@@ -317,6 +320,10 @@ func deskCommand(id uintptr) (bool, error) {
 		return true, openJournal()
 	case idProductCenter:
 		return true, openProductCenter()
+	case idPrivacyCenter:
+		return true, openPrivacyCenter()
+	case idArtGallery:
+		return true, openArtGallery()
 	case idAIStudio:
 		return true, openAIDesk()
 	case idOverview, idLayout:
@@ -410,7 +417,7 @@ func drawDeskControl(d drawItem) bool {
 			box(dc, r, fill, fill, 10)
 		}
 		if active {
-			box(dc, rect{0, 10, 4, 28}, flowInk(), flowInk(), 2)
+			box(dc, rect{0, 6, 4, r.Bottom - 6}, flowInk(), flowInk(), 2)
 		}
 		label(dc, rect{10, 0, 45, r.Bottom}, link.icon, desk.symbol, fg, 1)
 		label(dc, rect{50, 0, 158, r.Bottom}, editText(d.Window), font, fg, 0x8000)
@@ -428,7 +435,7 @@ func paintDashboard(dc uintptr) {
 	drawBrand(dc, 19, 23)
 	label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
 	label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
-	for _, y := range []int32{293, 478, 597} {
+	for _, y := range []int32{299, 433, 599} {
 		box(dc, rect{22, y, 161, y + 1}, glassLine(), glassLine(), 0)
 	}
 	box(dc, rect{24, 613, 32, 621}, flowInk(), flowInk(), 4)

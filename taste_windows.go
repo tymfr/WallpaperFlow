@@ -19,16 +19,18 @@ const (
 )
 
 type tasteVote struct {
-	Digest string
-	Level  int
+	Portrait bool `json:",omitempty"`
+	Digest   string
+	Level    int
 }
 type tasteAnswer struct {
 	Left, Right string
 	Choice      int
 }
 type tasteFile struct {
-	Answers  []tasteAnswer
-	Feedback []tasteVote
+	Portraits []tasteAnswer `json:",omitempty"`
+	Answers   []tasteAnswer
+	Feedback  []tasteVote
 }
 type tasteModel struct {
 	file     tasteFile
@@ -41,6 +43,28 @@ type tasteModel struct {
 }
 
 var activeTaste atomic.Pointer[tasteModel]
+var activePortrait atomic.Pointer[tasteModel]
+
+func tasteFor(tags []string) *tasteModel {
+	if portraitTag(tags) {
+		if p := activePortrait.Load(); p != nil && len(p.votes) > 0 {
+			return p
+		}
+	}
+	return activeTaste.Load()
+}
+func tastePortraitTrain(f tasteFile) (*tasteModel, error) {
+	only := tasteFile{Answers: f.Portraits}
+	for _, v := range f.Feedback {
+		if v.Portrait {
+			only.Feedback = append(only.Feedback, v)
+		}
+	}
+	if len(only.Answers)+len(only.Feedback) == 0 {
+		return nil, nil
+	}
+	return tasteTrain(only)
+}
 
 func tasteTop(rank, total, percent int) bool {
 	return rank > 0 && total > 0 && rank <= (total*percent+99)/100
@@ -55,15 +79,19 @@ func tasteGrade(rank, total int) string {
 }
 func tasteStart() {
 	activeTaste.Store(nil)
+	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback) == 0 {
+	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {
 		activeTaste.Store(m)
+		if portrait, e := tastePortraitTrain(f); e == nil {
+			activePortrait.Store(portrait)
+		}
 	}
 }
-func tasteStop() { activeTaste.Store(nil) }
+func tasteStop() { activeTaste.Store(nil); activePortrait.Store(nil) }
 func tasteCurrent() tasteFile {
 	if m := activeTaste.Load(); m != nil {
 		return m.file
@@ -173,15 +201,20 @@ func tasteStore(f tasteFile) error {
 	if e != nil {
 		return e
 	}
+	p, e := tastePortraitTrain(f)
+	if e != nil {
+		return e
+	}
 	if e = atomicJSON(dataPath("taste.json"), f); e != nil {
 		return e
 	}
+	activePortrait.Store(p)
 	activeTaste.Store(m)
 	return nil
 }
 
 func tasteFeedback(path string, level int) error {
-	if privateMode() || level == 1 || level > 2 || level < -2 {
+	if privateMode() || vaultHidden(path) || level == 1 || level > 2 || level < -2 {
 		return errors.New("请选择一档反馈。")
 	}
 	c := catalogLive.Load()
@@ -190,8 +223,10 @@ func tasteFeedback(path string, level int) error {
 	}
 	c.mu.RLock()
 	var key string
+	var tags []string
 	if r := c.rows[catKey(path)]; r != nil && r.AI != nil && !r.Broken {
 		key = r.Digest
+		tags = slices.Clone(r.AutoTags)
 	}
 	c.mu.RUnlock()
 	if _, ok := aiPickVector(key); !ok || key == "" {
@@ -199,11 +234,15 @@ func tasteFeedback(path string, level int) error {
 	}
 	f := tasteCurrent()
 	f.Feedback = slices.DeleteFunc(slices.Clone(f.Feedback), func(v tasteVote) bool { return v.Digest == key })
-	f.Feedback = append(f.Feedback, tasteVote{key, level})
+	f.Feedback = append(f.Feedback, tasteVote{Digest: key, Level: level, Portrait: portraitTag(tags)})
 	if len(f.Feedback) > 96 {
 		f.Feedback = f.Feedback[1:]
 	}
-	return tasteStore(f)
+	if err := tasteStore(f); err != nil {
+		return err
+	}
+	portraitRecord(tags, level*4, true)
+	return nil
 }
 func tasteVectorScore(m *tasteModel, digest string, v [512]int8, prior int) int {
 	if m == nil || len(m.votes) == 0 {
@@ -254,7 +293,8 @@ func tasteInterest(m *tasteModel, d *catDatabase, digest string, prior int) int 
 
 type tastePhoto struct{ path, thumb, digest string }
 
-func tasteCandidates() []tastePhoto {
+func tasteCandidates() []tastePhoto { return trainingCandidates(false) }
+func trainingCandidates(only bool) []tastePhoto {
 	c := catalogLive.Load()
 	if c == nil {
 		return nil
@@ -267,7 +307,7 @@ func tasteCandidates() []tastePhoto {
 	n := 0
 	for _, key := range c.paths {
 		r := c.rows[key]
-		if r == nil || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
+		if r == nil || vaultHidden(r.Path) || sensitivePending(r.Digest) || only && (!portraitTag(r.AutoTags) || r.HealthMark || portraitRisk(r.Path, r.AutoTags)) || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
 			continue
 		}
 		n++
@@ -296,11 +336,29 @@ func tasteNext(photos []tastePhoto, f tasteFile) (pair [2]tastePhoto) {
 	pair[0], pair[1] = photos[0], photos[1]
 	return
 }
-func tasteChoose(pair [2]tastePhoto, choice int) error {
+func tasteChoose(pair [2]tastePhoto, choice int) error { return tasteChooseMode(pair, choice, false) }
+func tasteChooseMode(pair [2]tastePhoto, choice int, portrait bool) error {
 	f := tasteCurrent()
+	if portrait {
+		f.Answers, f.Portraits = f.Portraits, f.Answers
+	}
 	if choice < tasteLeft || choice > tasteSkip || pair[0].digest == "" || pair[1].digest == "" || pair[0].digest == pair[1].digest || len(f.Answers) >= tasteRounds {
 		return errors.New("请选择两张已分析的不同图片。")
 	}
 	f.Answers = append(slices.Clone(f.Answers), tasteAnswer{pair[0].digest, pair[1].digest, choice})
-	return tasteStore(f)
+	if portrait {
+		f.Answers, f.Portraits = f.Portraits, f.Answers
+	}
+	if err := tasteStore(f); err != nil {
+		return err
+	}
+	l, r := tasteLevels(choice)
+	for i, delta := range []int{l, r} {
+		if delta != 0 && pair[i].path != "" {
+			if item, ok := catalogLookup(pair[i].path); ok {
+				portraitRecord(item.AutoTags, delta*3, true)
+			}
+		}
+	}
+	return nil
 }

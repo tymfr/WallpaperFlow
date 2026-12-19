@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -79,12 +80,20 @@ const (
 	adGetStandard
 	adGetChinese
 	adResources
+	adPortrait
+	adLearn
+	adFavPct
+	adSimPct
+	adNewPct
+	adApplyPct
+	adSample
+	adSampleDefault
 )
 
 var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "图片甄选"}
 var studioIcons = []string{"\ue734", "\ue8a9", "\ue721", "\ue77b", "\ue768", "\ue950", "\ue8b7"}
-var studioModes = []string{"daily", "like", "explore", "score", "elite", "top100", "best", "S+", "S", "A", "B", "C", "D", "best5", "best20"}
-var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "95–100", "90–94", "80–89", "70–79", "60–69", "< 60", "前 5%", "前 20%"}
+var studioModes = []string{"daily", "like", "explore", "score", "elite", "top100", "best", "S+", "S", "A", "B", "C", "D", "best5", "best20", "portrait"}
+var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "95–100", "90–94", "80–89", "70–79", "60–69", "< 60", "前 5%", "前 20%", "我的人像精选"}
 var studioRotation = []string{"按原规则播放", "每日精选", "猜你喜欢", "探索发现"}
 var studioPairs = []string{"关闭智能搭配", "同色系", "同主题", "同风格", "昼夜呼应", "情绪一致", "智能构图"}
 var studioAxes = []string{"内容主体", "艺术风格", "情绪氛围", "时间季节", "色彩风格", "桌面用途", "图片质量", "个人偏好"}
@@ -212,7 +221,15 @@ func setupStudio(h uintptr, find studioQuery) {
 	}
 	btn(adNeutral, "一般", 724, 550, 115, 33)
 	btn(adDislike, "不感兴趣", 847, 550, 115, 33)
-	btn(adTrain, "审美训练 · 20 轮", 205, 495, 212, 40)
+	btn(adTrain, "审美训练 · 20 轮", 205, 495, 183, 40)
+	btn(adPortrait, "人像专训", 400, 495, 156, 40)
+	btn(adSample, "更换样本", 691, 103, 124, 33)
+	btn(adSampleDefault, "用首目录", 824, 103, 120, 33)
+	u.controls[adLearn] = formControl(h, "BUTTON", tr("自动学习"), 0x10003, 205, 435, 130, 32, adLearn)
+	for i := 0; i < 3; i++ {
+		edit(adFavPct+uintptr(i), "", 433+int32(119*i), 435, 83, 3)
+	}
+	btn(adApplyPct, "保存", 805, 431, 138, 37)
 	btn(adReset, "重置偏好", 784, 495, 160, 40)
 	btn(adTasteBrowse, "浏览猜你喜欢", 588, 495, 182, 40)
 	combo(adRotation, studioRotation, 620, 139, 302)
@@ -300,7 +317,7 @@ func (u *studioUI) layout() {
 	for id, h := range u.controls {
 		var show bool
 		switch {
-		case id == adTrain:
+		case id == adTrain || id >= adPortrait:
 			show = u.tab == adTaste
 		case id == adNeutral || id == adDislike:
 			show = u.tab <= adSearch
@@ -419,6 +436,11 @@ func (u *studioUI) setTab(tab uintptr) {
 		u.tagQuery()
 
 	case adTaste:
+		mix, off := portraitPolicy()
+		setTick(u.controls[adLearn], !off)
+		for i, x := range mix {
+			setText(u.controls[adFavPct+uintptr(i)], fmt.Sprint(x))
+		}
 		u.profile = aiProfile()
 		u.interests = nil
 		for k := range u.profile {
@@ -471,7 +493,26 @@ func (u *studioUI) query(mode, text string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	u.incoming, u.cancel = ch, cancel
 	deskShow(u.controls[adSetup], false)
+	root := ""
+	if mode == "portrait" && aiModelReady("clip") {
+		dir := portraitRoot()
+		if sample := portraitReference.Load(); sample == nil || sample.root != dir {
+			root = dir
+		}
+	}
 	go func() {
+		if root != "" {
+			var excluded map[string]bool
+			if skip := aiExcluded.Load(); skip != nil {
+				excluded = *skip
+			}
+			if _, err := portraitBuild(ctx, root, excluded, nil); err != nil {
+				if ctx.Err() == nil {
+					ch <- studioResult{nil, err}
+				}
+				return
+			}
+		}
 		cards, err := u.find(ctx, mode, text)
 		if ctx.Err() == nil {
 			ch <- studioResult{cards, err}
@@ -584,8 +625,48 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		closeAIDesk()
-	case adTrain:
-		return openTaste()
+	case adTrain, adPortrait:
+		if err := openTaste(); err != nil {
+			return err
+		}
+		if v := tasteView; v != nil {
+			scope := 0
+			if id == adPortrait {
+				scope = 1
+			}
+			setSelection(v.scope, scope)
+			return v.action(trainScope)
+		}
+	case adSample, adSampleDefault:
+		dir := ""
+		if id == adSample {
+			var err error
+			dir, err = chooseFolder(u.h, tr("人像样本目录"))
+			if err != nil || dir == "" {
+				return err
+			}
+		}
+		if err := portraitFolder(dir); err != nil {
+			return err
+		}
+		u.notice = tr("人像样本已更新，自动排除各级甄选目录。")
+		u.redraw()
+	case adLearn:
+		mix, _ := portraitPolicy()
+		return portraitSettings(mix, !ticked(u.controls[adLearn]))
+	case adApplyPct:
+		var mix [3]int
+		for i := range mix {
+			x, e := strconv.Atoi(editText(u.controls[adFavPct+uintptr(i)]))
+			if e != nil {
+				return errors.New(tr("请填写整数比例。"))
+			}
+			mix[i] = x
+		}
+		if err := portraitSettings(mix, !ticked(u.controls[adLearn])); err != nil {
+			return err
+		}
+		u.notice = tr("已保存探索比例。")
 	case adResources:
 		return openProductCenter()
 	case adGetStandard, adGetChinese:
@@ -668,6 +749,10 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		path := u.cards[u.pick].Item.Path
+		if vaultHidden(path) || !privacyLocalPath(path) {
+			u.query(u.mode, u.param)
+			return nil
+		}
 		switch id {
 		case adSimilar:
 			u.setTab(adSearch)

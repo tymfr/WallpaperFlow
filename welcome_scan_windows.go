@@ -124,7 +124,7 @@ func scanWelcome(ctx context.Context, dirs []string, limit int) <-chan welcomeRe
 		}
 		seen := make(map[string]bool)
 		for _, dir := range dirs {
-			if !filepath.IsAbs(dir) {
+			if !filepath.IsAbs(dir) || !privacyLocalPath(dir) {
 				result.unreadable = true
 				continue
 			}
@@ -136,10 +136,10 @@ func scanWelcome(ctx context.Context, dirs []string, limit int) <-chan welcomeRe
 					result.unreadable = true
 					return nil
 				}
-				if d.IsDir() && strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+				if d.IsDir() && (strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") || !privacyLocalPath(path) || vaultHidden(path)) {
 					return fs.SkipDir
 				}
-				if !d.Type().IsRegular() || !photoFile(path) {
+				if !d.Type().IsRegular() || !photoFile(path) || vaultHidden(path) || !privacyLocalEntry(d) {
 					return nil
 				}
 				key := catKey(path)

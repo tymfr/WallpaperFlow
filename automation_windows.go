@@ -14,13 +14,14 @@ import (
 // All state belongs to the UI thread. A slow display driver or process list
 // cannot stall rotation: only one background probe per ruleset is in flight.
 type ruleProbe struct {
-	projection, running bool
+	projection, running, sharing bool
 }
 type ruleEngine struct {
 	path    string
 	rules   automationRules
 	probe   <-chan ruleProbe
 	last    ruleProbe
+	probed  bool
 	next    time.Time
 	screens int
 }
@@ -30,7 +31,7 @@ var autoEngine ruleEngine
 func automationInit(base string) error {
 	path := filepath.Join(base, "rules.json")
 	r := defaultRules()
-	data, err := os.ReadFile(path)
+	data, err := privacyReadFile(path)
 	if err == nil {
 		r, err = decodeRules(data)
 	} else if errors.Is(err, os.ErrNotExist) {
@@ -54,7 +55,7 @@ func automationPoll(screenCount int) AutomationPlan {
 	r := e.rules
 	now := time.Now()
 	f := ruleInputs{Now: now, Screens: screenCount}
-	if r.PauseBattery {
+	if r.PauseBattery || r.Smart.Battery {
 		var state struct {
 			Line, Flags, Percent, Saver byte
 			Remaining, Maximum          uint32
@@ -66,22 +67,24 @@ func automationPoll(screenCount int) AutomationPlan {
 		remote, _, _ := user.NewProc("GetSystemMetrics").Call(0x1000)
 		f.Remote = remote != 0
 	}
-	if r.PauseFull || r.PauseVideo || r.PausePPT || r.PauseRemote || r.Mode == 1 || r.SafeMeeting || r.SafeForeground != "" || r.PauseRunning != "" {
+	if r.PauseFull || r.PauseVideo || r.PausePPT || r.PauseRemote || r.Mode == 1 || r.SafeMeeting || r.SafeForeground != "" || r.PauseRunning != "" || r.Smart.Game || r.Smart.Meeting || r.Smart.Sharing {
 		f.Foreground, f.Full = foregroundRuleApp()
 		if r.PauseRemote && appMatches("mstsc,msrdc", f.Foreground) {
 			f.Remote = true
 		}
-		if r.PausePPT {
+		if r.PausePPT || r.Smart.Game || r.Smart.Sharing {
 			var notificationState uint32
 			hr, _, _ := shell.NewProc("SHQueryUserNotificationState").Call(uintptr(unsafe.Pointer(&notificationState)))
 			f.Presenting = hr == 0 && notificationState == 4
+			f.Full = f.Full || hr == 0 && notificationState == 3
 		}
 	}
-	if r.SafeProject || r.PauseRunning != "" {
+	if r.SafeProject || r.PauseRunning != "" || r.Smart.Project || r.Smart.Sharing {
 		if e.probe != nil {
 			select {
 			case e.last = <-e.probe:
 				e.probe = nil
+				e.probed = true
 			default:
 			}
 		}
@@ -90,13 +93,25 @@ func automationPoll(screenCount int) AutomationPlan {
 			e.next = now.Add(time.Second)
 			e.probe = ch
 			go func() {
-				ch <- ruleProbe{running: r.PauseRunning != "" && ruleProcessRunning(r.PauseRunning), projection: r.SafeProject && projectingDisplay()}
+				ch <- ruleProbe{running: r.PauseRunning != "" && ruleProcessRunning(r.PauseRunning), projection: (r.SafeProject || r.Smart.Project) && projectingDisplay(), sharing: r.Smart.Sharing && sceneSharing()}
 			}()
+		}
+		// Don't publish an ordinary wallpaper while the first projection
+		// check is outstanding. Later probes remain fully asynchronous.
+		if !e.probed && (r.Smart.Project || r.Smart.Sharing || r.SafeProject) {
+			select {
+			case e.last = <-e.probe:
+				e.probe = nil
+				e.probed = true
+			case <-time.After(100 * time.Millisecond):
+				sceneSuspended.Store(true)
+				return AutomationPlan{Name: "正在检查会议保护", Safe: true, Paused: true}
+			}
 		}
 		f.Projection, f.RunningMatch = e.last.projection, e.last.running
 	}
 	e.screens = screenCount
-	return withDaylight(r.resolve(f), now)
+	return sceneResolve(r, f, e.last.sharing, displays.desktop.id)
 }
 
 func ruleProcessRunning(list string) bool {

@@ -19,6 +19,7 @@ const (
 	trainRefresh
 	trainViewA
 	trainViewB
+	trainScope
 )
 
 type reviewWindow struct {
@@ -110,6 +111,7 @@ var tasteRegistered bool
 
 type tasteUI struct {
 	reviewWindow
+	scope  uintptr
 	photos []tastePhoto
 	pair   [2]tastePhoto
 }
@@ -160,11 +162,20 @@ func setupTaste(h uintptr) {
 	u.button(trainSkip, "跳过这组", 472, 436, 212, 40)
 	u.button(trainRefresh, "更换候选", 694, 436, 202, 40)
 	u.button(trainReset, "重置训练", 766, 21, 130, 37)
+	u.scope = formCombo(h, 472, 22, 155, []string{"综合训练", "人像专训"}, trainScope)
 	u.photos = tasteCandidates()
 	u.advance()
 }
-func (u *tasteUI) advance() {
+func (u *tasteUI) portrait() bool { return selected(u.scope) == 1 }
+func (u *tasteUI) training() tasteFile {
 	f := tasteCurrent()
+	if u.portrait() {
+		f.Answers = f.Portraits
+	}
+	return f
+}
+func (u *tasteUI) advance() {
+	f := u.training()
 	u.pair = tasteNext(u.photos, f)
 	available := u.pair[0].digest != ""
 	for _, id := range []uintptr{trainA, trainB, trainViewA, trainViewB, trainBoth, trainNeither, trainSkip} {
@@ -182,24 +193,28 @@ func (u *tasteUI) action(id uintptr) error {
 	case 2:
 		closeTaste()
 		return nil
-	case trainRefresh:
-		u.photos = tasteCandidates()
+	case trainRefresh, trainScope:
+		u.photos = trainingCandidates(u.portrait())
 	case trainReset:
 		if !albumConfirm(u.h, tr("重置双图训练进度？单张图片的反馈会保留。")) || tasteView != u {
 			return nil
 		}
 		f := tasteCurrent()
-		f.Answers = nil
+		if u.portrait() {
+			f.Portraits = nil
+		} else {
+			f.Answers = nil
+		}
 		if err := tasteStore(f); err != nil {
 			return err
 		}
-		u.photos = tasteCandidates()
+		u.photos = trainingCandidates(u.portrait())
 	case trainViewA, trainViewB:
 		if path := u.pair[id-trainViewA].path; path != "" {
 			return viewPhoto(path)
 		}
 	case trainA, trainB, trainBoth, trainNeither, trainSkip:
-		if err := tasteChoose(u.pair, int(id-trainA)+1); err != nil {
+		if err := tasteChooseMode(u.pair, int(id-trainA)+1, u.portrait()); err != nil {
 			return err
 		}
 	default:
@@ -210,9 +225,9 @@ func (u *tasteUI) action(id uintptr) error {
 }
 func (u *tasteUI) paint(dc uintptr) {
 	box(dc, rect{0, 0, tasteWidth, tasteHeight}, bg, bg, 0)
-	f := tasteCurrent()
+	f := u.training()
 	n := len(f.Answers)
-	label(dc, rect{24, 11, 625, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
+	label(dc, rect{24, 11, 466, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
 	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, tasteRounds), boldFont, teal, 2)
 	for i := range tasteRounds {
 		left := int32(24 + 44*i)
@@ -226,9 +241,15 @@ func (u *tasteUI) paint(dc uintptr) {
 		box(dc, rect{left, 74, left + 36, 80}, c, c, 3)
 	}
 	note := tr("自动保存每次选择。仅使用本机已分析的图片，个人偏好不会改变原始画质分。")
+	if u.portrait() {
+		note = tr("比较整张人像作品的风格、构图和氛围。选择只影响你的个人推荐。")
+	}
 	if u.pair[0].digest == "" {
 		box(dc, rect{24, 99, 896, 360}, white, studioLine, 16)
 		title := tr("先分析两张不同的图片")
+		if u.portrait() {
+			title = tr("请先分析至少两张人像")
+		}
 		note = tr("在 AI 工作台完成分析，再点击“更换候选”。")
 		if n >= tasteRounds {
 			title = tr("已完成 20 轮审美训练")
@@ -263,7 +284,7 @@ func tasteProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x2b:
 			return reviewButton(l, w == trainA || w == trainB)
 		case wmCommand:
-			if !privateMode() && w>>16 == 0 {
+			if !privateMode() && (w>>16 == 0 || w&0xffff == trainScope && w>>16 == 1) {
 				if e := u.action(w & 0xffff); e != nil && tasteView == u {
 					u.notice = localizedJobMessage(e.Error())
 					u.redraw()

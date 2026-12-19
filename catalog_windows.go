@@ -153,6 +153,9 @@ func catalogItems() []CatalogItem {
 	now := time.Now()
 	for _, key := range c.paths {
 		row := c.rows[key]
+		if row == nil || vaultHidden(row.Path) {
+			continue
+		}
 		v := catItem(row)
 		v.Score = albumRank(row, now)
 		out = append(out, v)
@@ -161,6 +164,9 @@ func catalogItems() []CatalogItem {
 }
 
 func catalogLookup(path string) (CatalogItem, bool) {
+	if vaultHidden(path) {
+		return CatalogItem{}, false
+	}
 	c := catalogLive.Load()
 	if c == nil {
 		return CatalogItem{}, false
@@ -198,7 +204,7 @@ func catalogPlayed(paths []string) {
 	}
 	now := time.Now().Unix()
 	for _, path := range uniquePaths(paths) {
-		if !filepath.IsAbs(path) {
+		if !filepath.IsAbs(path) || vaultHidden(path) {
 			continue
 		}
 		k := catKey(path)
@@ -316,7 +322,7 @@ func (c *localCatalog) walk(dirs []string, gen uint64) []catFile {
 	list := []catFile{}
 	cache := catKey(c.thumbs)
 	for _, dir := range dirs {
-		if !filepath.IsAbs(dir) {
+		if !filepath.IsAbs(dir) || privateInput(dir) != nil {
 			continue
 		}
 		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -327,12 +333,12 @@ func (c *localCatalog) walk(dirs []string, gen uint64) []catFile {
 				return nil
 			}
 			if d.IsDir() {
-				if catKey(path) == cache || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+				if privateInput(path) != nil || vaultHidden(path) || catKey(path) == cache || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
 					return fs.SkipDir
 				}
 				return nil
 			}
-			if !d.Type().IsRegular() || !photoFile(path) {
+			if !d.Type().IsRegular() || !photoFile(path) || vaultHidden(path) || !privacyLocalEntry(d) {
 				return nil
 			}
 			key := catKey(path)
@@ -381,6 +387,9 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 	paths := make([]string, 0, len(files))
 	c.curated = make(map[string]int)
 	for _, f := range files {
+		if vaultHidden(f.path) {
+			continue
+		}
 		k := catKey(f.path)
 		for p := filepath.Dir(k); p != filepath.Dir(p); p = filepath.Dir(p) {
 			if filepath.Base(p) == "甄选" {
@@ -428,7 +437,11 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 	var workers sync.WaitGroup
 	var next atomic.Int64
 	processed := 0
-	for range min(2, len(jobs)) {
+	workersMax := 2
+	if productLimit() > 0 {
+		workersMax = 1
+	}
+	for range min(workersMax, len(jobs)) {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
@@ -444,6 +457,10 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 				}
 				c.mu.Lock()
 				k := catKey(f.path)
+				if c.rows[k] == nil || vaultHidden(f.path) || c.changed(gen) {
+					c.mu.Unlock()
+					return
+				}
 				if err != nil {
 					c.lastError = err
 					c.rows[k].Category = "暂不可用"
@@ -484,7 +501,7 @@ func (w *catWatches) close() {
 func (w *catWatches) start(dirs []string) {
 	w.close()
 	for _, dir := range dirs {
-		if !filepath.IsAbs(dir) {
+		if !filepath.IsAbs(dir) || privateInput(dir) != nil {
 			continue
 		}
 		h, err := windows.FindFirstChangeNotification(dir, true, windows.FILE_NOTIFY_CHANGE_FILE_NAME|windows.FILE_NOTIFY_CHANGE_DIR_NAME|windows.FILE_NOTIFY_CHANGE_SIZE|windows.FILE_NOTIFY_CHANGE_LAST_WRITE)
@@ -519,7 +536,7 @@ func (c *localCatalog) run() {
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	// Reconcile periodically for network drives and folders missing at startup.
-	reconcile := time.NewTicker(45 * time.Second)
+	reconcile := time.NewTicker(3 * time.Minute)
 	defer reconcile.Stop()
 	restart := true
 	for {

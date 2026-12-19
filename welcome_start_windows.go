@@ -19,6 +19,7 @@ func firstLaunch(mode string, profileErr error) bool {
 func enablePlaybackKeys() {
 	keysProblem = startKeys(current.Hotkeys)
 	registerSafetyKey()
+	vaultRegister(mainWindow)
 	keysDeferred = false
 }
 

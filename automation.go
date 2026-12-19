@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,6 +31,8 @@ type sceneRule struct {
 	Foreground string
 }
 type automationRules struct {
+	Smart                                                      scenePolicy
+	Art                                                        artOptions
 	Version                                                    int
 	Mode                                                       int // 0 follows the main configuration, 1 is automatic, 2..7 are manual.
 	Scenes                                                     [6]sceneRule
@@ -122,6 +123,9 @@ func (s sceneRule) valid() error {
 		if !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
 			return errors.New("请填写文件夹的完整路径")
 		}
+		if !privacyLocalPath(dir) {
+			return errLocalOnly
+		}
 	}
 	if strings.TrimSpace(s.Name) == "" || strings.ContainsRune(s.Name, 0) || len([]rune(s.Name)) > 16 {
 		return errors.New("场景名称应为 1 到 16 个字")
@@ -132,6 +136,9 @@ func (s sceneRule) valid() error {
 	return s.When.valid()
 }
 func (r automationRules) valid() error {
+	if !r.Smart.valid() || !r.Art.valid() {
+		return errors.New("智能场景或艺术画廊设置无效")
+	}
 	if r.Version != 1 || r.Mode < 0 || r.Mode > len(r.Scenes)+1 {
 		return errors.New("场景版本或运行模式无效")
 	}
@@ -231,25 +238,9 @@ func storeRules(path string, r automationRules) error {
 	if err := r.valid(); err != nil {
 		return err
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(dir, "rules-*.tmp")
+	data, err := json.Marshal(r)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
-	err = json.NewEncoder(file).Encode(r)
-	if err == nil {
-		err = file.Sync()
-	}
-	ce := file.Close()
-	if err != nil {
-		return err
-	}
-	if ce != nil {
-		return ce
-	}
-	return os.Rename(file.Name(), path)
+	return atomicJSON(path, json.RawMessage(data))
 }

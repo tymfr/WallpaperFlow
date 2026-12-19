@@ -340,9 +340,17 @@ func TestGithubLiveReadOnly(t *testing.T) {
 	if os.Getenv("WF_GITHUB_PROBE") != "1" {
 		t.Skip("opt-in read-only GitHub release check")
 	}
+	privateTest(t)
+	if e := privacySave(privacyPolicy{Mode: 2, Days: 1, Updates: true}); e != nil {
+		t.Fatal(e)
+	}
+	grant, e := issuePermit(networkUpdate, true, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
 	c := githubHTTPClient()
 	defer c.CloseIdleConnections()
-	info, e := checkGithub(context.Background(), c, t.TempDir(), productVersion, false)
+	info, e := checkGithub(grant.bind(context.Background()), c, t.TempDir(), productVersion, false)
 	if e != nil {
 		t.Fatal(e)
 	}

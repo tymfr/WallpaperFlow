@@ -18,14 +18,17 @@ const (
 	pickSPlus
 	pickPercent
 	pickHundred
+	pickPortrait
+	pickPersonal
 
 	pickModelMissing = "请先在“AI 模型”安装本地 CLIP。"
 	pickBelow        = "AI 综合分低于门槛"
 	pickQuota        = "超出本次精选名额"
 )
 
-var pickModes = []string{"常规评分", "AI 综合评分", "AI · A 级及以上", "AI · S 级及以上", "AI · S+ 级", "AI · 前 1%", "AI · 前 100 张"}
+var pickModes = []string{"常规评分", "AI 综合评分", "AI · A 级及以上", "AI · S 级及以上", "AI · S+ 级", "AI · 前 1%", "AI · 前 100 张", "AI · 人像审美", "AI · 我的审美"}
 var pickCriteria = [7]string{"AI 美学", "技术质量", "屏幕适配", "构图", "色彩", "纯净度", "个人偏好"}
+var personalWeights = [7]int{15, 10, 5, 10, 5, 5, 50}
 var pickWeights = [7]int{30, 15, 15, 10, 10, 10, 10}
 
 func (s jobSpec) aiEnabled() bool { return s.AI != pickOff && s.Approval == "" }
@@ -63,10 +66,11 @@ func pickLimit(mode, total int) int {
 // Do not duplicate embeddings in reports, exports or incremental decisions.
 // The shared AI store already indexes these by digest.
 type pickDetail struct {
-	Score   int
-	Parts   [7]int
-	Tags    []string `json:",omitempty"`
-	HasNima bool
+	Reference int `json:",omitempty"`
+	Score     int
+	Parts     [7]int
+	Tags      []string `json:",omitempty"`
+	HasNima   bool
 }
 
 func (r *jobRecord) score() int {
@@ -82,6 +86,18 @@ func (r *jobRecord) setPickResult(a aiResult, s jobSpec) {
 }
 func (r *jobRecord) scorePick(s jobSpec) {
 	p := r.AI
+	if s.AI == pickPortrait && (portraitRisk(r.Source.Path, p.Tags) || strings.Contains(r.Quality.Notes, "水印")) {
+		r.Reason = resultReject
+		r.Error = "疑似水印、证件或文档"
+		p.Score = 0
+		return
+	}
+	if s.AI == pickPortrait && !portraitTag(p.Tags) {
+		r.Reason = resultReject
+		r.Error = "没有发现明确的人像线索"
+		p.Score = 0
+		return
+	}
 	sum, n := 0, 0
 	for i, w := range s.Quality.Weights {
 		sum += w * p.Parts[i]
@@ -89,6 +105,11 @@ func (r *jobRecord) scorePick(s jobSpec) {
 	}
 	if n > 0 {
 		p.Score = (sum + n/2) / n
+	}
+	if (s.AI == pickPortrait || s.AI == pickPersonal) && p.Parts[6] <= 22 {
+		r.Reason = resultReject
+		r.Error = "与个人审美反馈不符"
+		return
 	}
 	if p.Score < pickMinimum(s.AI, s.Quality.Minimum) {
 		r.Reason = resultReject
@@ -98,9 +119,21 @@ func (r *jobRecord) scorePick(s jobSpec) {
 
 // Preference updates change the score, never the file contents or the
 // expensive six visual metrics. Keep one cache entry per model and ruleset.
-func (r *jobRecord) rescorePick(s jobSpec, read *catDatabase) bool {
+func (r *jobRecord) rescorePick(s jobSpec, read *catDatabase, samples *portraitSamples) bool {
 	old := r.AI.Score
-	r.AI.Parts[6] = tasteInterest(activeTaste.Load(), read, r.Digest, aiAffinity(r.AI.Tags))
+	r.AI.Parts[6] = tasteInterest(tasteFor(r.AI.Tags), read, r.Digest, aiAffinity(r.AI.Tags))
+	if samples != nil && samples.accepted > 0 && read != nil {
+		if f, e := aiRead(read, r.Digest); e == nil {
+			var vec [512]int8
+			if aiUnpack(f.Vision, vec[:]) {
+				sim := samples.similarity(vec)
+				r.AI.Reference = sim + 1
+				r.AI.Parts[6] = portraitBlend(r.Digest, r.AI.Tags, r.AI.Parts[6], sim)
+			}
+		}
+	} else {
+		r.AI.Reference = 0
+	}
 	r.Reason, r.Error, r.Similar = resultCandidate, "", ""
 	r.scorePick(s)
 	return old != r.AI.Score
@@ -115,6 +148,9 @@ func (p *pickDetail) explanation() []string {
 		model = tr("技术分含 NIMA")
 	}
 	lines := []string{fmt.Sprintf("AI · %s  %d/100    %s", aiGrade(p.Score), p.Score, model), strings.Join(parts, "   ")}
+	if p.Reference > 0 {
+		lines = append(lines, fmt.Sprintf(tr("与样本风格契合度 %d/100"), p.Reference-1))
+	}
 	if len(p.Tags) > 0 {
 		tags := make([]string, len(p.Tags))
 		for i, t := range p.Tags {
@@ -162,12 +198,21 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 		}
 		e.ai = a
 	}
+	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal
 	a, err := e.ai.analyze(r.Source.Path, r.Digest, r.Quality)
 	if err != nil {
 		return err
 	}
 	e.lastAnalysis = time.Now()
+	sim := e.samples.similarity(a.Vector)
+	if e.spec.AI == pickPortrait {
+		a.Preference = portraitBlend(r.Digest, a.Tags, a.Preference, sim)
+		if r.Height > r.Width {
+			a.Tags = append(a.Tags, "竖图可虚化填充")
+		}
+	}
 	r.setPickResult(a, e.spec)
+	r.AI.Reference = sim + 1
 	return nil
 }
 
@@ -318,6 +363,9 @@ func switchPickMode(reset bool) {
 	criteria, weights := qualityCriteria, qualityDefaults
 	if on {
 		criteria, weights = pickCriteria, pickWeights
+		if mode == pickPortrait || mode == pickPersonal {
+			weights = personalWeights
+		}
 	}
 	refreshPickHelp()
 	for i, h := range jobView.criteria {
@@ -333,6 +381,9 @@ func refreshPickHelp() {
 	help := "无需安装模型"
 	if selected(jobView.ai) != pickOff {
 		help = "本地评分 · 先按最低分筛选"
+		if selected(jobView.ai) == pickPortrait {
+			help = "自动参考自选人像 · 保留竖图"
+		}
 		if !aiModelReady("clip") {
 			help = "请先安装 CLIP 模型"
 		}
@@ -377,7 +428,7 @@ func pickAlbumPaths(ctx context.Context, base, id string) ([]string, error) {
 		if r.Target.Path != "" {
 			path = r.Target.Path
 		}
-		if path == "" || seen[catKey(path)] {
+		if path == "" || vaultHidden(path) || vaultHidden(r.Source.Path) || sensitivePending(r.Digest) || !privacyLocalPath(path) || seen[catKey(path)] {
 			return
 		}
 		seen[catKey(path)] = true

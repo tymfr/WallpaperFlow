@@ -18,6 +18,15 @@ go test -count=1 -run '^Test(AI|Gallery|Catalog)' -v .
 
 默认测试使用临时文件和模拟壁纸接口。真实显示器、全局快捷键、用户图片目录和可选模型的测试按环境变量启用，普通测试会跳过这些项目。运行扩展测试前，请先阅读 test.ps1 及对应的测试代码。请勿发布带个人路径或图库内容的测试输出。
 
+## 1.2.0 扩展测试
+
+在 Windows x64 图形会话运行 `go vet ./...`、`go test -shuffle=on -count=1 ./...` 和 `go test -race -count=1 ./...`。竞态检查需要兼容的 C 编译器。通过 `./privacy-check.ps1 -SelfTest` 验证发布文件和拦截用例。
+
+- Privacy 与 Vault 覆盖离线与授权撤销、链接路径、配置迁移、加密恢复、保险箱、锁定和窗口。Windows Hello 测试只检查系统接口，实际验证需要设备所有者操作。
+- Portrait 使用合成图库验证多级目录排除、缓存复用、偏好排序、竖图、敏感内容与组合查询。可设置 WF_TEST_LOCAL_OCR=1 验证本机 OCR。releasecheck 中的样本测试需要显式配置本地路径，其输出不得加入仓库。
+- Scenes 与 ArtGallery 覆盖保护保持、能耗、模拟三屏、音频与原生控件。真实共享和异构显示器需要另行验证。
+- 使用 `./release-check.ps1 -Seconds 315 -Pictures 500 -Catalog -EnforceTargets` 验证定时轮换和十万条模拟索引。安装包测试详见 [发布指南](release.md)。
+
 ## 1.1.0 扩展测试
 
 ~~~powershell

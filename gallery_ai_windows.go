@@ -6,18 +6,14 @@ import (
 	"fmt"
 	"golang.org/x/sys/windows"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
-	"time"
 	"unsafe"
 )
 
 const (
 	clipBytes  = 89117001
 	clipHash   = "583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299"
-	clipRemote = "/Xenova/clip-vit-base-patch32/resolve/main/onnx/vision_model_quantized.onnx"
 	aiDownload = 1400 + iota
 	aiImport
 	aiRemoveClipButton
@@ -55,6 +51,12 @@ func installClip(ctx context.Context, path, source string, mirror bool, progress
 	return installClipWithFormat(ctx, path, source, mirror, progress, clipDownloadFormat)
 }
 func installClipWithFormat(ctx context.Context, path, source string, mirror bool, progress func(string), downloadFormat string) error {
+	if source == "" {
+		return downloadAIKit(ctx, "clip", progress)
+	}
+	if e := privateInput(source); e != nil {
+		return e
+	}
 	if fi, err := os.Lstat(path); err == nil {
 		if !fi.Mode().IsRegular() {
 			return fmt.Errorf("模型目标不是普通文件。")
@@ -85,45 +87,6 @@ func installClipWithFormat(ctx context.Context, path, source string, mirror bool
 		}
 		if err = copyLocalClip(source, temp); err != nil {
 			return err
-		}
-	} else {
-		host := "https://huggingface.co"
-		if mirror {
-			host = "https://hf-mirror.com"
-		}
-		system, err := windows.GetSystemDirectory()
-		if err != nil {
-			return err
-		}
-		exe := filepath.Join(system, "curl.exe")
-		if _, err = os.Stat(exe); err != nil {
-			return fmt.Errorf("此系统没有 curl.exe，请使用离线导入。")
-		}
-		cmd := exec.CommandContext(ctx, exe, "--disable", "--fail", "--silent", "--location", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20", "--max-time", "1800", "--max-filesize", fmt.Sprint(clipBytes), "--output", temp, host+clipRemote)
-		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-		if err = cmd.Start(); err != nil {
-			return err
-		}
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
-		ticker := time.NewTicker(400 * time.Millisecond)
-		defer ticker.Stop()
-	waitDownload:
-		for {
-			select {
-			case e := <-done:
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				if e != nil {
-					return fmt.Errorf("下载未完成，请更换来源或离线导入。%w", e)
-				}
-				break waitDownload
-			case <-ticker.C:
-				if stat, e := os.Stat(temp); e == nil {
-					progress(fmt.Sprintf(downloadFormat, float64(stat.Size())/1e6))
-				}
-			}
 		}
 	}
 	if err = verifyClip(temp); err != nil {
@@ -178,7 +141,7 @@ func setupAI(h uintptr) {
 	albumText(h, "本地图片识别   ·   CLIP ViT-B/32", 24, 20, 590, true)
 	albumText(h, "可选组件约 89 MB。仅下载模型时联网，图片与标签保留在本机。", 24, 56, 604, false)
 	u.status = albumText(h, "", 24, 90, 604, true)
-	u.source = formCombo(h, 24, 132, 294, []string{"模型来源   ·   Hugging Face", "模型来源   ·   HF Mirror 镜像"}, 0)
+	u.source = formCombo(h, 24, 132, 294, []string{"GitHub  ·  CLIP"}, 0)
 	albumButton(h, aiDownload, "下载并安装", 330, 126, 142)
 	albumButton(h, aiRemoveClipButton, "卸载模型", 484, 126, 140)
 	u.location = formControl(h, "EDIT", "", 0x810080, 24, 182, 446, 30, 0)
@@ -285,6 +248,14 @@ func aiAction(id uintptr) error {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	if id == aiDownload {
+		permit, e := manualPermit(u.window, networkModel)
+		if e != nil {
+			cancel()
+			return e
+		}
+		ctx = permit.bind(ctx)
+	}
 	j := &aiJob{cancel: cancel, done: make(chan struct{}), progress: make(chan string, 1)}
 	u.task = j
 	u.last = tr("任务准备中，关闭本窗口后仍可在后台运行。")

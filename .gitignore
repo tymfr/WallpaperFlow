@@ -48,3 +48,12 @@ __pycache__/
 .idea/
 Thumbs.db
 Desktop.ini
+
+# Local privacy and vault records
+*.dat
+*.part
+*.dmp
+*.wfbox
+/Reports/
+/PrivateVault/
+/Backups/

@@ -27,11 +27,13 @@ var aiB32 string
 
 // Scores use a fixed 0..100 scale. Keep the vectors off the resident catalog.
 type aiMarks struct {
+	People                                               uint8 `json:",omitempty"`
 	Aesthetic, Technical, Fit, Composition, Color, Clean int
 	HasNima, HasChinese                                  bool
 	Version                                              int
 }
 type aiResult struct {
+	People                                                                  uint8
 	Score, Aesthetic, Technical, Fit, Composition, Color, Clean, Preference int
 	Tags                                                                    []string
 	Vector                                                                  [512]int8
@@ -49,6 +51,7 @@ type aiCard struct {
 	Similarity                                                              float64
 }
 type aiFeature struct {
+	People          uint8 `json:",omitempty"`
 	Vision, Chinese string
 	Labels          []string
 	Beauty, Nima    int
@@ -293,6 +296,7 @@ func aiPickVector(digest string) (v [512]int8, ok bool) {
 }
 
 type aiAnalyzer struct {
+	people                   bool
 	ctx                      context.Context
 	db                       *catDatabase
 	model                    string
@@ -378,7 +382,8 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		return r, e
 	}
 	needVision := !aiUnpack(f.Vision, r.Vector[:]) || len(f.Labels) == 0
-	if needVision || a.needNima && !f.HasNima {
+	needPortrait := a.people && f.People == 0
+	if needVision || a.needNima && !f.HasNima || needPortrait {
 		begin := time.Now()
 		a.beforeDecode(path)
 		if err := a.enter(); err != nil {
@@ -391,12 +396,20 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		// The encoders use different crops. Decode the original once, then
 		// release it before allocating any ONNX tensors or waiting for the CPU.
 		var center, full []byte
+		var peopleTags []string
 		e = func() error {
 			img, err := renderOpen(path, true)
 			if err != nil {
 				return err
 			}
 			defer img.close()
+			if needPortrait {
+				faces, detectErr := detectSubjects(img)
+				if detectErr == nil {
+					f.People = uint8(1 + len(faces))
+					peopleTags = portraitLabels(faces)
+				}
+			}
 			if needVision {
 				center, err = aiCrop(img)
 				if err != nil {
@@ -433,6 +446,9 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 			f.Beauty = aiBound(50 + 20*(aiBeauty(v)-5))
 			f.Labels = aiClassify(v)
 		}
+		if len(peopleTags) > 0 {
+			f.Labels = portraitExtend(f.Labels, peopleTags)
+		}
 		if a.needNima && !f.HasNima {
 			if a.nima == nil {
 				a.nima, e = newNima(nimaPath())
@@ -464,9 +480,10 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 	}
 	m := aiMetrics(f, q)
 	r.Tags = f.Labels
+	r.People = f.People
 	r.Aesthetic, r.Technical, r.Fit, r.Composition, r.Color, r.Clean = m.Aesthetic, m.Technical, m.Fit, m.Composition, m.Color, m.Clean
 	r.HasNima = m.HasNima
-	r.Preference = tasteVectorScore(activeTaste.Load(), digest, r.Vector, aiAffinity(f.Labels))
+	r.Preference = tasteVectorScore(tasteFor(f.Labels), digest, r.Vector, aiAffinity(f.Labels))
 	r.Score = aiMix(m, r.Preference)
 	return r, nil
 }

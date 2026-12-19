@@ -166,7 +166,8 @@ func productRefresh(now time.Time) {
 	enable(pcClean, product.sizing == nil)
 	enable(pcRestore, len(u.names) > 0 && product.saving == nil)
 	enable(pcSave, product.saving == nil)
-	enable(pcDownload, product.conf.Check)
+	enable(pcCheck, networkPolicy().allows(networkUpdate, false))
+	enable(pcDownload, product.conf.Check && networkPolicy().allows(networkUpdate, false))
 	enable(pcNow, product.checking == nil)
 	enable(pcFetch, product.checking == nil)
 	enable(pcInstall, product.checking == nil && product.version.Path != "")
@@ -229,9 +230,9 @@ func (u *productUI) action(id uintptr) error {
 			product.backupNote = tr("已安排在下次启动时恢复。")
 		}
 	case pcNow:
-		productCheck(false)
+		productCheck(false, false)
 	case pcFetch:
-		productCheck(true)
+		productCheck(true, false)
 	case pcInstall:
 		return launchGithubUpdate(u.h, product.version)
 	case pcHistory:

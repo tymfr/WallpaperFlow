@@ -49,6 +49,8 @@ func aiStatus() aiState {
 	return s
 }
 func aiRuntimeStart() {
+	portraitStart()
+	sensitiveStart()
 	tasteStart()
 	c := aiSettings{Economy: true, Fullscreen: true, Battery: true}
 	if err := readJSON("ai-settings.json", &c); err != nil {
@@ -92,6 +94,10 @@ func aiOptions(s aiState) error {
 	return nil
 }
 func aiRuntimeStop() {
+	_ = portraitSave()
+	portraitCurrent.Store(nil)
+	portraitInvalidate()
+	sensitiveFlags.Store(nil)
 	defer tasteStop()
 	aiService.Lock()
 	cancel, done := aiService.cancel, aiService.done
@@ -140,6 +146,9 @@ func aiModelReady(kind string) bool {
 }
 
 func aiWaitReason(s aiState) string {
+	if sceneSuspendAI() {
+		return "场景已暂停分析"
+	}
 	if aiPrivate.Load() {
 		return "安全模式下暂停分析"
 	}
@@ -257,8 +266,12 @@ func aiInstall(kind, source string) error {
 	})
 }
 func aiDownloadPack(kind string) error {
+	permit, e := manualPermit(aiDeskWindow(), networkModel)
+	if e != nil {
+		return e
+	}
 	return aiBegin(false, func(ctx context.Context, progress func(string)) (string, error) {
-		err := downloadAIKit(ctx, kind, progress)
+		err := downloadAIKit(permit.bind(ctx), kind, progress)
 		if err == nil {
 			aiNewPhotos.Store(true)
 		}
@@ -321,6 +334,7 @@ func aiRuntimeTick() {
 		return
 	}
 	aiLastCheck = now
+	_ = portraitSave()
 	aiService.Lock()
 	if aiService.dirty {
 		if err := aiWriteLocked(); err != nil {
@@ -383,6 +397,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 	}
 	defer a.close()
 	a.model = path
+	a.people = managed
 	wantChinese := aiModelReady("chinese")
 	keys := make([]string, 0, len(selection))
 	c.mu.RLock()
@@ -426,7 +441,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			}
 			c.mu.RLock()
 			row := c.rows[key]
-			if row == nil || row.Broken || row.Thumb == "" || row.Digest == "" {
+			if row == nil || row.Broken || row.Thumb == "" || row.Digest == "" || vaultHidden(row.Path) {
 				c.mu.RUnlock()
 				notify(i + 1)
 				continue
@@ -434,6 +449,10 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			digest, stamp, file, thumb, width, height := row.Digest, row.Stamp, row.Path, row.Thumb, row.Width, row.Height
 			prior := row.AI
 			c.mu.RUnlock()
+			if !privacyLocalPath(file) {
+				notify(i + 1)
+				continue
+			}
 			if phase == 1 {
 				if prior == nil || prior.HasChinese {
 					notify(i + 1)
@@ -467,7 +486,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			if wantChinese && (prior == nil || !prior.HasChinese) {
 				secondary = append(secondary, key)
 			}
-			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) {
+			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) {
 				indexed++
 				notify(i + 1)
 				continue
@@ -499,7 +518,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				if e != nil {
 					return e
 				}
-				marks := &aiMarks{Aesthetic: res.Aesthetic, Technical: res.Technical, Fit: res.Fit, Composition: res.Composition, Color: res.Color, Clean: res.Clean, HasNima: res.HasNima, HasChinese: prior != nil && prior.HasChinese, Version: aiVersion}
+				marks := &aiMarks{People: res.People, Aesthetic: res.Aesthetic, Technical: res.Technical, Fit: res.Fit, Composition: res.Composition, Color: res.Color, Clean: res.Clean, HasNima: res.HasNima, HasChinese: prior != nil && prior.HasChinese, Version: aiVersion}
 				tags := aiDesktopLabels(res.Tags, width, height, marks)
 				c.mu.Lock()
 				defer c.mu.Unlock()
@@ -510,6 +529,8 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				next := *row
 				if row.AI == nil || row.AI.Version != aiVersion {
 					next.AutoTags = tags
+				} else if row.AI.People == 0 && res.People > 1 {
+					next.AutoTags = portraitExtend(slices.Clone(next.AutoTags), portraitOnly(res.Tags))
 				}
 				next.AI = marks
 				next.Balance = aiBalance(img)

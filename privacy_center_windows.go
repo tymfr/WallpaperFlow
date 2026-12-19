@@ -1,0 +1,380 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"unsafe"
+)
+
+const (
+	idPrivacyCenter = 4781
+	privacyClass    = "WallpaperFlowPrivacy"
+	privacyW        = 766
+	privacyH        = 553
+)
+const (
+	pvOverview = 7500 + iota
+	pvNetwork
+	pvData
+	pvOffline
+	pvCheck
+	pvVault
+	pvSensitive
+	pvLock
+	pvMode
+	pvModels
+	pvUpdates
+	pvAuto
+	pvDays
+	pvLog
+	pvForgetLog
+	pvResources
+	pvThumbs
+	pvHistory
+	pvTaste
+	pvAI
+	pvBackups
+	pvErase
+	pvReset
+	pvFolder
+)
+
+type privacyUI struct {
+	h, page  uintptr
+	controls map[uintptr]uintptr
+	status   string
+}
+
+var privacyView *privacyUI
+var privacyRegistered bool
+
+func privacyCenterWindow() uintptr {
+	if privacyView == nil {
+		return 0
+	}
+	return privacyView.h
+}
+func closePrivacyCenter() {
+	if h := privacyCenterWindow(); h != 0 {
+		user.NewProc("DestroyWindow").Call(h)
+	}
+}
+func openPrivacyCenter() error {
+	if vaultLocked() {
+		return vaultPrompt()
+	}
+	if privateMode() {
+		return nil
+	}
+	if privacyView == nil {
+		if !privacyRegistered {
+			if err := register(privacyClass, privacyProc, whiteBrush); err != nil {
+				return err
+			}
+			privacyRegistered = true
+		}
+		h, e := centered(privacyClass, "拾景  ·  "+tr("隐私中心"), privacyW, privacyH, 0x02ca0000)
+		if e != nil {
+			return e
+		}
+		setupPrivacy(h)
+	}
+	displayForm(privacyView.h)
+	return nil
+}
+
+var privacyModes = []string{"完全离线", "标准 · 每次询问", "自定义权限"}
+
+func setupPrivacy(h uintptr) {
+	u := &privacyUI{h: h, page: pvOverview, controls: map[uintptr]uintptr{}}
+	privacyView = u
+	setWindowIcons(h)
+	themeFrame(h)
+	btn := func(id uintptr, s string, x, y, w int32) {
+		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x1000b, x, y, w, 36, id)
+	}
+	for i, s := range []string{"隐私概览", "网络与记录", "本机数据"} {
+		btn(pvOverview+uintptr(i), s, 293+int32(i)*151, 18, 143)
+	}
+	btn(2, "关闭", 619, 497, 121)
+	btn(pvOffline, "一键离线", 542, 127, 164)
+	btn(pvCheck, "隐私检查", 46, 371, 145)
+	btn(pvVault, "应用锁与私人空间", 201, 371, 192)
+	btn(pvSensitive, "敏感图片检查", 403, 371, 161)
+	btn(pvLock, "立即保护", 574, 371, 142)
+	u.controls[pvMode] = formCombo(h, 46, 128, 238, privacyModes, pvMode)
+	u.controls[pvDays] = formCombo(h, 417, 245, 159, []string{"1 天", "7 天", "30 天"}, pvDays)
+	for i, s := range []string{"模型下载", "版本检查与更新", "允许后台检查"} {
+		id := pvModels + uintptr(i)
+		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x10003, 46+int32(i)*222, 174, 218, 29, id)
+	}
+	u.controls[pvLog] = formControl(h, "EDIT", "", 0x210844, 46, 290, 674, 137, pvLog)
+	btn(pvForgetLog, "清空记录", 589, 241, 132)
+	btn(pvResources, "更新设置", 566, 111, 148)
+	for i, s := range []string{"清理缩略图", "清除播放历史", "重置审美", "清理 AI 索引", "管理备份", "清除使用记录", "重置设置", "本机目录"} {
+		btn(pvThumbs+uintptr(i), s, 46+int32(i%4)*171, 326+int32(i/4)*47, 160)
+	}
+	u.refresh()
+}
+func (u *privacyUI) refresh() {
+	if privacyView != u {
+		return
+	}
+	p := networkPolicy()
+	for id, h := range u.controls {
+		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs
+		deskShow(h, show)
+		if id >= pvOverview && id <= pvData {
+			user.NewProc("InvalidateRect").Call(h, 0, 0)
+		}
+	}
+	setSelection(u.controls[pvMode], p.Mode)
+	setSelection(u.controls[pvDays], slices.Index([]int{1, 7, 30}, p.Days))
+	for i, b := range []bool{p.Models, p.Updates, p.Automatic} {
+		id := pvModels + uintptr(i)
+		enabled := uintptr(0)
+		if p.Mode == 2 && (id != pvAuto || p.Updates) {
+			enabled = 1
+		}
+		setTick(u.controls[id], b)
+		user.NewProc("EnableWindow").Call(u.controls[id], enabled)
+	}
+	if u.page == pvNetwork {
+		setText(u.controls[pvLog], privacyLogText())
+	}
+	user.NewProc("InvalidateRect").Call(u.h, 0, 0)
+}
+func (u *privacyUI) action(id uintptr) error {
+	if privateMode() || vaultLocked() {
+		return nil
+	}
+	confirm := func(msg string) bool {
+		return albumConfirm(u.h, tr(msg)) && privacyView == u && !privateMode() && !vaultLocked()
+	}
+	p := networkPolicy()
+	u.status = ""
+	switch id {
+	case 2:
+		closePrivacyCenter()
+	case pvOverview, pvNetwork, pvData:
+		u.page = id
+		if id == pvData && product.sizing == nil {
+			productMeasure(false)
+		}
+	case pvOffline, pvMode, pvModels, pvUpdates, pvAuto, pvDays:
+		p.Mode = selected(u.controls[pvMode])
+		if id == pvOffline {
+			p.Mode = 0
+		}
+		p.Models = ticked(u.controls[pvModels])
+		p.Updates = ticked(u.controls[pvUpdates])
+		p.Automatic = ticked(u.controls[pvAuto])
+		p.Days = []int{1, 7, 30}[selected(u.controls[pvDays])]
+		if e := privacySave(p); e != nil {
+			return e
+		}
+		if !networkPolicy().allows(networkUpdate, false) && product.conf.Check {
+			pc := product.conf
+			pc.Check = false
+			pc.Download = false
+			if e := productApply(pc); e != nil {
+				return e
+			}
+			if center != nil {
+				setTick(center.controls[pcCheck], false)
+				setTick(center.controls[pcDownload], false)
+			}
+		}
+		u.status = tr("已应用网络权限，旧授权已撤销。")
+	case pvForgetLog:
+		if confirm("清空本机联网授权记录？") {
+			return privacyClearAudit()
+		}
+	case pvCheck:
+		u.status = privacyReview()
+	case pvVault:
+		return openVault()
+	case pvLock:
+		return privacyLockNow()
+	case pvSensitive:
+		return openSensitive()
+	case pvFolder:
+		return openLocal(appBase)
+	case pvResources, pvBackups:
+		if e := openProductCenter(); e != nil {
+			return e
+		}
+		if center != nil {
+			center.tab = pcUpdate
+			if id == pvBackups {
+				center.tab = pcBackup
+			}
+			center.layout()
+		}
+	case pvThumbs:
+		if product.sizing != nil {
+			u.status = tr("缓存任务进行中，请稍后重试。")
+			return nil
+		}
+		if confirm("清理本机缩略图？预览会按需读取原图。收藏、模型、评分与原图都会保留。") {
+			productMeasure(true)
+			u.status = tr("后台清理中，可在资源中心查看。")
+		}
+	case pvAI:
+		if confirm("清除本地 AI 标签、评分和特征，并关闭自动分析？原图和手动标签会保留。") {
+			return aiClearCache()
+		}
+	case pvTaste:
+		if confirm("清空审美训练、反馈与预提取样本？下次人像甄选将重新学习。") {
+			closeTaste()
+			return aiResetProfile()
+		}
+	case pvHistory, pvErase, pvReset:
+		msg := "清除播放记录、播放统计与画报记录？已有备份和收藏保留。"
+		if id == pvErase {
+			msg = "清除播放统计、历史、画报、审美学习及本机日志？已有备份、收藏和照片保留。"
+		}
+		if id == pvReset {
+			msg = "下次启动重置配置、目录、相册、任务与收藏？原图、私人空间、回收记录、模型、索引和已有备份保留。"
+		}
+		if !confirm(msg) {
+			return nil
+		}
+		if id == pvReset {
+			if e := atomicJSON(dataPath("reset-next.json"), struct{ Reset bool }{true}); e != nil {
+				return e
+			}
+			u.status = tr("下次启动时重置。")
+			return nil
+		}
+		if id == pvErase {
+			if e := privacyForget(); e != nil {
+				return e
+			}
+		} else if e := privacyPurgeHistory(); e != nil {
+			return e
+		}
+		u.status = tr("已清除选定记录。")
+	}
+	return nil
+}
+func (u *privacyUI) paint(dc uintptr) {
+	box(dc, rect{0, 0, privacyW, privacyH}, bg, bg, 0)
+	if privateMode() || vaultLocked() {
+		return
+	}
+	text := func(s string, x, y, w int32, f, c uintptr) { label(dc, rect{x, y, x + w, y + 30}, tr(s), f, c, 0x8000) }
+	text("隐私中心", 25, 21, 252, desk.title, ink)
+	p := networkPolicy()
+	box(dc, rect{24, 74, 740, 457}, white, studioLine, 17)
+	switch u.page {
+	case pvOverview:
+		box(dc, rect{24, 74, 740, 217}, 0x112f39, 0x112f39, 17)
+		label(dc, rect{45, 95, 103, 151}, "\ue72e", desk.symbol, studioTeal, 1)
+		label(dc, rect{108, 90, 531, 138}, tr(privacyModes[p.Mode]), desk.title, studioTeal, 0x8000)
+		label(dc, rect{108, 138, 531, 174}, tr("图片与个性化分析保留在本机"), boldFont, 0xe8fafa, 0x8000)
+		label(dc, rect{108, 171, 699, 201}, tr("不上传图库、搜索词、审美特征或使用记录"), smallFont, 0xb1d8d3, 0x8000)
+		for i, txt := range []string{"AI 推理", "配置与定时备份", "个人数据外发"} {
+			x := int32(46 + i*227)
+			text(txt, x, 246, 213, smallFont, muted)
+			text([]string{"本地执行", "Windows 账户加密", "始终禁止"}[i], x, 278, 215, boldFont, teal)
+		}
+		text("系统壁纸缓存和第三方云盘由相应服务管理，请检查同步设置。", 46, 322, 663, smallFont, muted)
+		text("立即保护会切换安全壁纸并隐藏窗口。可在私人空间设置应用锁。", 46, 414, 674, smallFont, muted)
+	case pvNetwork:
+		text("联网权限", 46, 88, 490, boldFont, ink)
+		text("仅限 GitHub 发布服务", 305, 124, 245, smallFont, teal)
+		box(dc, rect{46, 222, 719, 223}, studioLine, studioLine, 0)
+		text("本机授权记录", 46, 246, 228, boldFont, ink)
+		text("保留时间", 305, 246, 105, smallFont, muted)
+		text("授权记录表示允许或阻止的操作，不等同于实际传输量。", 46, 425, 672, smallFont, muted)
+	case pvData:
+		text("仅管理本机数据", 46, 92, 642, boldFont, ink)
+		d := product.disk
+		for i, s := range []string{"图库索引", "AI 特征", "模型文件", "图片缓存", "收藏", "定时备份"} {
+			x, y := int32(46+i%3*222), int32(136+i/3*69)
+			text(s, x, y, 210, smallFont, muted)
+			data := ""
+			switch i {
+			case 0:
+				data = mib(privacyFileSize("catalog.sqlite3") + privacyFileSize("catalog.sqlite3-wal"))
+			case 1:
+				data = mib(d.Features + privacyFileSize(portraitSeedName))
+			case 2:
+				data = mib(d.Models)
+			case 3:
+				data = mib(d.Thumbs + d.Wall)
+			case 4:
+				data = fmt.Sprint(len(prefs.Favorites))
+			case 5:
+				data = fmt.Sprint(len(archiveList(appBase)))
+			}
+			text(data, x, y+26, 211, boldFont, teal)
+		}
+		text("缩略图、索引和渲染缓存为本机文件，不在配置加密范围内。", 46, 277, 670, smallFont, muted)
+		text("清理不删除原图。旧版备份或已导出副本需另行管理。", 46, 419, 670, smallFont, muted)
+	}
+	status := u.status
+	if status == "" {
+		status = tr("完全离线会撤销下载授权，已安装的模型可继续使用。")
+	}
+	studioWrap(dc, rect{26, 488, 600, 540}, status, teal)
+}
+func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	u := privacyView
+	if u != nil && h == u.h {
+		switch msg {
+		case wmDestroy:
+			privacyView = nil
+			return 0
+		case wmPaint:
+			var ps paintStruct
+			dc, _, _ := user.NewProc("BeginPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
+			if dc != 0 {
+				u.paint(dc)
+			}
+			user.NewProc("EndPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
+			return 0
+		case 0x14:
+			return 1
+		case 0x135, 0x138:
+			return formBackground(w)
+		case 0x2b:
+			d := *(**drawItem)(unsafe.Pointer(&l))
+			if d == nil {
+				return 0
+			}
+			fill, fg, edge, base := uintptr(white), uintptr(ink), uintptr(studioLine), uintptr(white)
+			id := uintptr(d.ID)
+			if id <= pvData {
+				base = bg
+			}
+			if id == pvOffline {
+				base = 0x112f39
+			}
+			if id == u.page || id == pvLock || d.State&1 != 0 {
+				fill, fg, edge = 0x087968, white, 0x087968
+			}
+			if id == pvReset || id == pvErase {
+				fg = 0xcd5b52
+			}
+			if d.State&16 != 0 {
+				edge = teal
+			}
+			box(d.DC, d.Bounds, base, base, 0)
+			box(d.DC, d.Bounds, fill, edge, 10)
+			label(d.DC, d.Bounds, editText(d.Window), font, fg, 1)
+			return 1
+		case wmCommand:
+			if w>>16 <= 1 && w&0xffff != pvLog {
+				if e := u.action(w & 0xffff); e != nil {
+					u.status = tr(e.Error())
+				}
+				u.refresh()
+			}
+			return 0
+		}
+	}
+	v, _, _ := user.NewProc("DefWindowProcW").Call(h, uintptr(msg), w, l)
+	return v
+}

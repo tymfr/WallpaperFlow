@@ -9,7 +9,7 @@ import (
 )
 
 func openOriginal(path string) error {
-	if !filepath.IsAbs(path) || !photoFile(path) {
+	if !filepath.IsAbs(path) || !photoFile(path) || vaultHidden(path) || privateInput(path) != nil {
 		return fmt.Errorf("请选择本地图片。")
 	}
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
@@ -36,6 +36,9 @@ func clipboardData(path string, file bool) ([]uint16, uintptr, error) {
 	return append(append(block, words...), 0), 15, nil
 }
 func albumClipboard(h uintptr, path string, file bool) error {
+	if vaultHidden(path) || privateInput(path) != nil {
+		return errLocalOnly
+	}
 	words, format, err := clipboardData(path, file)
 	if err != nil {
 		return err
@@ -62,6 +65,20 @@ func albumClipboard(h uintptr, path string, file bool) error {
 	defer user.NewProc("CloseClipboard").Call()
 	if ok, _, err := user.NewProc("EmptyClipboard").Call(); ok == 0 {
 		return err
+	}
+	for _, key := range []string{"CanUploadToCloudClipboard", "CanIncludeInClipboardHistory"} {
+		tag, _, e := user.NewProc("RegisterClipboardFormatW").Call(uintptr(unsafe.Pointer(wide(key))))
+		if tag == 0 {
+			return e
+		}
+		data, _, e := kernel.NewProc("GlobalAlloc").Call(0x42, 4)
+		if data == 0 {
+			return e
+		}
+		if ok, _, e := user.NewProc("SetClipboardData").Call(tag, data); ok == 0 {
+			kernel.NewProc("GlobalFree").Call(data)
+			return e
+		}
 	}
 	if ok, _, err := user.NewProc("SetClipboardData").Call(format, handle); ok == 0 {
 		return err

@@ -15,9 +15,9 @@ func setupDataHub() {
 	hubBtn(hubFolder, "打开目录", 26, 169, 170)
 	hubBtn(hubRestore, "恢复备份", 208, 169, 170)
 	hubBtn(hubReport, "导出诊断", 390, 169, 194)
-	hubLabel("选择共享文件夹，在设备之间手动同步配置，不包含原图。", 26, 222, 565, false)
-	hubBtn(hubPush, "发送配置", 26, 258, 162)
-	hubBtn(hubPull, "接收配置", 201, 258, 162)
+	hubLabel("仅在本机保存，跨设备配置发送已禁用。", 26, 222, 565, false)
+	hubBtn(hubPush, "隐私中心", 26, 258, 162)
+
 	hubLabel(resourceSummary(), 26, 306, 550, false)
 	hubBtn(hubClose, "关闭", 446, 387, 144)
 }
@@ -36,35 +36,8 @@ func dataHubAction(id uintptr) error {
 		return errors.New("请先退出安全模式。")
 	}
 	switch id {
-	case hubPull, hubPush:
-		dir, err := chooseFolder(hub.window, tr("选择配置同步目录"))
-		if err != nil || dir == "" {
-			return err
-		}
-		remote, err := publishedProfile(dir)
-		if err != nil && (id == hubPull || !errors.Is(err, os.ErrNotExist)) {
-			return err
-		}
-		msg := "将本机的设置、场景与收藏路径写入所选目录？已有版本将先备份。"
-		if id == hubPull {
-			msg = "使用共享配置更新本机？包含其他设备的绝对路径。当前配置将先备份。"
-		}
-		ok, _, _ := user.NewProc("MessageBoxW").Call(hub.window, uintptr(unsafe.Pointer(wide(tr(msg)+"\n"+dir))), uintptr(unsafe.Pointer(wide(title))), 0x124)
-		if ok != 6 {
-			return nil
-		}
-		if id == hubPush {
-			err = shareProfile(dir, remote.Digest, makeBackup())
-		} else {
-			file := dataPath("sync-preview.json")
-			if err = atomicJSON(file, remote.Details); err == nil {
-				err = importBackup(file)
-			}
-		}
-		if err == nil {
-			setText(hub.notice, "同步完成。")
-		}
-		return err
+	case hubPush, hubPull:
+		return openPrivacyCenter()
 	case hubReport:
 		path, err := exportDiagnostics(appBase)
 		if err != nil {

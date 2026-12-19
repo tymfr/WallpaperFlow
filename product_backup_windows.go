@@ -14,7 +14,7 @@ import (
 )
 
 // Never include live job queues, arbitrary user files, model weights or images.
-var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json"}
+var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json"}
 
 const archiveMax = 64 << 20
 
@@ -43,6 +43,9 @@ func archiveFolder(base string, create bool) (string, error) {
 			if e := os.Mkdir(d, 0700); e != nil && !os.IsExist(e) {
 				return "", e
 			}
+		}
+		if privateInput(d) != nil {
+			return "", errLocalOnly
 		}
 		if e := safeFolder(d); e != nil {
 			return "", e
@@ -109,7 +112,7 @@ func archiveRead(file string) (archiveEnvelope, error) {
 	if !st.Mode().IsRegular() || st.Size() > archiveMax {
 		return a, errors.New("备份文件异常。")
 	}
-	raw, err := os.ReadFile(file)
+	raw, err := privacyReadFile(file)
 	if err != nil {
 		return a, err
 	}
@@ -135,7 +138,7 @@ func archiveCollect(base string, c *localCatalog) (archiveEnvelope, error) {
 		if !st.Mode().IsRegular() || st.Size() > archiveMax {
 			return archiveEnvelope{}, errors.New("配置文件异常。")
 		}
-		raw, e := os.ReadFile(file)
+		raw, e := privacyReadFile(file)
 		if e != nil {
 			return archiveEnvelope{}, e
 		}
@@ -144,7 +147,7 @@ func archiveCollect(base string, c *localCatalog) (archiveEnvelope, error) {
 	if c != nil {
 		c.mu.RLock()
 		for key, r := range c.rows {
-			if r != nil && (len(r.Tags)+len(r.AutoTags) > 0 || r.Feedback != [4]int{} || r.Snooze != 0) {
+			if r != nil && !vaultHidden(r.Path) && (len(r.Tags)+len(r.AutoTags) > 0 || r.Feedback != [4]int{} || r.Snooze != 0) {
 				data.Notes[key] = archiveNote{r.Digest, slices.Clone(r.Tags), slices.Clone(r.AutoTags), r.Feedback, r.Snooze}
 			}
 		}
@@ -266,7 +269,7 @@ func applyScheduledRestore(base string) error {
 	for _, name := range archiveFiles {
 		path := filepath.Join(base, name)
 		b := a.Payload.Files[name]
-		old, err := os.ReadFile(path)
+		old, err := privacyReadFile(path)
 		if err != nil && !os.IsNotExist(err) {
 			return errors.Join(err, undo())
 		}

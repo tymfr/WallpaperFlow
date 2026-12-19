@@ -75,11 +75,17 @@ type fileChoice struct {
 func makeFileChoice(kind, initial string) (fileChoice, error) {
 	var choice fileChoice
 	switch kind {
+	case "art-music":
+		choice.title = "选择本地背景音乐"
+		choice.filter = tr("音频文件 (*.mp3, *.wav)") + "\x00*.mp3;*.wav\x00\x00"
 	case "video":
 		choice.title = "选择视频壁纸"
 		choice.filter = tr("视频文件 (*.mp4, *.webm)") + "\x00*.mp4;*.webm\x00\x00"
-	case "image":
+	case "image", "vault":
 		choice.title = "选择安全壁纸"
+		if kind == "vault" {
+			choice.title = "选择私密图片"
+		}
 		choice.filter = tr("图片文件 (*.jpg, *.jpeg, *.png, *.bmp)") + "\x00*.jpg;*.jpeg;*.png;*.bmp\x00\x00"
 	case "import", "export":
 		choice.filter = tr("JSON 设置文件 (*.json)") + "\x00*.json\x00\x00"

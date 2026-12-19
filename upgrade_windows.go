@@ -37,7 +37,7 @@ func prepareProfile(base string) error {
 func snapshotBeforeUpgrade(base, version string) error {
 	marker := filepath.Join(base, "snapshot-version.json")
 	var saved backupMarker
-	b, err := os.ReadFile(marker)
+	b, err := privacyReadFile(marker)
 	if err == nil && json.Unmarshal(b, &saved) == nil && saved.Version == version {
 		return nil
 	}
@@ -46,7 +46,7 @@ func snapshotBeforeUpgrade(base, version string) error {
 	}
 	next := backupMarker{Version: version}
 	// No directory traversal. Pictures, model files, databases and logs stay out.
-	names := []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "playback.json", "daylight.json", "jobs.json", "media.json", "albums.json", "daily.json", "recycle.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json"}
+	names := []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "playback.json", "daylight.json", "jobs.json", "media.json", "albums.json", "daily.json", "recycle.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json"}
 	var raw, folder string
 	for _, name := range names {
 		for _, suffix := range []string{"", ".bak"} {
@@ -118,7 +118,7 @@ func snapshotProfile(raw string) (backup, bool, error) {
 	p := backup{Version: 1}
 	for _, name := range []string{"settings.json", "preferences.json", "rules.json"} {
 		file := filepath.Join(raw, name)
-		b, err := os.ReadFile(file)
+		b, err := privacyReadFile(file)
 		if errors.Is(err, os.ErrNotExist) {
 			if name == "settings.json" {
 				return p, false, nil
@@ -129,7 +129,7 @@ func snapshotProfile(raw string) (backup, bool, error) {
 			return p, false, err
 		}
 		if !validConfig(name, b) {
-			b, err = os.ReadFile(file + ".bak")
+			b, err = privacyReadFile(file + ".bak")
 			if errors.Is(err, os.ErrNotExist) {
 				return p, false, nil
 			}
@@ -157,7 +157,7 @@ func snapshotProfile(raw string) (backup, bool, error) {
 
 func latestProfileBackup(base string) string {
 	var saved backupMarker
-	data, err := os.ReadFile(filepath.Join(base, "snapshot-version.json"))
+	data, err := privacyReadFile(filepath.Join(base, "snapshot-version.json"))
 	if err != nil || json.Unmarshal(data, &saved) != nil || !filepath.IsLocal(saved.Folder) || filepath.Base(saved.Folder) != saved.Folder || !strings.Contains(saved.Folder, "-before-") {
 		return ""
 	}

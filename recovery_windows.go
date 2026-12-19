@@ -178,7 +178,7 @@ func retainConfig(path string) error {
 	if !recoverable(name) {
 		return nil
 	}
-	data, e := os.ReadFile(path)
+	data, e := privacyReadFile(path)
 	if errors.Is(e, os.ErrNotExist) {
 		return nil
 	}
@@ -204,7 +204,7 @@ func retainConfig(path string) error {
 		return e
 	}
 	if e = os.Link(path, tmp); e != nil {
-		if e = os.WriteFile(tmp, data, 0600); e != nil {
+		if e = writePrivateBytes(tmp, data, false); e != nil {
 			return e
 		}
 	}
@@ -214,7 +214,7 @@ func restoreDamaged(base string) ([]string, error) {
 	var restored []string
 	for _, name := range []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "playback.json"} {
 		path := filepath.Join(base, name)
-		data, err := os.ReadFile(path)
+		data, err := privacyReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -224,7 +224,7 @@ func restoreDamaged(base string) ([]string, error) {
 		if validConfig(name, data) {
 			continue
 		}
-		shadow, e := os.ReadFile(path + ".bak")
+		shadow, e := privacyReadFile(path + ".bak")
 		if e != nil || !validConfig(name, shadow) {
 			continue
 		}
@@ -232,7 +232,12 @@ func restoreDamaged(base string) ([]string, error) {
 		if e != nil {
 			return restored, e
 		}
-		_, e = tmp.Write(data)
+		encoded, encErr := privateEncode(data)
+		if encErr != nil {
+			tmp.Close()
+			return restored, encErr
+		}
+		_, e = tmp.Write(encoded)
 		if closeErr := tmp.Close(); e == nil {
 			e = closeErr
 		}
@@ -275,7 +280,7 @@ func profileDigest(b backup) (string, error) {
 }
 func publishedProfile(dir string) (sharedProfile, error) {
 	var p sharedProfile
-	data, err := os.ReadFile(filepath.Join(dir, "WallpaperFlow-profile.json"))
+	data, err := privacyReadFile(filepath.Join(dir, "WallpaperFlow-profile.json"))
 	if err != nil {
 		return p, err
 	}
@@ -289,6 +294,9 @@ func publishedProfile(dir string) (sharedProfile, error) {
 }
 func profilePath(dir string) string { return filepath.Join(dir, "WallpaperFlow-profile.json") }
 func shareProfile(dir string, confirmed string, b backup) error {
+	if localProtection.Load() {
+		return errors.New("隐私保护已禁用配置外发。")
+	}
 	digest, err := profileDigest(b)
 	if err != nil {
 		return err

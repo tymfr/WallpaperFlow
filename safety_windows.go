@@ -54,6 +54,9 @@ func decodeSafetyImage(path string) error {
 }
 
 func validateSafeImage(path string) error {
+	if !privacyLocalPath(path) || vaultHidden(path) {
+		return errLocalOnly
+	}
 	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 		return errors.New("请选择有效的安全图片路径。")
 	}

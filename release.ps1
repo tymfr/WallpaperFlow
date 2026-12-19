@@ -4,7 +4,7 @@ param(
  [uri]$TimestampServer,
  [uri]$FeedURL,
  [switch]$ValidateOnly,
- [string]$Notes='新增沉浸首页、今日画报、审美训练、图库健康、智能裁剪、资源管理与自动备份。'
+ [string]$Notes='默认离线、隐私中心、私人空间、人像偏好甄选、组合搜索、智能场景与艺术画廊。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -22,10 +22,7 @@ try {
   if(!$cert.HasPrivateKey){throw 'Code signing key unavailable'}
  }
  $linkOptions='-H=windowsgui -s -w'
- if ($FeedURL) {
-  if (!$cert -or $FeedURL.Scheme -ne 'https' -or $FeedURL.Port -ne 443 -or $FeedURL.UserInfo -or $FeedURL.Fragment -or $FeedURL.Query){throw 'Online builds require a code signing certificate and a static HTTPS feed URL'}
-  $linkOptions+=' -X main.productFeed='+$FeedURL.AbsoluteUri
- }
+ if ($FeedURL) {throw 'Custom feeds are disabled. Use the approved release channel or a local manifest.'}
  function Set-ReleaseSignature([string]$Path) {
   if (!$cert){return}
   $sign=@{FilePath=$Path;Certificate=$cert;HashAlgorithm='SHA256'}
@@ -33,6 +30,7 @@ try {
   $s=Set-AuthenticodeSignature @sign
   if($s.Status -ne 'Valid'){throw "Code signing failed $($s.StatusMessage)"}
  }
+ & .\privacy-check.ps1 -SelfTest
  go vet ./...
  if($LASTEXITCODE -ne 0){throw 'Static validation failed'}
  go test -count=1 -timeout 8m ./...
@@ -62,6 +60,7 @@ try {
    $files+=$name
   }
  }
+ & .\privacy-check.ps1 -Stage $stage
  $msiName="WallpaperFlow-$version-x64.msi"
  $msi=Join-Path $stage $msiName
  $helpFiles=@($files | Where-Object { $_ -match '\.(md|png)$' })

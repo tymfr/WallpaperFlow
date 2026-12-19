@@ -130,8 +130,13 @@ func saveKeys(keys shortcuts) error {
 	if err := validateKeys(keys); err != nil {
 		return err
 	}
+	if !keys.Disabled && vaultState.base != "" && (keys.Next == vaultState.cfg.Key || keys.Previous == vaultState.cfg.Key) {
+		return errors.New(tr("该组合已用于快捷保护，请选择其他按键。"))
+	}
 	old := current
 	if services {
+		vaultUnregister()
+		defer vaultRegister(mainWindow)
 		unregisterSafetyKeys()
 		defer registerSafetyKey()
 	}

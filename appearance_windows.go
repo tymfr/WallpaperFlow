@@ -91,7 +91,7 @@ func themeFrame(h uintptr) {
 }
 func repaintTheme() {
 	updateTheme()
-	for _, h := range []uintptr{mainWindow, hub.window, curateUI.window, opts.window, gallery.window, autoUI.hwnd, advanced.window, albumsUI.window, duplicatesUI.window, jobsUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow(), productCenterWindow(), journalWindow(), tasteWindow(), healthWindow()} {
+	for _, h := range []uintptr{mainWindow, hub.window, curateUI.window, opts.window, gallery.window, autoUI.hwnd, advanced.window, albumsUI.window, duplicatesUI.window, jobsUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow(), productCenterWindow(), journalWindow(), tasteWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow()} {
 		if h == 0 {
 			continue
 		}

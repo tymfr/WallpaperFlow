@@ -13,7 +13,7 @@ import (
 	"photo-rotator/internal/release"
 )
 
-const productVersion = "1.1.0"
+const productVersion = "1.2.0"
 
 // Only release builds configured by the publisher have an online endpoint.
 var productFeed string
@@ -154,6 +154,12 @@ func releaseAction(h, id uintptr) error {
 	}
 	if id != releaseCheck && id != releaseBrowse {
 		return nil
+	}
+	if source != "" && source == productFeed {
+		return errors.New(tr("请在隐私中心授权 GitHub 更新，或选择本地清单。"))
+	}
+	if err := privateInput(source); err != nil {
+		return err
 	}
 	if ok, _, err := user.NewProc("SetTimer").Call(h, 1, 150, 0); ok == 0 {
 		return fmt.Errorf("%s • %w", tr("无法启动更新检查"), err)

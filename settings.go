@@ -39,6 +39,9 @@ func (s settings) validate() error {
 		return errors.New("请至少添加一个图片文件夹。")
 	}
 	for _, dir := range s.Directories {
+		if privateInput(dir) != nil {
+			return errLocalOnly
+		}
 		if !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
 			return errors.New("请输入图片文件夹的完整路径。")
 		}
@@ -70,7 +73,7 @@ func readSettings() (settings, error) {
 	if err != nil {
 		return defaults, err
 	}
-	data, err := os.ReadFile(path)
+	data, err := privacyReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return defaults, nil
 	}

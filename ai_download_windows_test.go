@@ -171,12 +171,21 @@ func TestAIDownloadGitHub(t *testing.T) {
 		return
 	}
 	isolatedSession(t)
+	privacyStart(appBase)
+	defer privacyStop()
+	if err := privacySave(privacyPolicy{Mode: 2, Days: 1, Models: true}); err != nil {
+		t.Fatal(err)
+	}
+	grant, e := issuePermit(networkModel, true, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
 	for _, kind := range []string{"standard", "chinese"} {
 		t.Run(kind, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 			defer cancel()
 			var last string
-			if err := downloadAIKit(ctx, kind, func(message string) { last = message }); err != nil {
+			if err := downloadAIKit(grant.bind(ctx), kind, func(message string) { last = message }); err != nil {
 				t.Fatalf("%s: %v", last, err)
 			}
 			spec, e := aiPackageFor(kind)

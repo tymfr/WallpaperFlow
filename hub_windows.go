@@ -83,7 +83,7 @@ func setupHub(h, page uintptr) {
 	case idAppearance:
 		hubLabel("外观与语言", 26, 24, 550, true)
 		hubLabel("主题", 26, 90, 170, false)
-		hub.theme = formCombo(h, 218, 85, 353, []string{tr("跟随系统"), tr("浅色"), tr("深色"),tr("跟随壁纸")}, 0)
+		hub.theme = formCombo(h, 218, 85, 353, []string{tr("跟随系统"), tr("浅色"), tr("深色"), tr("跟随壁纸")}, 0)
 		setSelection(hub.theme, appearance.Theme)
 		hubLabel("语言", 26, 160, 170, false)
 		hub.language = formCombo(h, 218, 155, 353, []string{"简体中文", "繁體中文", "English"}, 0)

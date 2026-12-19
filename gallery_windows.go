@@ -45,6 +45,7 @@ const (
 	gRelated
 	gReset
 	gAI
+	gVaultHide
 )
 
 const curatedFilter = 16
@@ -200,7 +201,7 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 		return nil
 	}
 	add := func(item CatalogItem, group photoSet, screen int) {
-		if item.Path == "" {
+		if item.Path == "" || vaultHidden(item.Path) || slices.ContainsFunc(group, vaultHidden) {
 			return
 		}
 		for _, rule := range rules {
@@ -556,6 +557,9 @@ func openGallery() error {
 	if privateMode() {
 		return nil
 	}
+	if !vaultGalleryAllowed() {
+		return vaultGalleryPrompt()
+	}
 	if gallery.window != 0 {
 		displayForm(gallery.window)
 		return nil
@@ -646,6 +650,19 @@ func galleryAction(id uintptr) error {
 	}
 	path := t.item.Path
 	switch id {
+	case gVaultHide:
+		paths := []string{path}
+		if p := gallery.view.sel.paths; len(p) > 1 && p[path] {
+			for _, tile := range gallery.tiles {
+				if p[tile.item.Path] && tile.item.Path != path {
+					paths = append(paths, tile.item.Path)
+				}
+			}
+		}
+		if !albumConfirm(gallery.window, tr("隐藏所选图片？将退出普通图库、推荐和播放历史，原图不变。")) {
+			return nil
+		}
+		return vaultHide(paths)
 	case gCopyPath, gCopyFile, gOriginal, gLater, gRecycle, gRelated:
 		return galleryExtra(id, t.item)
 	case gView:
@@ -738,6 +755,7 @@ func galleryMenu(h uintptr) error {
 	menuItem(menu, gCopyPath, "复制路径", 0)
 	menuItem(menu, gCopyFile, "复制文件", 0)
 	menuItem(menu, gAlbums, "加入相册…", 0)
+	menuItem(menu, gVaultHide, "加入私密相册…", 0)
 	menuItem(menu, gRelated, "查看相似图片", 0)
 	menuItem(menu, gLater, "暂停推荐 7 天 / 恢复", 0)
 	menuItem(menu, gExclude, "不再显示 / 恢复", 0)
@@ -789,6 +807,7 @@ func galleryProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			err = galleryAction(id)
 		}
 	case wmDestroy:
+		vaultGalleryClosed()
 		closePhotoViewer()
 		if gallery.view != nil {
 			user.NewProc("KillTimer").Call(h, gThumbTimer)

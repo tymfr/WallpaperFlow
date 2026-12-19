@@ -183,7 +183,13 @@ func jobsAction(action uintptr) error {
 		}
 		return jobs.save()
 	case jAIPick:
-		switchPickMode(false)
+		mode := selected(jobView.ai)
+		switchPickMode(true)
+		if mode == pickPortrait || mode == pickPersonal {
+			setText(jobView.cutoff, "55")
+			setTick(jobView.review, true)
+			setTick(jobView.best, true)
+		}
 	case jModelPick:
 		return openGalleryAI()
 	case jSavePick:

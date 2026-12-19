@@ -44,36 +44,9 @@ func dataPath(name string) string {
 	}
 	return filepath.Join(base, name)
 }
-func atomicJSON(path string, value any) error {
-	if path == "" {
-		return errors.New("没有可用的配置目录。")
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), "rotator-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(value)
-	if err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	if err = retainConfig(path); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
-}
+func atomicJSON(path string, value any) error { return privateJSON(path, value) }
 func readJSON(name string, value any) error {
-	b, err := os.ReadFile(dataPath(name))
+	b, err := privacyReadFile(dataPath(name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -88,7 +61,7 @@ func (pr preferences) validate() error {
 		return errors.New("配置数值超出范围。")
 	}
 	switch pr.Fit {
-	case "", "native", "center", "fill", "fit", "smart", "blur", "subject":
+	case "", "native", "center", "fill", "fit", "smart", "blur", "subject", "portrait-blur":
 	default:
 		return errors.New("未知的适配方式。")
 	}
@@ -119,8 +92,8 @@ type playbackState struct {
 }
 
 func snapshot(p *playlist) savedQueue {
-	return savedQueue{Shown: p.shown, Pending: p.pending, Future: p.future,
-		History: p.history, Forward: p.forward, Queue: p.queue, Locks: p.locks}
+	return vaultQueue(savedQueue{Shown: p.shown, Pending: p.pending, Future: p.future,
+		History: p.history, Forward: p.forward, Queue: p.queue, Locks: p.locks})
 }
 
 func screenIDs() []string {
@@ -184,13 +157,14 @@ func (s playbackState) playlists(dirs []string, count int) map[string]*playlist 
 			return false
 		}
 		for _, path := range set {
-			if !pathUnder(path, dirs) {
+			if vaultHidden(path) || !pathUnder(path, dirs) {
 				return false
 			}
 		}
 		return true
 	}
 	for id, q := range s.Desktops {
+		q = vaultQueue(q)
 		p := &playlist{dirs: dirs, locks: q.Locks}
 		if valid(q.Shown) {
 			p.shown = q.Shown
@@ -246,8 +220,8 @@ func restoreSession(s playbackState) {
 			user.NewProc("SetWindowPos").Call(mainWindow, 0, uintptr(r.Left), uintptr(r.Top), 0, 0, swpNoSize|swpNoActivate|4)
 		}
 	}
-	restoreMini = s.Mini && !configOnly
-	if s.Docked && s.Edge <= edgeTop && !configOnly {
+	restoreMini = s.Mini && !configOnly && !vaultLocked()
+	if s.Docked && s.Edge <= edgeTop && !configOnly && !vaultLocked() {
 		r := s.FullBounds
 		if s.Mini {
 			r = mini.last
@@ -283,7 +257,7 @@ type backup struct {
 }
 
 func makeBackup() backup {
-	rules, _ := os.ReadFile(dataPath("rules.json"))
+	rules, _ := privacyReadFile(dataPath("rules.json"))
 	if len(rules) == 0 {
 		rules = nil
 	}
@@ -325,7 +299,7 @@ func (b backup) write(base string) error {
 }
 
 func importBackup(path string) error {
-	data, err := os.ReadFile(path)
+	data, err := privacyReadFile(path)
 	if err != nil {
 		return err
 	}

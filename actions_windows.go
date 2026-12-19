@@ -172,6 +172,7 @@ func excludePhoto(path string) error {
 	hideMiniPreview()
 	closePhotoViewer()
 	if idx < 0 {
+		_ = aiPrefer(path, -10)
 		return replaceInvalid()
 	}
 	for _, p := range allLists() {

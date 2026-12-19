@@ -107,7 +107,9 @@ func loop() {
 		}
 		if mainWindow != 0 {
 			dialog := mainWindow
-			if dlg := deskDialog(msg.Window); dlg != 0 {
+			if dlg := vaultWindow(); dlg != 0 && belongs(dlg, msg.Window) {
+				dialog = dlg
+			} else if dlg := deskDialog(msg.Window); dlg != 0 {
 				dialog = dlg
 			} else if dlg := automationWindow(); dlg != 0 && belongs(dlg, msg.Window) {
 				dialog = dlg
@@ -163,6 +165,7 @@ func parseMode(args []string) (string, uintptr) {
 
 func main() {
 	runtime.LockOSThread()
+	localProtection.Store(true)
 	instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
 	mode, parent := parseMode(os.Args[1:])
 	if handled, e := shellWallpaperArgs(os.Args[1:]); handled {
@@ -177,6 +180,11 @@ func main() {
 	}
 	switch mode {
 	case "screen", "preview":
+		base, e := dataDir()
+		if e != nil || !privacyLocalPath(base) || vaultBoot(base) != nil {
+			return
+		}
+		defer vaultStop()
 		s, err := readSettings()
 		if err != nil || (mode == "preview" && parent == 0) {
 			return

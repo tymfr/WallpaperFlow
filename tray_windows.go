@@ -154,6 +154,10 @@ func ensureTray() {
 }
 
 func showPanel() {
+	if vaultLocked() {
+		describeError(vaultPrompt())
+		return
+	}
 	if advanced.window != 0 {
 		displayForm(advanced.window)
 		return
@@ -180,6 +184,9 @@ func hidePanel() error {
 	hideMiniPreview()
 	closePeek()
 	user.NewProc("ShowWindow").Call(mainWindow, 0)
+	if vaultEnabled() && vaultState.cfg.Tray {
+		vaultAutoLock()
+	}
 	return nil
 }
 
@@ -198,6 +205,10 @@ func trayMenu() {
 		user.NewProc("AppendMenuW").Call(menu, flags, id, uintptr(unsafe.Pointer(wide(label))))
 	}
 	add(idShow, "打开设置", 0)
+	if !privateMode() {
+		add(vaultMenuID, "应用锁与私密相册", 0)
+	}
+	add(vaultLockID, "立即保护", 0)
 	add(idAdvanced, "高级设置", 0)
 	if !privateMode() {
 		add(idLibrary, "图片库与历史", 0)

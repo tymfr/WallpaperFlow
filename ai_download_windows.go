@@ -81,7 +81,7 @@ func (t githubTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !githubAllowed(r.URL) {
 		return nil, errors.New("仅允许 GitHub 的 HTTPS 下载地址。")
 	}
-	return t.Transport.RoundTrip(r)
+	return privateRoundTrip(t.Transport, r)
 }
 
 // Prefer an explicit HTTPS_PROXY. Otherwise honor the current user's
@@ -115,6 +115,10 @@ func githubHTTPClient() *http.Client {
 			if len(via) >= 7 || !githubAllowed(req.URL) {
 				return errors.New("拒绝非 GitHub 下载或过多重定向。")
 			}
+			if len(via) == 0 || !strings.HasSuffix(strings.ToLower(req.URL.Hostname()), ".githubusercontent.com") {
+				return errOffline
+			}
+			*req = *req.WithContext(context.WithValue(req.Context(), redirectContext{}, true))
 			req.Header.Del("Referer")
 			return nil
 		}}
@@ -144,6 +148,9 @@ func githubProxy(raw string) *url.URL {
 }
 
 func installAISelection(ctx context.Context, kind, source string, progress func(string)) error {
+	if privateInput(source) != nil {
+		return errLocalOnly
+	}
 	if !filepath.IsAbs(source) {
 		return errors.New("请选择模型包所在目录。")
 	}

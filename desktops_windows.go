@@ -181,6 +181,10 @@ func checkDisplays() {
 		return
 	}
 	changed := switchDesktop(readDesktop())
+	if changed && services {
+		// Apply the destination desktop's privacy policy before restoring photos.
+		updatePlan(automationPoll(len(displays.screens)))
+	}
 	if !displays.detectAt.IsZero() && time.Now().After(displays.detectAt) {
 		displays.detectAt = time.Time{}
 		screens, err := detectMonitors()
