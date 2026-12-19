@@ -2,6 +2,10 @@
 
 **Windows x64 正式版 1.0.0**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
+[下载最新版](https://github.com/tymfr/WallpaperFlow/releases/latest) · [安装包与便携包校验](https://github.com/tymfr/WallpaperFlow/releases/tag/v1.0.0)
+
+Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。当前版本未签名，下载后请按发布页说明核对 SHA-256。可选 AI 模型需另行获取。
+
 [快速构建](#快速构建) · [使用说明](#安装和首次使用) · [测试指南](TESTING.md) · [开源许可](LICENSE.md)
 
 WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos across monitors and virtual desktops, curate a local library, and optionally enable on-device AI search and scoring.
