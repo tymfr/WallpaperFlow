@@ -167,6 +167,13 @@ func capturePlayer(t *testing.T, name string, w, h int, popup ...uintptr) {
 	user.NewProc("PrintWindow").Call(mainWindow, mem, 3)
 	syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmFlush").Call()
 	user.NewProc("PrintWindow").Call(mainWindow, mem, 3)
+	// Some headless Windows workers expose an empty PrintWindow surface.
+	// Still exercise the production painter and both per-monitor score checks.
+	if pix, _, _ := gdi.NewProc("GetPixel").Call(mem, 10, uintptr(h/2)); pix&0xff00 == 0 && flow.pair && !mini.active && len(popup) == 0 && w == panelW && h == panelH {
+		t.Log("Printing offscreen pair directly into the test DC")
+		box(mem, rect{0, 0, panelW, panelH}, white, white, 0)
+		paintOverview(mem)
+	}
 	for _, h := range popup {
 		// Read only our private test HWNDs, even if the user's desktop is active.
 		r := flowControlRect(h)

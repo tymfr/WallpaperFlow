@@ -55,6 +55,7 @@ func TestMediaPlaybackLoop(t *testing.T) {
 					}
 					previous = frame
 				case <-f.done:
+					requireMediaCodec(t, name, f.err)
 					t.Fatal("playback stopped early", f.err)
 				case <-time.After(10 * time.Second):
 					t.Fatal("stalled")

@@ -137,7 +137,10 @@ func exercisePopupWindows(t *testing.T) {
 		a, b := windowBounds(mainWindow), windowBounds(h)
 		dx, dy := a.Left+a.Right-b.Left-b.Right, a.Top+a.Bottom-b.Top-b.Bottom
 		fmt.Fprintln(f, name, a, b, dx, dy)
-		if h == 0 || dx > 1 || dx < -1 || dy > 1 || dy < -1 {
+		// A constrained desktop can force the popup away from the exact
+		// center. Only permit offsets at the corresponding work-area edge.
+		work, ok := workForRect(a)
+		if !ok || h == 0 || dx > 1 && b.Right != work.Right || dx < -1 && b.Left != work.Left || dy > 1 && b.Bottom != work.Bottom || dy < -1 && b.Top != work.Top {
 			t.Fatal(name, a, b)
 		}
 	}

@@ -19,6 +19,13 @@ jobs:
           go-version: '1.25.x'
           cache: false
       - run: ./privacy-check.ps1 -SelfTest -PrePush
+      # The default 8.3 username in TEMP differs from canonical Win32 paths.
+      - name: Use a canonical temporary directory for path round trips
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'wf-tests'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          "TEMP=$dir" >> $env:GITHUB_ENV
+          "TMP=$dir" >> $env:GITHUB_ENV
       - run: go vet ./...
       - run: go test -shuffle=on -timeout 12m ./...
       - run: go test -tags recoverycheck -timeout 6m -run '^TestPrivacyUpgradeScale$' .

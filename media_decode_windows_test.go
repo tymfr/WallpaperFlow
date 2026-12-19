@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,11 +58,21 @@ func TestMediaRealDecoding(t *testing.T) {
 			select {
 			case err := <-result:
 				if err != nil {
+					requireMediaCodec(t, name, err)
 					t.Fatal(err)
 				}
 			case <-time.After(18 * time.Second):
 				t.Fatal("decoder stalled")
 			}
 		})
+	}
+}
+
+func requireMediaCodec(t *testing.T, name string, err error) {
+	t.Helper()
+	// Windows Server images may lack the optional WebM decoder. Continue
+	// exercising MP4 and fail on every other decoding or playback error.
+	if name == "bars.webm" && err != nil && strings.Contains(err.Error(), "0xC00D5212") {
+		t.Skip("WebM decoder unavailable (MF_E_TOPO_CODEC_NOT_FOUND)")
 	}
 }
