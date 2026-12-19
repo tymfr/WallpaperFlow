@@ -1,0 +1,112 @@
+[CmdletBinding()]
+param(
+ [string]$CertificateThumbprint,
+ [uri]$TimestampServer,
+ [uri]$FeedURL,
+ [switch]$ValidateOnly,
+ [string]$Notes='AI 工作台支持本地图片甄选、虚拟分类、中文搜索、个性推荐和多屏搭配。新增节能分析。'
+)
+$ErrorActionPreference='Stop'
+Push-Location -LiteralPath $PSScriptRoot
+$stage=Join-Path ([IO.Path]::GetTempPath()) ('wf-release-'+[guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($stage)
+try {
+ $source=Get-Content -LiteralPath .\release_windows.go -Raw
+ if ($source -notmatch 'const productVersion = "([0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[0-9]+)?)"'){throw 'Set a valid productVersion in release_windows.go'}
+ $version=$Matches[1]
+ if ([Text.Encoding]::UTF8.GetByteCount($Notes) -gt 160) {throw 'Notes too long'}
+ $cert=$null
+ if ($CertificateThumbprint) {
+  if($CertificateThumbprint -notmatch '^[0-9a-f]{40}$'){throw 'Invalid certificate thumbprint'}
+  $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint"
+  if(!$cert.HasPrivateKey){throw 'Code signing key unavailable'}
+ }
+ $linkOptions='-H=windowsgui -s -w'
+ if ($FeedURL) {
+  if (!$cert -or $FeedURL.Scheme -ne 'https' -or $FeedURL.Port -ne 443 -or $FeedURL.UserInfo -or $FeedURL.Fragment -or $FeedURL.Query){throw 'Online builds require a code signing certificate and a static HTTPS feed URL'}
+  $linkOptions+=' -X main.productFeed='+$FeedURL.AbsoluteUri
+ }
+ function Set-ReleaseSignature([string]$Path) {
+  if (!$cert){return}
+  $sign=@{FilePath=$Path;Certificate=$cert;HashAlgorithm='SHA256'}
+  if($TimestampServer){$sign.TimestampServer=$TimestampServer.AbsoluteUri}
+  $s=Set-AuthenticodeSignature @sign
+  if($s.Status -ne 'Valid'){throw "Code signing failed $($s.StatusMessage)"}
+ }
+ go vet ./...
+ if($LASTEXITCODE -ne 0){throw 'Static validation failed'}
+ go test -count=1 -timeout 8m ./...
+ if($LASTEXITCODE -ne 0){throw 'Tests failed'}
+ $exe=Join-Path $stage 'PhotoRotator.exe'
+ go build -trimpath -ldflags $linkOptions -o $exe .
+ if($LASTEXITCODE -ne 0){throw 'Compile failed'}
+ go run ./cmd/icon $exe
+ if($LASTEXITCODE -ne 0){throw 'Resource update failed'}
+ go run ./cmd/setup/version $exe $version
+ if($LASTEXITCODE -ne 0){throw 'Version update failed'}
+ $metadata=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+ if ($metadata.ProductVersion -ne $version -or $metadata.FileVersion -ne $version -or $metadata.ProductName -ne '拾景 · WallpaperFlow' -or $metadata.FileDescription -ne $metadata.ProductName) {throw 'Product metadata mismatch'}
+ Set-ReleaseSignature $exe
+ Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'PhotoRotator.scr')
+ # Curated public files only. Do not collect screenshots, logs or settings by wildcard.
+ $docs=@(
+  'README.md','release.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
+  'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
+  'panel.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
+  'curation.png','albums.png','duplicates.png','jobs.png','jobs-new.png','media.png'
+ )
+ $files=@('PhotoRotator.exe','PhotoRotator.scr')
+ foreach ($name in $docs){
+  if(Test-Path -LiteralPath $name -PathType Leaf){
+   Copy-Item -LiteralPath $name -Destination (Join-Path $stage $name)
+   $files+=$name
+  }
+ }
+ $msiName="WallpaperFlow-$version-x64.msi"
+ $msi=Join-Path $stage $msiName
+ $helpFiles=@($files | Where-Object { $_ -match '\.(md|png)$' })
+ & .\cmd\setup\make-msi.ps1 -SourceDir $stage -Output $msi -Version $version -Documentation $helpFiles
+ Set-ReleaseSignature $msi
+ & .\cmd\setup\verify-msi.ps1 -Package $msi -SourceDir $stage -Documentation $helpFiles
+ $manifest=[ordered]@{Product='WallpaperFlow';Version=$version;File=$msiName;SHA256=(Get-FileHash -LiteralPath $msi).Hash;Notes=$Notes}
+ [IO.File]::WriteAllText((Join-Path $stage 'WallpaperFlow.json'),($manifest|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+ & .\cmd\setup\test-lifecycle.ps1 -PreflightDirectory $stage
+ Add-Type -AssemblyName System.IO.Compression.FileSystem
+ $bundle=Join-Path $stage 'WallpaperFlow-portable.zip'
+ $zip=[IO.Compression.ZipFile]::Open($bundle,[IO.Compression.ZipArchiveMode]::Create)
+ try {
+  foreach ($file in $files){[void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $stage $file),$file)}
+  [void]$zip.CreateEntry('portable.flag')
+ }finally{$zip.Dispose()}
+ $zip=[IO.Compression.ZipFile]::OpenRead($bundle)
+ try {
+  foreach ($file in $files){
+   $stream=$zip.GetEntry($file).Open()
+   try{
+    if((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath (Join-Path $stage $file)).Hash){throw "Portable file mismatch $file"}
+   }finally{$stream.Dispose()}
+  }
+ }finally{$zip.Dispose()}
+ # Exercise precisely the binaries in the staged ZIP before publishing.
+ $priorStage=$env:WF_RELEASE_STAGE
+ try {
+  $env:WF_RELEASE_STAGE=$stage
+  go test -tags packaged -count=1 -timeout 55s -v -run '^TestPackaged(Preview|Binary)$' .
+  if($LASTEXITCODE -ne 0){throw 'Packaged preview test failed'}
+ } finally { $env:WF_RELEASE_STAGE=$priorStage }
+ if($ValidateOnly){Write-Host "Validation passed for $version. Distribution files unchanged.";return}
+ $out=Join-Path $PSScriptRoot 'dist'
+ [void][IO.Directory]::CreateDirectory($out)
+ foreach ($file in 'PhotoRotator.exe','PhotoRotator.scr','WallpaperFlow-portable.zip',$msiName,'WallpaperFlow.json'){
+  Copy-Item -LiteralPath (Join-Path $stage $file) -Destination (Join-Path $out $file) -Force
+  Get-Item -LiteralPath (Join-Path $out $file) | Select-Object FullName,Length
+ }
+}finally{
+ Pop-Location
+ if ((Split-Path -Parent $stage) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and (Split-Path -Leaf $stage) -match '^wf-release-[a-f0-9]{32}$') {
+  for($attempt=0;$attempt -lt 5;$attempt++){
+   try{Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop;break}
+   catch{if($attempt -eq 4){Write-Warning "Temporary build folder still locked. $stage"}else{Start-Sleep -Milliseconds 400}}
+  }
+ }
+}

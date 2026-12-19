@@ -1,0 +1,257 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"path/filepath"
+	"time"
+	"unsafe"
+)
+
+// Every request owns its own buffered result. Superseded decodes never write
+// into a new view, even if the user changes screen while a file is loading.
+func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
+	if privateMode() {
+		*c = deskPreview{}
+		return
+	}
+	if path != c.file || c.w != w || c.h != h {
+		var old []byte
+		if !tile && !flow.focus && w == c.w && h == c.h && path != "" && flowMotion() {
+			old = flowFrame(c)
+		}
+		*c = deskPreview{file: path, w: w, h: h, old: old}
+	}
+	if path == "" || c.pixels != nil || c.failed || renderer == nil {
+		return
+	}
+	if c.ready == nil {
+		key := path
+		if tile {
+			if item, ok := catalogLookup(path); ok && item.Thumb != "" {
+				key = item.Thumb
+			}
+		}
+		c.ready = originalPreview(key, w, h, !tile)
+	}
+	select {
+	case photo := <-c.ready:
+		p := photo.image
+		c.ready = nil
+		if len(p) != int(w*h*4) {
+			c.failed = true
+			c.old = nil
+			return
+		}
+		c.tone = flowSample(p)
+		c.mist = photo.mist
+		if !flow.focus {
+			flowShade(p, int(w), int(h), tile)
+		}
+		c.pixels = p
+		if c.old != nil {
+			c.since = time.Now()
+			c.blend = make([]byte, len(p))
+			flowWake()
+		}
+	default:
+		flowWake()
+	}
+}
+func flowFrame(c *deskPreview) []byte {
+	if privateMode() {
+		return nil
+	}
+	if len(c.old) == 0 {
+		return c.pixels
+	}
+	if c.pixels == nil {
+		return c.old
+	}
+	span := int(time.Since(c.since) / time.Millisecond)
+	if span >= 320 || !flowMotion() {
+		c.old = nil
+		c.blend = nil
+		return c.pixels
+	}
+	for i, a := range c.old {
+		c.blend[i] = byte((int(a)*(320-span) + int(c.pixels[i])*span) / 320)
+	}
+	flowWake()
+	return c.blend
+}
+func flowShade(p []byte, w, h int, tile bool) {
+	depth := min(h, 148)
+	if tile {
+		depth = min(h, 48)
+	}
+	for y := h - depth; y < h; y++ {
+		a := int(232 * math.Pow(float64(y-h+depth)/float64(depth), .57))
+		for x := 0; x < w; x++ {
+			i := (y*w + x) * 4
+			p[i] = byte((int(p[i])*(255-a) + a*21) / 255)
+			p[i+1] = byte((int(p[i+1])*(255-a) + a*10) / 255)
+			p[i+2] = byte((int(p[i+2])*(255-a) + a*5) / 255)
+		}
+	}
+}
+func flowPhoto(dc uintptr, r rect, c *deskPreview, rad int32, tile bool) {
+	p := flowFrame(c)
+	if len(p) > 0 {
+		flowRound(dc, r, rad, func() { flowBlit(dc, r.Left, r.Top, c.w, c.h, p) })
+		return
+	}
+	box(dc, r, 0x182638, 0x233348, rad)
+	msg := tr("选择图片目录开始轮换")
+	if tile {
+		msg = tr("等待壁纸")
+		if flowLocked() {
+			msg = tr("已锁定")
+		}
+	}
+	if c.file != "" {
+		msg = tr("正在读取缩略图")
+	} else if done, total, _ := catalogTaskStatus(); total > done {
+		msg = tr("正在索引")
+	}
+	if c.failed {
+		msg = tr("无法读取图片")
+	}
+	if privateMode() {
+		msg = tr("安全模式")
+	}
+	label(dc, r, msg, smallFont, 0xdae8f7, 1|0x8000)
+}
+func flowRing(dc uintptr, x, y int32, f float64) {
+	const n = 32
+	pix := make([]byte, n*n*4)
+	// Blend onto the photo without painting an opaque control background.
+	color := flowAccent()
+	for j := 0; j < n; j++ {
+		for i := 0; i < n; i++ {
+			dx, dy := float64(i)-15.5, float64(j)-15.5
+			dist := math.Abs(math.Hypot(dx, dy) - 13.5)
+			if dist > 1.65 {
+				continue
+			}
+			c := color
+			if math.Mod(math.Atan2(dx, -dy)/(2*math.Pi)+1, 1) > f {
+				c = 0x5c6c7c
+			}
+			k := (j*n + i) * 4
+			pix[k], pix[k+1], pix[k+2] = byte(c), byte(c>>8), byte(c>>16)
+		}
+	}
+	flowRound(dc, rect{x, y, x + n, y + n}, 16, func() {
+		saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
+		inner, _, _ := gdi.NewProc("CreateEllipticRgn").Call(uintptr(x+4), uintptr(y+4), uintptr(x+n-4), uintptr(y+n-4))
+		gdi.NewProc("ExtSelectClipRgn").Call(dc, inner, 4)
+		gdi.NewProc("DeleteObject").Call(inner)
+		flowBlit(dc, x, y, n, n, pix)
+		gdi.NewProc("RestoreDC").Call(dc, saved)
+	})
+}
+func prepareDashboard() {
+	flowCheckHover()
+	panels := flowPanels()
+	var selected *deskPreview
+	for i, r := range panels {
+		idx := flowPanelIndex(i)
+		c := &desk.previews[i]
+		flowLoad(c, wallpaperImage(idx), r.Right-r.Left, r.Bottom-r.Top, false)
+		if idx == desk.selected {
+			selected = c
+		}
+	}
+	for i := len(panels); i < len(desk.previews); i++ {
+		desk.previews[i] = deskPreview{}
+	}
+	glass.update(selected, time.Now())
+}
+
+func paintOverview(dc uintptr) {
+	panels := flowPanels()
+	if flow.focus {
+		box(dc, rect{0, 0, panelW, panelH}, 0x080d15, 0x080d15, 0)
+	}
+	if !glass.visible() && !flow.focus && !appearance.NoGlow && !privateMode() {
+		for j := int32(10); j > 0; j-- {
+			c := flowMix(themeColor(bg), flowAccent(), uintptr(2*(11-j)))
+			box(dc, flowInset(hero, -j), c, c, 16+j)
+		}
+	}
+	for i, r := range panels {
+		c := &desk.previews[i]
+		radius := int32(16)
+		if flow.focus {
+			radius = 0
+		}
+		flowPhoto(dc, r, c, radius, false)
+		if len(panels) > 1 {
+			fg := uintptr(0xecf1ff)
+			idx := flowPanelIndex(i)
+			if idx == desk.selected {
+				fg = flowAccent()
+			}
+			badge := rect{r.Left + 13, r.Top + 15, r.Left + 119, r.Top + 46}
+			box(dc, badge, 0x0c192b, 0x314055, 16)
+			text := fmt.Sprintf(tr("显示器 %d"), idx+1)
+			if idx == desk.selected {
+				text = "✓ " + text
+			}
+			label(dc, badge, text, smallFont, fg, 1)
+		}
+	}
+	if flow.focus {
+		return
+	}
+	flowPrepare()
+	state := tr("已暂停")
+	if rotating() {
+		state = tr("正在轮换")
+	}
+	if flowLocked() {
+		state = tr("已锁定")
+	}
+	if privateMode() {
+		state = tr("安全模式")
+	}
+	if len(panels) == 1 {
+		box(dc, rect{218, 83, 329, 116}, 0x102335, 0x334959, 17)
+		box(dc, rect{231, 97, 238, 104}, flowAccent(), flowAccent(), 4)
+		label(dc, rect{244, 83, 321, 116}, state, smallFont, white, 1)
+	}
+	if p := flowPath(desk.selected); p != "" {
+		label(dc, rect{222, 326, 440, 364}, flowCaption(p), desk.title, white, 0x8000)
+		dir := albumPlayingName()
+		if dir == "" {
+			dir = filepath.Base(filepath.Dir(p))
+		}
+		if desk.selected < len(displays.screens) {
+			b := displays.screens[desk.selected].bounds
+			label(dc, rect{223, 363, 312, 391}, dir, smallFont, 0xe1e9f5, 0x8000)
+			label(dc, rect{318, 363, 445, 391}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+		}
+	}
+	timer, remaining := flowProgress()
+	caption := tr("下次切换")
+	if !rotating() || flowLocked() {
+		caption = state
+		timer = "—"
+		remaining = 0
+	}
+	label(dc, rect{705, 329, 866, 362}, timer, desk.number, white, 2)
+	label(dc, rect{705, 359, 866, 387}, caption, smallFont, 0xe1e9f5, 2)
+	flowRing(dc, 879, 341, remaining)
+	label(dc, rect{202, 411, 302, 445}, tr("接下来"), boldFont, ink, 0)
+	if !privateMode() {
+		total, curated := catalogStats()
+		info := fmt.Sprintf("%s %d    ·    %s %d    ·    %s %d    ·    %s %d", tr("图库总数"), total, tr("今日播放"), playedToday(time.Now()), tr("我的收藏"), len(prefs.Favorites), tr("已甄选"), curated)
+		label(dc, rect{302, 412, 808, 445}, info, smallFont, glassText(), 0x8000)
+	}
+}
+func flowControlRect(h uintptr) rect {
+	r := windowBounds(h)
+	user.NewProc("MapWindowPoints").Call(0, mainWindow, uintptr(unsafe.Pointer(&r)), 2)
+	return r
+}

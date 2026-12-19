@@ -1,0 +1,261 @@
+package main
+
+import (
+	"math"
+	"photo-rotator/internal/art"
+	"time"
+)
+
+func flowIconOnly(id uintptr) bool {
+	switch id {
+	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idFlowTheme, idMini, idHide:
+		return true
+	}
+	return false
+}
+
+// The native buttons share the pixels beneath them. This keeps the playback
+// controls keyboard accessible without a rectangular background over the photo.
+func flowTransport(d drawItem) {
+	id := uintptr(d.ID)
+	r := flowControlRect(d.Window)
+	w, h := int(r.Right-r.Left), int(r.Bottom-r.Top)
+	if w <= 0 || h <= 0 || w*h > 10000 {
+		return
+	}
+	p := make([]byte, w*h*4)
+	for i := 0; i < len(p); i += 4 {
+		p[i], p[i+1], p[i+2] = 56, 38, 24
+	}
+	for i, area := range flowPanels() {
+		c := &desk.previews[i]
+		src := c.pixels
+		if len(c.old) > 0 {
+			src = c.blend
+			if len(src) == 0 {
+				src = c.old
+			}
+		}
+		if len(src) == 0 || privateMode() || c.w != area.Right-area.Left || c.h != area.Bottom-area.Top {
+			continue
+		}
+		x0, x1 := max(r.Left, area.Left), min(r.Right, area.Right)
+		if x0 >= x1 {
+			continue
+		}
+		for y := max(r.Top, area.Top); y < min(r.Bottom, area.Bottom); y++ {
+			k := 4 * ((y-area.Top)*c.w + x0 - area.Left)
+			j := 4 * ((y-r.Top)*int32(w) + x0 - r.Left)
+			copy(p[j:j+(x1-x0)*4], src[k:k+(x1-x0)*4])
+		}
+	}
+	accent := flowAccent()
+	hot := flowHot(d)
+	fill, fg := uintptr(0x0b1c30), uintptr(0xf4f7ff)
+	radius := float64(min(w, h))/2 - 1
+	opacity := 0
+	if id == idFlowFocus || id == idPickStar {
+		opacity = 185
+	}
+	if hot {
+		opacity = 225
+		fg = accent
+		if flow.hot == d.Window && time.Since(flow.hover) < 120*time.Millisecond && flowMotion() {
+			opacity = opacity * int(time.Since(flow.hover)/time.Millisecond) / 120
+			flowWake()
+		}
+	}
+	if id == idStart {
+		opacity = 255
+		fg = 0x081825
+		fill = accent
+		if hot {
+			fill = flowMix(fill, 0xfaffff, 65)
+		}
+	}
+	if d.State&4 != 0 {
+		fg = 0x82909f
+	}
+	if d.State&1 != 0 {
+		radius -= 2
+	}
+	if id == idFlowFocus && flow.focus && !hot {
+		fade := flowFocusFade()
+		if fade < 255 {
+			opacity = opacity * fade / 255
+			if fade > 0 {
+				flowWake()
+			}
+		}
+		if fade == 0 {
+			flowBlit(d.DC, 0, 0, int32(w), int32(h), p)
+			return
+		}
+	}
+	icon := 0
+	switch id {
+	case idPrev:
+		icon = art.Previous
+	case idStart:
+		icon = art.Play
+		if rotating() {
+			icon = art.Pause
+		}
+	case idNext:
+		icon = art.Next
+	case idPeek:
+		icon = art.Preview
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			i := 4 * (y*w + x)
+			dx, dy := float64(x)-float64(w-1)/2, float64(y)-float64(h-1)/2
+			dist := math.Hypot(dx, dy)
+			a := uintptr(min(255, max(0, float64(opacity)*min(1, radius+.5-dist))))
+			base := uintptr(p[i]) | uintptr(p[i+1])<<8 | uintptr(p[i+2])<<16
+			color := flowMix(base, fill, a)
+			if icon != 0 && math.Abs(dx) < 14 && math.Abs(dy) < 12 {
+				var coverage uintptr
+				for sx := range 3 {
+					for sy := range 3 {
+						if art.PlayerGlyph(icon, dx+float64(sx-1)/3, dy+float64(sy-1)/3) {
+							coverage++
+						}
+					}
+				}
+				color = flowMix(color, fg, coverage*255/9)
+			}
+			p[i], p[i+1], p[i+2] = byte(color), byte(color>>8), byte(color>>16)
+		}
+	}
+	flowBlit(d.DC, 0, 0, int32(w), int32(h), p)
+	if icon != 0 {
+		return
+	}
+	glyph := "\ue72e"
+	face := desk.symbol
+	switch id {
+	case idPickStar:
+		glyph = "\ueb51"
+		if path := flowPath(desk.selected); path != "" && pathIndex(prefs.Favorites, path) >= 0 {
+			glyph = "\ueb52"
+			fg = 0xff8cae
+		}
+		if time.Since(flow.pulse) < 240*time.Millisecond && flowMotion() {
+			if time.Since(flow.pulse) < 150*time.Millisecond {
+				glyph = "♥"
+				face = desk.title
+			}
+			flowWake()
+		}
+	case idFlowFocus:
+		glyph = "\ue740"
+		if flow.focus {
+			glyph = "\ue73f"
+		}
+	case idFlowLock:
+		if !flowLocked() {
+			glyph = "\ue785"
+		} else {
+			fg = accent
+		}
+	}
+	label(d.DC, d.Bounds, glyph, face, fg, 1)
+}
+func drawFlowButton(d drawItem) bool {
+	id, dc, r := uintptr(d.ID), d.DC, d.Bounds
+	hot := flowHot(d)
+	if d.State&0x210 == 0x10 && (flowIconOnly(id) || id >= idFlowAdd && id < idFlowTile+flowQueueSize || id >= idDeskScreen && id < idDeskScreen+3) {
+		defer flowFocusRing(dc, r)
+	}
+	switch {
+	case id >= idFlowTile && id < idFlowTile+flowQueueSize:
+		idx := int(id - idFlowTile)
+		path := flow.labels[idx]
+		if privateMode() {
+			path = ""
+		}
+		c := &flow.queue[idx]
+		flowLoad(c, path, r.Right, r.Bottom, true)
+		glassButtonBase(d, bg)
+		flowPhoto(dc, r, c, 11, true)
+		if path != "" && !c.failed && len(c.pixels) > 0 {
+			label(dc, rect{9, r.Bottom - 29, r.Right - 9, r.Bottom - 3}, flowCaption(path), smallFont, white, 0x8000)
+		}
+		if hot && path != "" {
+			box(dc, rect{7, 7, 33, 33}, flowAccent(), flowAccent(), 13)
+			label(dc, rect{7, 7, 33, 33}, "\ue768", desk.symbol, 0x0a1c2c, 1)
+		}
+	case id == idFlowPair || id >= idDeskScreen && id < idDeskScreen+3:
+		selected := id == idFlowPair && flow.pair || !flow.pair && id == idDeskScreen+uintptr(desk.selected-desk.offset)
+		fill, fg := uintptr(bg), glassText()
+		if selected || hot {
+			fill = flowWash()
+			fg = flowInk()
+		}
+		glassButtonBase(d, bg)
+		if selected || hot {
+			fill = glassSurface(d, fill, 194)
+			box(dc, r, fill, fill, 10)
+		}
+		if id != idFlowPair {
+			label(dc, rect{3, 0, 32, r.Bottom}, "\ue7f4", desk.symbol, fg, 1)
+			r.Left += 27
+		}
+		label(dc, r, editText(d.Window), smallFont, fg, 1)
+		if selected {
+			box(dc, rect{r.Left + 12, r.Bottom - 4, r.Right - 12, r.Bottom - 2}, fg, fg, 1)
+		}
+	case id == idMini || id == idHide || id == idFlowTheme:
+		glyph := "\ue706"
+		if !darkUI {
+			glyph = "\ue708"
+		}
+		if id == idMini {
+			glyph = "\uee49"
+		}
+		if id == idHide {
+			glyph = "\ue74b"
+		}
+		glassButtonBase(d, bg)
+		if hot {
+			box(dc, r, flowWash(), flowWash(), 9)
+		}
+		label(dc, r, glyph, desk.symbol, ink, 1)
+	case flowIconOnly(id):
+		flowTransport(d)
+	case id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idAppearance || id == idAdvanced || id == idSafe:
+		glassButtonBase(d, bg)
+		fill, edge, fg := uintptr(bg), glassLine(), glassText()
+		s := editText(d.Window)
+		if id == idFlowAdd {
+			s = "＋ " + s
+			fg = ink
+		}
+		if id == idFlowLibrary {
+			s += "  ›"
+			edge = bg
+		}
+		if id == idSafe {
+			fg = flowInk()
+			fill = flowWash()
+			edge = fill
+		}
+		if hot {
+			fill = flowWash()
+			edge = flowInk()
+			fg = edge
+		}
+		if id != idFlowLibrary || hot {
+			weight := uintptr(68)
+			if hot || id == idSafe {
+				weight = 204
+			}
+			box(dc, r, glassSurface(d, fill, weight), edge, 10)
+		}
+		label(dc, r, s, smallFont, fg, 1)
+	default:
+		return false
+	}
+	return true
+}

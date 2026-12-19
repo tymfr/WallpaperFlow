@@ -1,0 +1,523 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"time"
+	"unsafe"
+)
+
+const (
+	idOverview = 4100 + iota
+	idFavorites
+	idAlbums
+	idHistory
+	idDedup
+	idJobs
+	idLayout
+	idHelp
+	idPickStar
+	idAppearance
+	idAbout
+	idWelcome
+	idDisplaySettings
+	idMedia
+	idPrevScreen
+	idMoreScreen
+	idDeskScreen
+)
+
+const idAIStudio = 4750
+
+const rail = 0x0b1019
+
+type deskLink struct {
+	id         uintptr
+	name, icon string
+}
+
+var deskLinks = []deskLink{
+	{idOverview, "桌面总览", "\ue80f"},
+	{idLibrary, "我的图库", "\ueb9f"},
+	{idAlbums, "智能相册", "\ue8b7"},
+	{idFavorites, "我的收藏", "\ueb51"},
+	{idHistory, "播放历史", "\ue81c"},
+	{idAIStudio, "AI 工作台", "\ue945"},
+	{idCurate, "图片甄选", "\ue71c"},
+	{idDedup, "重复管理", "\ue8c8"},
+	{idJobs, "任务中心", "\ue9d5"},
+	{idRules, "场景管理", "\ue823"},
+	{idLayout, "轮换设置", "\ue713"},
+	{idHelp, "帮助与关于", "\ue897"},
+}
+
+type deskPreview struct {
+	file       string
+	w, h       int32
+	pixels     []byte
+	ready      <-chan photoPreview
+	mist       []byte
+	tone       uintptr
+	failed     bool
+	old, blend []byte
+	since      time.Time
+}
+
+type photoPreview struct{ image, mist []byte }
+
+func previewPixels(file string, w, h int32, backdrop bool) photoPreview {
+	img, err := renderOpen(file, true)
+	if err != nil {
+		return photoPreview{}
+	}
+	defer img.close()
+	size := renderSize{int(w), int(h)}
+	crop, _ := renderLayout(img.size, size, "fill")
+	data, _ := renderSample(img, crop, size)
+	p := photoPreview{image: data}
+	if backdrop && len(data) > 0 {
+		size := renderSize{glassWidth, glassHeight}
+		crop, _ := renderLayout(img.size, size, "fill")
+		p.mist, _ = renderSample(img, crop, size)
+		if len(p.mist) == glassBytes {
+			renderSoften(p.mist, size)
+		}
+	}
+	return p
+}
+
+// A freshly imported library may take a while to generate thumbnails.
+// Decode the large preview and visible thumbnails off the message thread.
+var flowDecoders = make(chan struct{}, 2)
+
+func originalPreview(file string, w, h int32, backdrop bool) <-chan photoPreview {
+	select {
+	case flowDecoders <- struct{}{}:
+	default:
+		return nil
+	}
+	result := make(chan photoPreview, 1)
+	go func() {
+		defer close(result)
+		defer func() { <-flowDecoders }()
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		token, err := initGraphics()
+		if err != nil {
+			return
+		}
+		defer gdip.NewProc("GdiplusShutdown").Call(token)
+		result <- previewPixels(file, w, h, backdrop)
+	}()
+	return result
+}
+
+var desk struct {
+	settings                bool
+	title, number, symbol   uintptr
+	overview, setup         []uintptr
+	cards                   [3]uintptr
+	previews                [3]deskPreview
+	offset, count, selected int
+	tick                    time.Time
+	stats                   struct {
+		Date   string
+		Played int
+	}
+}
+
+func initDeskStyle(makeFont func(int32, uintptr) uintptr) {
+	desk.title = makeFont(24, 650)
+	desk.number = makeFont(25, 600)
+	name := wide("Segoe MDL2 Assets")
+	h := int32(-18)
+	desk.symbol, _, _ = gdi.NewProc("CreateFontW").Call(uintptr(h), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(name)))
+}
+func freeDeskStyle() {
+	for _, h := range []uintptr{desk.title, desk.number, desk.symbol} {
+		gdi.NewProc("DeleteObject").Call(h)
+	}
+	flowReset()
+}
+func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uintptr) {
+	flowReset()
+	desk.settings = false
+	desk.offset = 0
+	desk.selected = 0
+	desk.count = 0
+	desk.overview = nil
+	desk.setup = nil
+	for i, n := range deskLinks {
+		y := int32(84 + i*40)
+		if i >= 5 {
+			y += 13
+		}
+		if i >= 10 {
+			y += 13
+		}
+		button(n.id, tr(n.name), 12, y, 160, 38)
+	}
+	button(idMini, tr("迷你视图"), 853, 14, 38, 38)
+	button(idHide, tr("隐藏到托盘"), 899, 14, 38, 38)
+	for i := range desk.cards {
+		desk.cards[i] = button(idDeskScreen+uintptr(i), fmt.Sprintf(tr("显示器 %d"), i+1), 206, 14, 100, 38)
+	}
+	home := func(id uintptr, s string, x, y, w, h int32) uintptr {
+		child := button(id, tr(s), x, y, w, h)
+		desk.overview = append(desk.overview, child)
+		return child
+	}
+	home(idFlowAdd, "添加照片", 685, 14, 112, 38)
+	home(idFlowTheme, "切换明暗主题", 805, 14, 38, 38)
+	home(idFlowLock, "锁定此屏", 445, 338, 40, 44)
+	prevBtn = home(idPrev, "上一张", 491, 338, 40, 44)
+	startBtn = home(idStart, "开始轮换", 542, 333, 54, 54)
+	nextBtn = home(idNext, "下一张", 607, 338, 40, 44)
+	home(idPeek, "预览下一张", 653, 338, 40, 44)
+	home(idPickStar, "收藏此屏", 836, 81, 40, 40)
+	home(idFlowFocus, "沉浸查看", 882, 81, 40, 40)
+	home(idFlowLibrary, "查看图库", 815, 412, 122, 32)
+	for i := range flowQueueSize {
+		h := home(idFlowTile+uintptr(i), "等待壁纸", 201+int32(i)*150, 451, 138, 88)
+		user.NewProc("EnableWindow").Call(h, 0)
+	}
+	for i, entry := range []deskLink{{idDisplaySettings, "显示器设置", ""}, {idMedia, "动态桌面", ""}, {idAppearance, "外观与语言", ""}, {idOptions, "偏好设置", ""}, {idAdvanced, "快捷键", ""}, {idSafe, "安全壁纸", ""}} {
+		home(entry.id, entry.name, 201+int32(i)*125, 554, 113, 38)
+	}
+	button(idFlowPair, tr("多屏同览"), 520, 14, 105, 38)
+	button(idPrevScreen, "‹", 604, 14, 32, 38)
+	button(idMoreScreen, "›", 640, 14, 32, 38)
+	setup := func(id uintptr, s string, x, y, w, h int32) {
+		desk.setup = append(desk.setup, button(id, tr(s), x, y, w, h))
+	}
+	setup(idBrowse, "＋ 添加文件夹", 651, 105, 154, 36)
+	setup(idRemove, "移除", 818, 105, 90, 36)
+	folderList = control("LISTBOX", "", 0x10000|0x200000|0x150, 238, 155, 668, 125, idFolders)
+	send(folderList, 0x1a0, 0, 41)
+	timeEdit = control("EDIT", strconv.Itoa(current.Minutes), 0x10000|0x2000|0x81, 379, 342, 55, 23, 0)
+	send(timeEdit, 0xc5, 4, 0)
+	desk.setup = append(desk.setup, folderList, timeEdit)
+	setup(idAuto, "开机自启动", 746, 334, 162, 38)
+	setup(idDifferent, "每屏不同", 236, 395, 162, 38)
+	setup(idIndependent, "虚拟桌面独立", 746, 395, 162, 38)
+	setup(idPreview, "预览屏保", 630, 458, 128, 36)
+	setup(idInstall, "安装屏保", 771, 458, 137, 36)
+	setup(idWelcome, "初始向导", 212, 544, 154, 38)
+	setup(idSave, "保存设置", 774, 544, 158, 38)
+	refillFolders(0)
+	showDeskPage(false)
+}
+
+func deskShow(h uintptr, on bool) {
+	if h == 0 {
+		return
+	}
+	var flag uintptr
+	if on {
+		flag = 4
+	}
+	user.NewProc("ShowWindow").Call(h, flag)
+}
+func showDeskPage(settings bool) {
+	if flow.focus {
+		flowFocus(false)
+	}
+	desk.settings = settings
+	if mini.active {
+		return
+	}
+	for _, h := range desk.setup {
+		deskShow(h, settings)
+	}
+	for _, h := range desk.overview {
+		deskShow(h, !settings)
+	}
+	desk.count = 0
+	layoutMonitors()
+	if mainWindow != 0 {
+		user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x85)
+	}
+}
+func layoutMonitors() {
+	if mini.active || flow.focus {
+		return
+	}
+	n := max(1, len(displays.screens))
+	if desk.count == n {
+		return
+	}
+	desk.count = n
+	desk.offset = min(desk.offset, (n-1)/3*3)
+	desk.selected = min(n-1, max(desk.offset, min(desk.offset+2, desk.selected)))
+	for _, id := range []uintptr{idPrevScreen, idMoreScreen} {
+		deskShow(controlID(id), n > 3 && !desk.settings)
+	}
+	k := min(n-desk.offset, 3)
+	if n < 2 {
+		flow.pair = false
+	}
+	w := int32(101)
+	if n > 3 {
+		w = 92
+	}
+	pair := controlID(idFlowPair)
+	xPair := int32(201) + int32(k)*(w+4)
+	deskShow(pair, k > 1 && !desk.settings)
+	if k <= 1 {
+		flow.pair = false
+	}
+	if n == 2 {
+		setText(pair, tr("双屏同览"))
+	} else {
+		setText(pair, tr("多屏同览"))
+	}
+	user.NewProc("SetWindowPos").Call(pair, 0, uintptr(xPair), 14, 105, 38, 4|swpNoActivate)
+	for i, h := range desk.cards {
+		if i >= k || desk.settings {
+			deskShow(h, false)
+			continue
+		}
+		x := 201 + int32(i)*(w+4)
+		user.NewProc("SetWindowPos").Call(h, 0, uintptr(x), 14, uintptr(w), 38, 4|swpNoActivate|swpShow)
+		setText(h, fmt.Sprintf(tr("显示器 %d"), desk.offset+i+1))
+	}
+}
+func deskDialog(child uintptr) uintptr {
+	for _, h := range []uintptr{hub.window, jobsUI.window, albumsUI.window, duplicatesUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow()} {
+		if h != 0 && belongs(h, child) {
+			return h
+		}
+	}
+	return 0
+}
+
+func deskCommand(id uintptr) (bool, error) {
+	if handled, err := flowCommand(id); handled {
+		return true, err
+	}
+	if privateMode() {
+		switch id {
+		case idFavorites, idHistory, idAlbums, idDedup, idJobs, idPickStar, idDisplaySettings, idWelcome:
+			return true, nil
+		}
+	}
+	switch id {
+	case idAIStudio:
+		return true, openAIDesk()
+	case idOverview, idLayout:
+		showDeskPage(id == idLayout)
+	case idHelp, idAppearance, idWelcome, idDisplaySettings:
+		return true, openHub(id)
+	case idAbout:
+		return true, openRelease()
+	case idMedia:
+		return true, openMedia()
+	case idAlbums:
+		return true, openAlbums()
+	case idDedup:
+		return true, openDuplicates()
+	case idJobs:
+		return true, openJobs()
+	case idHistory, idFavorites, idLibrary:
+		if !privateMode() {
+			if err := openGallery(); err != nil {
+				return true, err
+			}
+			f := map[uintptr]int{idHistory: 1, idLibrary: 2, idFavorites: 3}
+			setSelection(gallery.filter, f[id])
+			setText(gallery.query, "")
+			galleryReload(true)
+		}
+	case idDeskScreen, idDeskScreen + 1, idDeskScreen + 2:
+		flow.pair = false
+		desk.selected = desk.offset + int(id-idDeskScreen)
+		if mainWindow != 0 {
+			user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
+		}
+	case idPrevScreen, idMoreScreen:
+		if id == idMoreScreen {
+			desk.offset += 3
+			if desk.offset >= desk.count {
+				desk.offset = 0
+			}
+		} else {
+			desk.offset -= 3
+			if desk.offset < 0 {
+				desk.offset = (desk.count - 1) / 3 * 3
+			}
+		}
+		desk.count = 0
+		layoutMonitors()
+		refreshPanel()
+	case idPickStar:
+		path := flowPath(desk.selected)
+		if path == "" {
+			return true, fmt.Errorf("当前屏幕暂无壁纸。")
+		}
+		err := markFavorite(path)
+		if err == nil && flowMotion() {
+			flow.pulse = time.Now()
+			flowWake()
+		}
+		refreshPanel()
+		return true, err
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+func drawDeskControl(d drawItem) bool {
+	id := uintptr(d.ID)
+	r, dc := d.Bounds, d.DC
+	if drawFlowButton(d) {
+		return true
+	}
+	for _, link := range deskLinks {
+		if link.id != id {
+			continue
+		}
+		active := id == idLayout && desk.settings || id == idOverview && !desk.settings
+		fill, fg := flowRail(), glassText()
+		if active {
+			fill = flowWash()
+			fg = flowInk()
+		}
+		if flowHot(d) {
+			fill = flowMix(flowRail(), flowInk(), 42)
+		}
+		if d.State&4 != 0 {
+			fg = 0x79969e
+		}
+		glassButtonBase(d, flowRail())
+		if active || flowHot(d) {
+			fill = glassSurface(d, fill, 187)
+			box(dc, r, fill, fill, 10)
+		}
+		if active {
+			box(dc, rect{0, 10, 4, 28}, flowInk(), flowInk(), 2)
+		}
+		label(dc, rect{10, 0, 45, 38}, link.icon, desk.symbol, fg, 1)
+		label(dc, rect{50, 0, 158, 38}, editText(d.Window), font, fg, 0x8000)
+		return true
+	}
+	return false
+}
+func paintDashboard(dc uintptr) {
+	prepareDashboard()
+	if flow.focus {
+		paintOverview(dc)
+		return
+	}
+	glassBase(dc)
+	logo := headerPixels
+	if !darkUI {
+		logo = flowLightLogo
+	}
+	if glass.visible() {
+		flowRound(dc, rect{18, 22, 60, 64}, 10, func() { flowBlit(dc, 18, 22, 42, 42, logo) })
+	} else {
+		flowBlit(dc, 18, 22, 42, 42, logo)
+	}
+	label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
+	label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
+	for _, y := range []int32{288, 501, 597} {
+		box(dc, rect{22, y, 161, y + 1}, glassLine(), glassLine(), 0)
+	}
+	box(dc, rect{24, 613, 32, 621}, flowInk(), flowInk(), 4)
+	label(dc, rect{43, 596, 179, 638}, "v"+productVersion, smallFont, glassText(), 0)
+	if desk.settings {
+		title := tr("轮换设置")
+		label(dc, rect{211, 15, 511, 53}, title, desk.title, ink, 0)
+		description := desktopLabel()
+		if name := albumPlayingName(); name != "" && !privateMode() {
+			description += "   ·   " + name
+		}
+		label(dc, rect{213, 50, 680, 76}, description, smallFont, glassText(), 0x8000)
+		paintRotationSettings(dc)
+	} else {
+		paintOverview(dc)
+	}
+	note := status
+	if note == "" {
+		note = tr("选择屏幕后可以收藏当前壁纸")
+	}
+	if !desk.settings && flow.hot != 0 && flowIconOnly(childID(flow.hot)) {
+		note = editText(flow.hot)
+	}
+	if loadWarning != "" {
+		note = loadWarning
+	}
+	if privateMode() {
+		note = tr("安全模式 · 已暂停轮换并隐藏预览")
+		if safetyError != nil {
+			note = "未能设置安全壁纸，请勿共享屏幕，正在重试。"
+		}
+	} else if keysProblem != nil {
+		note = "快捷键未启用，请打开高级设置。"
+	}
+	box(dc, rect{212, 601, 932, 602}, glassLine(), glassLine(), 0)
+	label(dc, rect{214, 604, 698, 646}, note, smallFont, glassText(), 0x8000)
+	if !privateMode() {
+		label(dc, rect{702, 604, 932, 646}, jobsSummary(), smallFont, flowInk(), 2|0x8000)
+	}
+}
+func paintRotationSettings(dc uintptr) {
+	box(dc, rect{212, 88, 932, 298}, white, 0xdce6ea, 15)
+	label(dc, rect{236, 105, 368, 141}, tr("图片文件夹"), boldFont, ink, 0)
+	label(dc, rect{372, 105, 650, 141}, tr("含子目录，可拖入多个文件夹"), smallFont, muted, 0)
+	box(dc, rect{236, 153, 908, 282}, white, 0xdce6ea, 6)
+	box(dc, rect{212, 315, 932, 518}, white, 0xdce6ea, 15)
+	label(dc, rect{236, 331, 365, 375}, tr("轮换间隔"), boldFont, ink, 0)
+	box(dc, rect{371, 335, 441, 372}, white, 0xc4d4db, 6)
+	label(dc, rect{457, 331, 566, 375}, tr("分钟"), font, muted, 0)
+	for _, y := range []int32{384, 445} {
+		box(dc, rect{236, y, 908, y + 1}, 0xdce6ea, 0xdce6ea, 0)
+	}
+	label(dc, rect{236, 452, 472, 501}, tr("屏幕保护"), boldFont, ink, 0)
+}
+func playedToday(t time.Time) int {
+	if desk.stats.Date != t.Format("2006-01-02") {
+		return 0
+	}
+	return desk.stats.Played
+}
+func countPhotosToday(n int) {
+	now := time.Now()
+	desk.stats.Played = playedToday(now) + n
+	desk.stats.Date = now.Format("2006-01-02")
+	if appBase != "" {
+		_ = atomicJSON(filepath.Join(appBase, "daily.json"), desk.stats)
+	}
+}
+func deskStart() {
+	desk.stats.Played = 0
+	_ = readJSON("daily.json", &desk.stats)
+}
+func deskTick() {
+	if mini.active || mainWindow == 0 || time.Since(desk.tick) < time.Second {
+		return
+	}
+	desk.tick = time.Now()
+	if visible, _, _ := user.NewProc("IsWindowVisible").Call(mainWindow); visible != 0 {
+		if minimized, _, _ := user.NewProc("IsIconic").Call(mainWindow); minimized != 0 {
+			return
+		}
+		layoutMonitors()
+		user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
+	}
+}
+func deskPrivate() {
+	clearVeil()
+	if flow.focus {
+		flowFocus(false)
+	}
+	flowReset()
+	flowClearLabels()
+	if hub.window != 0 {
+		user.NewProc("DestroyWindow").Call(hub.window)
+	}
+}
+func deskStop() { deskPrivate() }

@@ -1,0 +1,131 @@
+package main
+
+import "strings"
+
+type releaseEntry struct {
+	version string
+	changes []string
+}
+
+// Offline history is bundled with the program. It does not depend on a
+// release server, the caller's working directory or an installed help file.
+var releaseHistory = []releaseEntry{
+	{"1.0.0", []string{
+		"AI 工作台支持美学评分、技术评分、甄选和虚拟分类。",
+		"新增中文图文检索、个人推荐与多屏搭配。",
+		"模型按需安装，单线程分析，完成或暂停时释放模型。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.10", []string{
+		"首次使用先选图片目录，再设间隔，直接开始轮换。",
+		"稍后设置会保留进度，已有配置继续沿用。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.9", []string{
+		"窗口背景跟随所选屏幕壁纸，打开弹窗时虚化主界面。",
+		"可在外观与语言中独立关闭壁纸背景。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.8", []string{
+		"弹窗跟随主窗口居中，贴边时避开任务栏。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.7", []string{
+		"总览新增大图、多屏同览和五张可点播的预告。",
+		"图库支持连续浏览和多选，迷你播放器跟随壁纸配色。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.6", []string{
+		"卸载时清理本程序的开机启动项，保留其他路径的命令。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.5", []string{
+		"安装包先更新主程序和屏保文件，再移除旧版本。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.4", []string{
+		"修复安装时读取旧设置失败的问题。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.3", []string{
+		"新建图库和甄选数据库占用更少磁盘空间。",
+		"旧版数据库可直接使用，保留原编码、标签和播放记录。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
+	{"1.0.0-beta.2", []string{
+		"可在此窗口切换版本，离线查看每次更新的内容。",
+		"升级前备份已有配置，可在“数据与恢复”选用上个版本的设置。",
+		"更新提示支持简体中文、繁体中文和英文，保留原始路径与发布说明。",
+		"安装前再次校验文件。如果安装包已改变，需重新检查更新。",
+	}},
+	{"1.0.0-beta.1", []string{
+		"新增桌面总览、独立屏幕设置和多屏壁纸预览。",
+		"任务中心支持增量甄选、暂停、继续和失败重试。",
+		"新增智能相册、重复图片对比和可选的本地 AI 检索。",
+		"提供 Windows 安装包、便携版及可选的资源管理器右键菜单。",
+	}},
+}
+
+func (entry releaseEntry) notes() string {
+	lines := make([]string, len(entry.changes))
+	for i, line := range entry.changes {
+		lines[i] = "•  " + tr(line)
+	}
+	return strings.Join(lines, "\r\n")
+}
+
+func init() {
+	for zh, en := range map[string]string{
+		"AI 工作台支持美学评分、技术评分、甄选和虚拟分类。":    "AI Studio adds aesthetic and quality scores, picks and virtual categories.",
+		"新增中文图文检索、个人推荐与多屏搭配。":           "Chinese search, personal recommendations and display pairing.",
+		"模型按需安装，单线程分析，完成或暂停时释放模型。":      "Optional models run on one thread and unload when paused or finished.",
+		"首次使用先选图片目录，再设间隔，直接开始轮换。":       "Choose folders and a time interval to start rotating.",
+		"稍后设置会保留进度，已有配置继续沿用。":           "Resume setup later. Existing settings are preserved.",
+		"窗口背景跟随所选屏幕壁纸，打开弹窗时虚化主界面。":      "The panel follows the selected wallpaper and softens behind dialogs.",
+		"可在外观与语言中独立关闭壁纸背景。":             "Turn off Backdrop separately in Appearance.",
+		"弹窗跟随主窗口居中，贴边时避开任务栏。":           "Dialogs open over the main window and stay clear of the taskbar.",
+		"总览新增大图、多屏同览和五张可点播的预告。":         "Focus view, multiple displays and five upcoming pictures.",
+		"图库支持连续浏览和多选，迷你播放器跟随壁纸配色。":      "Scroll and select in the library. The mini player matches your wallpaper.",
+		"卸载时清理本程序的开机启动项，保留其他路径的命令。":     "Uninstall removes this installation’s login command and preserves entries for other paths.",
+		"安装包先更新主程序和屏保文件，再移除旧版本。":        "The installer updates the application and screen saver files before removing the previous version.",
+		"修复安装时读取旧设置失败的问题。":              "Fixed the installer failing to read previous settings.",
+		"新建图库和甄选数据库占用更少磁盘空间。":           "New library and curation databases use less disk space.",
+		"旧版数据库可直接使用，保留原编码、标签和播放记录。":     "Existing databases retain their encoding, tags and play history.",
+		"在此离线查看更新历史，无需下载额外组件。":          "Read release history offline without extra downloads.",
+		"升级前备份已有配置，可在“数据与恢复”选用上个版本的设置。": "Existing settings are backed up before upgrades. Restore them in Data & restore.",
+		"当前版本":            "Current version",
+		"离线更新历史":          "Offline release history",
+		"检查可用更新":          "Check for updates",
+		"拾景更新清单 (*.json)": "WallpaperFlow manifest (*.json)",
+		"文件选择失败 (0x%X)":   "Could not open the file picker (0x%X)",
+		"可在此窗口切换版本，离线查看每次更新的内容。":           "Select a version here to read its release notes offline.",
+		"更新提示支持简体中文、繁体中文和英文，保留原始路径与发布说明。":  "Update messages support Simplified Chinese, Traditional Chinese and English. Paths and publisher notes stay unchanged.",
+		"安装前再次校验文件。如果安装包已改变，需重新检查更新。":      "If the installer changes before you open it, check for updates again.",
+		"新增桌面总览、独立屏幕设置和多屏壁纸预览。":            "Added a dashboard, per-screen settings and multi-display previews.",
+		"任务中心支持增量甄选、暂停、继续和失败重试。":           "The task center supports incremental scans, pause, resume and retry.",
+		"新增智能相册、重复图片对比和可选的本地 AI 检索。":       "Added smart albums, duplicate comparison and optional local AI search.",
+		"提供 Windows 安装包、便携版及可选的资源管理器右键菜单。": "Windows installer, portable build and optional File Explorer action.",
+		"请确认安装包来自可信发布方。继续打开安装程序？":          "Only open installers from trusted publishers. Open this installer?",
+		"安装前请先完成后台任务，再从托盘退出拾景。":            "Before installing, let background tasks finish and exit WallpaperFlow from the system tray.",
+		"无法找到 Windows 安装程序":                "Windows Installer was not found",
+		"无法打开 Windows 安装程序":                "Could not open Windows Installer",
+		"无法启动更新检查":                         "Could not start the update check",
+		"没有权限读取清单或安装包，请检查文件权限。":            "Access denied. Check the permissions on the manifest and installer.",
+		"更新检查失败": "Update check failed",
+		"发现新版本 %s，已通过 SHA-256 校验。": "Version %s is available. SHA-256 verified.",
+		"不支持的版本格式":                 "Unsupported version format",
+		"无效的拾景更新清单":                "Invalid WallpaperFlow manifest",
+		"安装包名称与版本不符":               "Installer name does not match the version",
+		"清单中的 SHA-256 无效":          "Invalid SHA-256 in the manifest",
+		"请使用本机安装包":                 "Choose an installer on this computer",
+		"无效的安装包文件":                 "Invalid installer file",
+		"安装包内容与清单不符，已拒绝更新":         "Update blocked. Installer contents do not match the manifest",
+		"请选择本机更新清单":                "Choose a manifest on this computer",
+		"只允许 HTTPS 发布源":            "Only HTTPS feeds are supported",
+		"更新文件过大":                   "Update file is too large",
+		"数字签名验证失败":                 "Digital signature verification failed",
+		"更新目录不可用":                  "Update folder is unavailable",
+	} {
+		english[zh] = en
+	}
+}
