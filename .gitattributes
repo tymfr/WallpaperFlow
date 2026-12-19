@@ -7,3 +7,5 @@
 *.webm binary
 
 *.bin binary
+# Keep the approved logo byte-for-byte identical across checkouts.
+internal/art/WallpaperFlow.svg -text -diff
