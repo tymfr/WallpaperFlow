@@ -117,6 +117,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
+## MediaPipe Face Landmarker
+
+Face mesh detection model v2, © The MediaPipe Authors, Apache License 2.0. [Original model bundle](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) · [MediaPipe model licensing](https://github.com/google-ai-edge/mediapipe-samples/issues/407). WallpaperFlow converts face_landmarks_detector.tflite to ONNX using tools/models/mesh.py. It retains the 478 landmark and face presence outputs, changes the input layout to NCHW and removes the unused tongue classifier. The Apache License text below applies.
+
 ## Intel Open Model Zoo
 
 facial-landmarks-35-adas-0002 © Intel Corporation, Apache License 2.0. Model source https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/facial-landmarks-35-adas-0002 . Modified for WallpaperFlow by conversion of OpenVINO IR to ONNX and FP16 storage of large weights. The conversion script is tools/models/contour.py.

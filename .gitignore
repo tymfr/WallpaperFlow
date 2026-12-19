@@ -40,6 +40,7 @@ portable.flag
 *.bin
 !/internal/art/yunet.bin
 !/internal/art/contour.bin
+!/internal/art/mesh.bin
 *.pyc
 __pycache__/
 .venv/

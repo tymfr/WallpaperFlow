@@ -263,6 +263,10 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 				return nil
 			}
 			var v [512]int8
+			// A bounded rescan must not discard references awaiting a 2.0 upgrade.
+			if saved.Portrait {
+				references[saved.Digest] = true
+			}
 			if aiUnpack(saved.Vision, v[:]) && !(saved.Portrait && contourMissing(saved.Digest)) {
 				seen[saved.Digest] = true
 				p.reused++
@@ -290,7 +294,10 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 				f.Labels = portraitExtend(f.Labels, corrected)
 			}
 			var v [512]int8
-			if (f.People != 0 || portraitTag(f.Labels)) && aiUnpack(f.Vision, v[:]) && !(f.People == 2 && contourMissing(digest)) {
+			if portraitTag(f.Labels) && !portraitRisk(path, f.Labels) {
+				references[digest] = true
+			}
+			if (f.People != 0 || portraitTag(f.Labels)) && aiUnpack(f.Vision, v[:]) && !((f.People == 2 || f.People == 0) && contourMissing(digest)) {
 				p.reused++
 				add(path, digest, f.Labels, v)
 				return nil

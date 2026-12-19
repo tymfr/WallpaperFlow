@@ -23,3 +23,7 @@ go test -count=1 -v -run '^TestAIKit' .
 ```
 
 核对记录位于 checks/1.0.0/models。6 张内置插画和 8 条中文查询的对照结果中，FP32 图像和文本特征与官方 PyTorch 实现的余弦相似度均为 1.00000（保留五位小数）。发布包与 FP32 参考的最小余弦相似度分别为 0.99671 和 0.99924。此项衡量模型转换误差。实际检索顺序仍受图片风格、主体、描述用词和标签影响。NIMA 已通过系统 ONNX Runtime 真实推理测试，未与原始 Keras 运行环境进行逐值对照。
+
+## 478 点模型
+
+从 [官方 Face Landmarker float16 v1](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) 获取 face_landmarker.task，保存在被忽略的 checks 目录。运行 `python tools/models/mesh.py checks/face_landmarker.task --verify`。输入 SHA-256 固定为 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`。转换使用 tflite 2.18.0、onnx 1.17.0 和 numpy。校验还需要 ai-edge-litert 2.5.0 和 onnxruntime。比较原始 TFLite 和转换后 ONNX 的两个输出，固定随机输入，不需要任何图片。只将校验后的 internal/art/mesh.bin 加入公开资源清单。应用运行不依赖 Python。

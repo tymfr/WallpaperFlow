@@ -37,6 +37,9 @@ func estimatePhoto(p tastePhoto, weights map[string]int) preferenceEstimate {
 // Prefer unfamiliar choices that have similar subject matter and a small
 // margin. Never count ties or skip/both/neither votes as correct answers.
 func activeCompare(pair [2]tastePhoto, photos []tastePhoto, f tasteFile) [2]tastePhoto {
+	return activeCompareFocus(pair, photos, f, 0)
+}
+func activeCompareFocus(pair [2]tastePhoto, photos []tastePhoto, f tasteFile, focus int) [2]tastePhoto {
 	if pair[0].digest == "" {
 		return pair
 	}
@@ -66,6 +69,16 @@ func activeCompare(pair [2]tastePhoto, photos []tastePhoto, f tasteFile) [2]tast
 			}
 		}
 		score := min(6, common)*9 - int(math.Abs(float64(a.score-b.score))) - used[p.digest]*160
+		if detailFocus(focus) {
+			dna.RLock()
+			left, right := dna.cache.Details[pair[0].digest], dna.cache.Details[p.digest]
+			dna.RUnlock()
+			distance := 0.
+			for j, x := range left[focus-1] {
+				distance += math.Abs(float64(x)-float64(right[focus-1][j])) / meshScale[focus-1][j]
+			}
+			score += int(min(6., distance) * 10)
+		}
 		if score > best {
 			pair[1] = p
 			best = score
@@ -73,9 +86,13 @@ func activeCompare(pair [2]tastePhoto, photos []tastePhoto, f tasteFile) [2]tast
 	}
 	return pair
 }
-func recordPrediction(f *tasteFile, mode int, pair [2]tastePhoto, choice, n int) {
+func recordPrediction(f *tasteFile, mode int, pair [2]tastePhoto, choice, n, focus int) {
 	prior := aiProfile()
 	a, b := estimatePhoto(pair[0], prior), estimatePhoto(pair[1], prior)
+	if detailFocus(focus) {
+		a.score = meshAxisScore(pair[0].digest, focus)
+		b.score = meshAxisScore(pair[1].digest, focus)
+	}
 	v := 0
 	if len(a.tags) > 0 && len(b.tags) > 0 && a.score != b.score && (choice == tasteLeft || choice == tasteRight) {
 		v = -1
@@ -104,8 +121,8 @@ func dailyChoose(pair [2]tastePhoto, choice int) error {
 		}
 		f.DailyStart = len(f.Daily)
 	}
-	recordPrediction(&f, 2, pair, choice, len(f.Daily))
-	f.Daily = append(slices.Clone(f.Daily), tasteAnswer{pair[0].digest, pair[1].digest, choice})
+	recordPrediction(&f, 2, pair, choice, len(f.Daily), 0)
+	f.Daily = append(slices.Clone(f.Daily), tasteAnswer{Left: pair[0].digest, Right: pair[1].digest, Choice: choice})
 	return tasteStore(f)
 }
 func agreement(pred []int) string {

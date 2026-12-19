@@ -24,7 +24,7 @@ try{
     if($Name -notin 'privacy_network_windows.go','ai_download_windows.go','product_update_windows.go','internal/release/remote_windows.go' -and $text -match '"(net/http|net|net/smtp|winhttp.dll|wininet.dll|curl.exe)"'){throw 'Unreviewed network mechanism'}
     if($text -match 'http\.(Post|PostForm|MethodPost|MethodPut|MethodPatch)|"POST"|"PUT"'){throw 'Outbound method not permitted'}
     foreach($embed in [regex]::Matches($text,'(?m)^//go:embed\s+([^\r\n]+)')){
-      if($embed.Groups[1].Value.Trim() -notin 'internal/art/ai-prompts.txt','internal/art/laion-b32.f32','internal/art/yunet.bin','internal/art/contour.bin','WallpaperFlow.ico','internal/art/welcome/*.jpg'){throw 'Unapproved embedded asset'}
+      if($embed.Groups[1].Value.Trim() -notin 'internal/art/ai-prompts.txt','internal/art/laion-b32.f32','internal/art/yunet.bin','internal/art/contour.bin','internal/art/mesh.bin','WallpaperFlow.ico','internal/art/welcome/*.jpg'){throw 'Unapproved embedded asset'}
     }
   }
  }

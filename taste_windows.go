@@ -24,6 +24,7 @@ type tasteVote struct {
 	Level    int
 }
 type tasteAnswer struct {
+	Focus       int `json:",omitempty"`
 	Left, Right string
 	Choice      int
 }
@@ -132,6 +133,9 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 	}
 	m := &tasteModel{file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
 	for _, pair := range append(slices.Clone(f.Answers), f.Daily...) {
+		if detailFocus(pair.Focus) {
+			continue
+		}
 		l, r := tasteLevels(pair.Choice)
 		m.votes[pair.Left] += l
 		m.votes[pair.Right] += r
@@ -315,8 +319,9 @@ func tasteInterest(m *tasteModel, d *catDatabase, digest string, prior int) int 
 
 type tastePhoto struct{ path, thumb, digest string }
 
-func tasteCandidates() []tastePhoto { return trainingCandidates(false) }
-func trainingCandidates(only bool) []tastePhoto {
+func tasteCandidates() []tastePhoto             { return trainingCandidates(false) }
+func trainingCandidates(only bool) []tastePhoto { return candidatesByFocus(only, 0) }
+func candidatesByFocus(only bool, focus int) []tastePhoto {
 	c := catalogLive.Load()
 	if c == nil {
 		return nil
@@ -330,6 +335,9 @@ func trainingCandidates(only bool) []tastePhoto {
 	for _, key := range c.paths {
 		r := c.rows[key]
 		if r == nil || vaultHidden(r.Path) || sensitivePending(r.Digest) || only && (!portraitTag(r.AutoTags) || r.HealthMark || portraitRisk(r.Path, r.AutoTags)) || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
+			continue
+		}
+		if detailFocus(focus) && !meshAvailable(r.Digest) {
 			continue
 		}
 		n++
@@ -360,6 +368,15 @@ func tasteNext(photos []tastePhoto, f tasteFile) (pair [2]tastePhoto) {
 }
 func tasteChoose(pair [2]tastePhoto, choice int) error { return tasteChooseMode(pair, choice, false) }
 func tasteChooseMode(pair [2]tastePhoto, choice int, portrait bool) error {
+	return tasteChooseFocus(pair, choice, portrait, 0)
+}
+func tasteChooseFocus(pair [2]tastePhoto, choice int, portrait bool, focus int) error {
+	if focus < 0 || focus > focusMood || focus != 0 && !portrait {
+		return errors.New("无效的对比维度")
+	}
+	if detailFocus(focus) && (!meshAvailable(pair[0].digest) || !meshAvailable(pair[1].digest)) {
+		return errors.New("这组照片缺少精细比例，请刷新候选或选择整体感觉。")
+	}
 	f := tasteCurrent()
 	if portrait {
 		f.Answers, f.Portraits = f.Portraits, f.Answers
@@ -371,13 +388,16 @@ func tasteChooseMode(pair [2]tastePhoto, choice int, portrait bool) error {
 	if portrait {
 		mode = 1
 	}
-	recordPrediction(&f, mode, pair, choice, len(f.Answers))
-	f.Answers = append(slices.Clone(f.Answers), tasteAnswer{pair[0].digest, pair[1].digest, choice})
+	recordPrediction(&f, mode, pair, choice, len(f.Answers), focus)
+	f.Answers = append(slices.Clone(f.Answers), tasteAnswer{Left: pair[0].digest, Right: pair[1].digest, Choice: choice, Focus: focus})
 	if portrait {
 		f.Answers, f.Portraits = f.Portraits, f.Answers
 	}
 	if err := tasteStore(f); err != nil {
 		return err
+	}
+	if detailFocus(focus) {
+		return nil
 	}
 	l, r := tasteLevels(choice)
 	for i, delta := range []int{l, r} {

@@ -14,6 +14,8 @@ type dnaConfig struct {
 	Weights [8]int
 }
 type contourCache struct {
+	Advanced   bool                 `json:",omitempty"`
+	Details    map[string]meshShape `json:",omitempty"`
 	Shapes     map[string]contourShape
 	References map[string]bool
 }
@@ -47,6 +49,9 @@ var dna struct {
 	cfg        dnaConfig
 	cache      contourCache
 	yes, no    contourProfile
+	profile    meshProfile
+	usable     int
+	training   map[string]bool
 	generation uint64
 	dirty      int
 	warning    bool
@@ -55,6 +60,8 @@ var dna struct {
 func dnaLearnLocked() {
 	dna.yes = contourProfile{}
 	dna.no = contourProfile{}
+	dna.profile = meshProfile{}
+	dna.training = nil
 	if !dna.cfg.Enabled {
 		return
 	}
@@ -63,7 +70,12 @@ func dnaLearnLocked() {
 	}
 	// User choices carry more weight than an unlabelled reference.
 	f := tasteCurrent()
+	dna.profile.train(dna.cache, f)
+	dna.training = map[string]bool{}
 	vote := func(d string, n int) {
+		if n != 0 {
+			dna.training[d] = true
+		}
 		if n > 0 {
 			dna.yes.add(dna.cache.Shapes[d], float64(n)*4)
 		} else if n < 0 {
@@ -72,6 +84,13 @@ func dnaLearnLocked() {
 	}
 	for _, a := range [][]tasteAnswer{f.Answers, f.Portraits, f.Daily} {
 		for _, pair := range a {
+			if detailFocus(pair.Focus) && pair.Choice != tasteSkip {
+				dna.training[pair.Left] = true
+				dna.training[pair.Right] = true
+			}
+			if pair.Focus != focusOverall {
+				continue
+			}
 			l, r := tasteLevels(pair.Choice)
 			vote(pair.Left, l)
 			vote(pair.Right, r)
@@ -93,6 +112,7 @@ func dnaStart() {
 	defer dna.Unlock()
 	dna.generation++
 	dna.dirty = 0
+	dna.usable = 0
 	dna.warning = false
 	dna.cfg = dnaConfig{}
 	dna.cache = contourCache{}
@@ -108,6 +128,11 @@ func dnaStart() {
 			dna.cfg.Enabled = false
 			dna.warning = true
 			dna.cache = contourCache{}
+		}
+	}
+	for _, v := range dna.cache.Details {
+		if v != (meshShape{}) {
+			dna.usable++
 		}
 	}
 	dnaLearnLocked()
@@ -137,6 +162,7 @@ func dnaStop() {
 	dna.generation++
 	dna.cfg = dnaConfig{}
 	dna.cache = contourCache{}
+	dna.usable = 0
 	dna.dirty = 0
 	dnaLearnLocked()
 }
@@ -153,6 +179,10 @@ func dnaConfigure(c dnaConfig, erase bool) error {
 		return err
 	}
 	if dna.cfg.Enabled && !c.Enabled && !erase {
+		if dna.cache.Advanced {
+			dna.cache.Advanced = false
+			dna.dirty++
+		}
 		if err := dnaSaveLocked(); err != nil {
 			dna.warning = true
 		}
@@ -161,6 +191,7 @@ func dnaConfigure(c dnaConfig, erase bool) error {
 	dna.generation++
 	if !c.Enabled {
 		dna.cache = contourCache{}
+		dna.usable = 0
 		dna.dirty = 0
 	}
 	if erase {
@@ -169,13 +200,21 @@ func dnaConfigure(c dnaConfig, erase bool) error {
 			return err
 		}
 		dna.warning = false
-	} else if c.Enabled && dna.cache.Shapes == nil {
+	} else if c.Enabled && dna.cache.Shapes == nil && dna.cache.Details == nil {
 		if err := readJSON("contour.json", &dna.cache); err != nil {
 			dna.cache = contourCache{}
 			dna.cfg.Enabled = false
 			dna.warning = true
 			dnaLearnLocked()
 			return err
+		}
+	}
+	if c.Enabled {
+		dna.usable = 0
+		for _, v := range dna.cache.Details {
+			if v != (meshShape{}) {
+				dna.usable++
+			}
 		}
 	}
 	dnaLearnLocked()
@@ -188,6 +227,9 @@ func contourMissing(d string) bool {
 	dna.RLock()
 	defer dna.RUnlock()
 	_, found := dna.cache.Shapes[d]
+	if dna.cache.Advanced {
+		_, found = dna.cache.Details[d]
+	}
 	return dna.cfg.Enabled && d != "" && !found
 }
 func dnaAnalyze(d string, img renderBitmap, faces []subjectBox) {
@@ -196,26 +238,45 @@ func dnaAnalyze(d string, img renderBitmap, faces []subjectBox) {
 	}
 	dna.RLock()
 	gen := dna.generation
+	advanced := dna.cache.Advanced
 	dna.RUnlock()
-	shape, err := contourPredict(img, faces)
+	var shape contourShape
+	var detail meshShape
+	var err error
+	if advanced {
+		detail, err = meshPredict(img, faces)
+	} else {
+		shape, err = contourPredict(img, faces)
+	}
 	dna.Lock()
 	defer dna.Unlock()
-	if !dna.cfg.Enabled || gen != dna.generation || aiPrivate.Load() {
+	if !dna.cfg.Enabled || gen != dna.generation || aiPrivate.Load() || sensitivePending(d) {
 		return
 	}
 	if err != nil {
 		dna.warning = true
 		return
 	}
-	if dna.cache.Shapes == nil {
-		dna.cache.Shapes = map[string]contourShape{}
-	}
-	dna.cache.Shapes[d] = shape
-	dna.dirty++
-	if shape != (contourShape{}) {
-		if _, ok := personalRating(d); ok {
-			dnaLearnLocked()
+	if advanced {
+		if dna.cache.Details == nil {
+			dna.cache.Details = map[string]meshShape{}
 		}
+		if _, ok := dna.cache.Details[d]; ok {
+			return
+		}
+		dna.cache.Details[d] = detail
+		if detail != (meshShape{}) {
+			dna.usable++
+		}
+	} else {
+		if dna.cache.Shapes == nil {
+			dna.cache.Shapes = map[string]contourShape{}
+		}
+		dna.cache.Shapes[d] = shape
+	}
+	dna.dirty++
+	if dna.cache.References[d] || dna.training[d] {
+		dnaLearnLocked()
 	}
 	if dna.dirty >= 128 {
 		_ = dnaSaveLocked()
@@ -229,7 +290,7 @@ func dnaReferences(ds map[string]bool) {
 	}
 	dna.cache.References = map[string]bool{}
 	for d := range ds {
-		if dna.cache.Shapes[d] != (contourShape{}) {
+		if dna.cache.Shapes[d] != (contourShape{}) || dna.cache.Details[d] != (meshShape{}) {
 			dna.cache.References[d] = true
 		}
 	}
@@ -276,7 +337,15 @@ func dnaAdjustment(d string, tags []string) (int, string) {
 			}
 		}
 	}
-	if shape := dna.cache.Shapes[d]; cfg.Enabled && shape != (contourShape{}) && cfg.Weights[7] > -3 {
+	detail, checked := dna.cache.Details[d]
+	if cfg.Enabled && dna.cache.Advanced && checked && cfg.Weights[7] > -3 {
+		n, explanation := dna.profile.adjust(detail, focusOverall)
+		n = int(math.Round(float64(n) * float64(cfg.Weights[7]+3) / 3))
+		if n != 0 && explanation != "" {
+			why = explanation
+		}
+		delta += n
+	} else if shape := dna.cache.Shapes[d]; cfg.Enabled && shape != (contourShape{}) && cfg.Weights[7] > -3 {
 		v := 0.
 		if dna.yes.n >= 4 {
 			v = 12*dna.yes.similarity(shape) - 5

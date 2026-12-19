@@ -56,3 +56,7 @@ go test -race -count=1 -shuffle=on -timeout 8m ./...
 - `go test -count=1 -run 'Test(DNA|Fallback|Selection|SavedFrame|PairChoice|HomeControls|Privacy)' .` 检查本机学习、加密删除、独立便携副本校验、甄选和多屏构图。设置 WF_CROP_FIXTURE 指向公开的 NASA astronaut PNG，可验证真实模型推理。
 - `go test -tags recoverycheck -run '^TestPrivacyUpgradeScale$' .` 使用临时数据库验证迁移、读取和恢复。
 - `go test -tags releasecheck -run '^Test(Health20000|ReleaseProcessStartup|ReleaseDisplayLayout|ReleaseScaledDashboardText)$' .` 检查启动及不同缩放布局。Windows Server 持续集成不能代替客户机实测。
+
+## 个人审美模型 2.0
+
+`go test -count=1 -run '^Test(Mesh|DNA)' -v .` 检查几何质量、多个偏好组、分项反馈、加密存储、旧版升级、关闭清除、排序、甄选和原生人像专训控件。WF_CROP_FIXTURE 可指定公开 NASA astronaut PNG，运行 YuNet 和 478 点实际推理测试。测试在临时配置目录中完成。转换数值校验见 [模型说明](tools/models/README.md)。

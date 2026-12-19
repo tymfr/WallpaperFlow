@@ -298,14 +298,14 @@ func aiPickVector(digest string) (v [512]int8, ok bool) {
 }
 
 type aiAnalyzer struct {
-	people, checkHead        bool
-	ctx                      context.Context
-	db                       *catDatabase
-	model                    string
-	clip                     *clipSession
-	nima                     *nimaSession
-	cn                       *chineseImageSession
-	needNima, held, verified bool
+	people, checkHead, skipContour bool
+	ctx                            context.Context
+	db                             *catDatabase
+	model                          string
+	clip                           *clipSession
+	nima                           *nimaSession
+	cn                             *chineseImageSession
+	needNima, held, verified       bool
 }
 
 var aiSlot = make(chan struct{}, 1)
@@ -384,7 +384,9 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		return r, e
 	}
 	needVision := !aiUnpack(f.Vision, r.Vector[:]) || len(f.Labels) == 0
-	needPortrait := (a.people || contourMissing(digest)) && (f.People == 0 || f.People == 2 && contourMissing(digest) || a.checkHead && !f.HeadChecked && f.People > 1)
+	excluded := aiExcluded.Load()
+	needContour := !a.skipContour && contourMissing(digest) && !sensitivePending(digest) && !aiPrivate.Load() && (excluded == nil || !(*excluded)[catKey(path)]) && !portraitRisk(path, f.Labels) && !vaultHidden(path)
+	needPortrait := (a.people || needContour) && (f.People == 0 || f.People == 2 && needContour || a.checkHead && !f.HeadChecked && f.People > 1)
 	if needVision || a.needNima && !f.HasNima || needPortrait {
 		begin := time.Now()
 		a.beforeDecode(path)
@@ -411,7 +413,7 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 					f.HeadChecked = true
 					f.People = uint8(1 + len(faces))
 					peopleTags = portraitLabels(faces)
-					if len(faces) == 1 && !portraitRisk(path, f.Labels) && !vaultHidden(path) {
+					if len(faces) == 1 && needContour {
 						dnaAnalyze(digest, img, faces)
 					}
 				}

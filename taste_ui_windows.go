@@ -20,6 +20,7 @@ const (
 	trainViewA
 	trainViewB
 	trainScope
+	trainFocus
 )
 
 type reviewWindow struct {
@@ -111,9 +112,9 @@ var tasteRegistered bool
 
 type tasteUI struct {
 	reviewWindow
-	scope  uintptr
-	photos []tastePhoto
-	pair   [2]tastePhoto
+	scope, focus uintptr
+	photos       []tastePhoto
+	pair         [2]tastePhoto
 }
 
 func tasteWindow() uintptr {
@@ -164,10 +165,17 @@ func setupTaste(h uintptr) {
 	u.button(trainRefresh, "更换候选", 694, 436, 202, 40)
 	u.button(trainReset, "重置训练", 766, 21, 130, 37)
 	u.scope = formCombo(h, 472, 22, 155, []string{"综合训练", "人像专训", "每日 5 组"}, trainScope)
+	u.focus = formCombo(h, 300, 22, 154, focusNames, trainFocus)
 	u.photos = tasteCandidates()
 	u.advance()
 }
 func (u *tasteUI) portrait() bool { return selected(u.scope) == 1 }
+func (u *tasteUI) axis() int {
+	if !u.portrait() {
+		return 0
+	}
+	return max(0, min(focusMood, selected(u.focus)))
+}
 func (u *tasteUI) training() tasteFile {
 	f := tasteCurrent()
 	if u.portrait() {
@@ -178,8 +186,9 @@ func (u *tasteUI) training() tasteFile {
 	return f
 }
 func (u *tasteUI) advance() {
+	deskShow(u.focus, u.portrait())
 	f := u.training()
-	u.pair = activeCompare(tasteNext(u.photos, f), u.photos, f)
+	u.pair = activeCompareFocus(tasteNext(u.photos, f), u.photos, f, u.axis())
 	if selected(u.scope) == 2 && len(f.Answers) >= 5 {
 		u.pair = [2]tastePhoto{}
 	}
@@ -199,8 +208,18 @@ func (u *tasteUI) action(id uintptr) error {
 	case 2:
 		closeTaste()
 		return nil
+	case trainFocus:
+		// Keep the visible pair if the user chooses a reason after looking.
+		u.photos = candidatesByFocus(u.portrait(), u.axis())
+		if u.pair[0].digest != "" && (!detailFocus(u.axis()) || meshAvailable(u.pair[0].digest) && meshAvailable(u.pair[1].digest)) {
+			u.redraw()
+			return nil
+		}
+		if u.pair[0].digest != "" && len(u.photos) >= 2 {
+			u.notice = "已换成两张具备精细比例的人像，请重新比较。"
+		}
 	case trainRefresh, trainScope:
-		u.photos = trainingCandidates(u.portrait())
+		u.photos = candidatesByFocus(u.portrait(), u.axis())
 	case trainReset:
 		if !albumConfirm(u.h, tr("重置双图训练进度？单张图片的反馈会保留。")) || tasteView != u {
 			return nil
@@ -218,7 +237,7 @@ func (u *tasteUI) action(id uintptr) error {
 		if err := tasteStore(f); err != nil {
 			return err
 		}
-		u.photos = trainingCandidates(u.portrait())
+		u.photos = candidatesByFocus(u.portrait(), u.axis())
 	case trainViewA, trainViewB:
 		if path := u.pair[id-trainViewA].path; path != "" {
 			return viewPhoto(path)
@@ -228,7 +247,7 @@ func (u *tasteUI) action(id uintptr) error {
 			if err := dailyChoose(u.pair, int(id-trainA)+1); err != nil {
 				return err
 			}
-		} else if err := tasteChooseMode(u.pair, int(id-trainA)+1, u.portrait()); err != nil {
+		} else if err := tasteChooseFocus(u.pair, int(id-trainA)+1, u.portrait(), u.axis()); err != nil {
 			return err
 		}
 	default:
@@ -245,7 +264,11 @@ func (u *tasteUI) paint(dc uintptr) {
 	if selected(u.scope) == 2 {
 		limit = 5
 	}
-	label(dc, rect{24, 11, 466, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
+	if u.portrait() {
+		label(dc, rect{24, 11, 290, 54}, "这组更喜欢哪张？", desk.title, ink, 0)
+	} else {
+		label(dc, rect{24, 11, 466, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
+	}
 	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, limit), boldFont, teal, 2)
 	for i := range limit {
 		left := int32(24 + 44*i)
@@ -291,6 +314,15 @@ func (u *tasteUI) paint(dc uintptr) {
 	if pred := f.Predictions[selected(u.scope)]; len(pred) > 0 {
 		note = agreement(pred) + "    ·    仅统计明确二选一，平分不计"
 	}
+	if u.portrait() && detailFocus(u.axis()) {
+		if u.pair[0].digest == "" && n < limit {
+			note = "请先在「我的审美 DNA」开启 2.0 并分析图库，至少需要两张可用的单人人像。"
+		} else {
+			note = "只学习" + focusNames[u.axis()] + "偏好   ·   " + agreement(f.Predictions[1])
+		}
+	} else if u.axis() == focusMood {
+		note = "学习画面风格和氛围，不改变脸型比例偏好。"
+	}
 	if u.notice != "" {
 		note = u.notice
 	}
@@ -308,7 +340,7 @@ func tasteProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x2b:
 			return reviewButton(l, w == trainA || w == trainB)
 		case wmCommand:
-			if !privateMode() && (w>>16 == 0 || w&0xffff == trainScope && w>>16 == 1) {
+			if !privateMode() && (w>>16 == 0 || (w&0xffff == trainScope || w&0xffff == trainFocus) && w>>16 == 1) {
 				if e := u.action(w & 0xffff); e != nil && tasteView == u {
 					u.notice = localizedJobMessage(e.Error())
 					u.redraw()

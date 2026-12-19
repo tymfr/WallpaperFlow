@@ -407,7 +407,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 	keys := make([]string, 0, len(selection))
 	c.mu.RLock()
 	if managed {
-		keys = slices.Clone(c.paths)
+		keys = prioritizedAnalysis(c.paths, c.rows)
 	} else {
 		for _, it := range selection {
 			keys = append(keys, catKey(it.Path))
@@ -451,6 +451,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				notify(i + 1)
 				continue
 			}
+			a.skipContour = row.HealthMark || portraitRisk(row.Path, row.AutoTags) || portraitRisk(row.Path, row.Tags)
 			digest, stamp, file, thumb, width, height := row.Digest, row.Stamp, row.Path, row.Thumb, row.Width, row.Height
 			prior := row.AI
 			c.mu.RUnlock()
@@ -491,7 +492,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			if wantChinese && (prior == nil || !prior.HasChinese) {
 				secondary = append(secondary, key)
 			}
-			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && contourMissing(digest) && !sensitivePending(digest)) {
+			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && !a.skipContour && contourMissing(digest) && !sensitivePending(digest)) {
 				indexed++
 				notify(i + 1)
 				continue
