@@ -43,6 +43,7 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 			c.old = nil
 			return
 		}
+		c.protected = photo.protected
 		c.tone = flowSample(p)
 		c.mist = photo.mist
 		if !flow.focus {

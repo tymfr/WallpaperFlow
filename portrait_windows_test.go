@@ -31,7 +31,7 @@ func portraitMock(t *testing.T, dir, name string, id byte, axis int, tags ...str
 	defer db.close()
 	v := make([]float32, 512)
 	v[axis] = 1
-	feat := aiFeature{Vision: aiPack(v), Beauty: 93, Labels: tags, People: 2}
+	feat := aiFeature{Vision: aiPack(v), Beauty: 93, Labels: tags, People: 2, HeadChecked: true}
 	data, err := json.Marshal(feat)
 	if err != nil {
 		t.Fatal(err)

@@ -119,9 +119,13 @@ func drawGalleryImage(dc uintptr, img *image.RGBA, b rect) {
 		return
 	}
 	w, h := img.Rect.Dx(), img.Rect.Dy()
-	crop, _ := renderLayout(renderSize{w, h}, renderSize{int(b.Right - b.Left), int(b.Bottom - b.Top)}, "fill")
+	size := renderSize{int(b.Right - b.Left), int(b.Bottom - b.Top)}
+	crop, to := renderLayout(renderSize{w, h}, size, "portrait-blur")
+	if to != size.box() {
+		box(dc, b, 0x18212b, 0x18212b, 0)
+	}
 	info := [10]int32{40, int32(w), -int32(h), 1 | 32<<16}
 	gdi.NewProc("SetStretchBltMode").Call(dc, 4)
 	gdi.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-	gdi.NewProc("StretchDIBits").Call(dc, uintptr(b.Left), uintptr(b.Top), uintptr(b.Right-b.Left), uintptr(b.Bottom-b.Top), uintptr(crop.x), uintptr(crop.y), uintptr(crop.w), uintptr(crop.h), uintptr(unsafe.Pointer(&img.Pix[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
+	gdi.NewProc("StretchDIBits").Call(dc, uintptr(int(b.Left)+to.x), uintptr(int(b.Top)+to.y), uintptr(to.w), uintptr(to.h), uintptr(crop.x), uintptr(crop.y), uintptr(crop.w), uintptr(crop.h), uintptr(unsafe.Pointer(&img.Pix[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
 }

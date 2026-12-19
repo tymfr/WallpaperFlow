@@ -145,7 +145,7 @@ func normalizedRender(opt RenderOptions) RenderOptions {
 	default:
 		opt.Mode = "native"
 	}
-	if opt.Mode == "subject" {
+	if opt.Mode == "subject" || opt.Mode == "panorama" && opt.Portrait {
 		opt.Subject = true
 	}
 	if opt.Brightness <= 0 || opt.Brightness > 100 {
@@ -269,32 +269,7 @@ func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) 
 		}
 		path := j.paths[i%len(j.paths)]
 		s.mu.Lock()
-		opt := j.opt
-		if opt.Mode == "portrait-blur" {
-			size := renderDisplay(m)
-			opt.Mode = "native"
-			if size.w > size.h {
-				width, height := 0, 0
-				if it, ok := catalogLookup(path); ok {
-					width, height = it.Width, it.Height
-				}
-				if width == 0 || height == 0 {
-					if b, e := renderOpen(path, false); e == nil {
-						width, height = b.size.w, b.size.h
-						b.close()
-					}
-				}
-				if height > width {
-					opt.Mode = "blur"
-				}
-			}
-		}
-		if opt.direct() {
-			output[i] = path
-			s.mu.Unlock()
-			continue
-		}
-		file, err := s.prepareFile(path, renderDisplay(m), opt)
+		file, err := s.prepareFile(path, renderDisplay(m), j.opt)
 		s.mu.Unlock()
 		if err != nil {
 			return nil, err
@@ -327,7 +302,7 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 		layout = subjectScreens(all, j.screens)
 	}
 	for i, m := range j.screens {
-		key := sha256.Sum256([]byte(fmt.Sprintf("span-v2|%s|%d|%d|%v|%v|%d|%v", path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout)))
+		key := sha256.Sum256([]byte(fmt.Sprintf("span-v3|%s|%d|%d|%v|%v|%d|%v|%t", path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout, j.opt.Portrait)))
 		name := filepath.Join(s.dir, fmt.Sprintf("wall-%x.jpg", key[:16]))
 		if stat, e := os.Stat(name); e == nil && stat.Mode().IsRegular() && stat.Size() > 0 {
 			out[i] = name
@@ -341,7 +316,15 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 				return nil, err
 			}
 			if j.opt.Subject {
-				frame = frameSubjects(src.size, canvas, analyzeSubject(path, src), layout)
+				if src.size.h >= src.size.w {
+					frame = fitSingleScreen(src.size, canvas, layout)
+				} else {
+					analysis := analyzeSubject(path, src)
+					frame = frameSubjects(src.size, canvas, analysis, layout)
+					if j.opt.Portrait && len(analysis.faces) == 0 {
+						frame.from, frame.to = renderLayout(src.size, canvas, "fit")
+					}
+				}
 			} else {
 				frame.from, frame.to = renderLayout(src.size, canvas, "fill")
 			}
@@ -386,7 +369,7 @@ func (s *renderService) prepareFile(path string, size renderSize, opt RenderOpti
 	if info.IsDir() {
 		return "", fmt.Errorf("图片路径指向目录")
 	}
-	key := sha256.Sum256([]byte(fmt.Sprintf("v1|%s|%d|%d|%d|%d|%d|%s", path, info.ModTime().UnixNano(), info.Size(), size.w, size.h, opt.Brightness, opt.Mode)))
+	key := sha256.Sum256([]byte(fmt.Sprintf("v2|%s|%d|%d|%d|%d|%d|%s", path, info.ModTime().UnixNano(), info.Size(), size.w, size.h, opt.Brightness, opt.Mode)))
 	name := filepath.Join(s.dir, fmt.Sprintf("wall-%x.jpg", key[:16]))
 	if cached, e := os.Stat(name); e == nil && cached.Mode().IsRegular() && cached.Size() > 0 {
 		now := time.Now()

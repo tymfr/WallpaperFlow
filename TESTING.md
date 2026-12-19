@@ -18,6 +18,10 @@ go test -count=1 -run '^Test(AI|Gallery|Catalog)' -v .
 
 默认测试使用临时文件和模拟壁纸接口。真实显示器、全局快捷键、用户图片目录和可选模型的测试按环境变量启用，普通测试会跳过这些项目。运行扩展测试前，请先阅读 test.ps1 及对应的测试代码。请勿发布带个人路径或图库内容的测试输出。
 
+## 1.2.1 人像显示回归
+
+运行 `go test -count=1 -run '^Test(Head|PortraitFullFrame|RenderEXIF|SubjectFraming)' .`。使用上下边缘标记检查输出 JPEG、预览与画廊，覆盖横竖屏混合、方屏、多人、接缝及全景回退。可选 WF_CROP_FIXTURE 指向公开的 astronaut.png 样本，运行 TestSubjectNative 验证 YuNet 双人检测和合成。
+
 ## 1.2.0 扩展测试
 
 在 Windows x64 图形会话运行 `go vet ./...`、`go test -shuffle=on -count=1 ./...` 和 `go test -race -count=1 ./...`。竞态检查需要兼容的 C 编译器。通过 `./privacy-check.ps1 -SelfTest` 验证发布文件和拦截用例。

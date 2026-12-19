@@ -155,6 +155,13 @@ func portraitLabels(faces []subjectBox) []string {
 		return nil
 	}
 	tags := []string{"人像", "人物"}
+	for _, f := range faces {
+		// A touching boundary is a review hint only. Do not reject close-ups.
+		if f.y < .45*f.h || f.x < .18*f.w || f.x+1.18*f.w > 1 || f.y+1.12*f.h > 1 {
+			tags = append(tags, "头部贴边，请核对原图")
+			break
+		}
+	}
 	if len(faces) > 1 {
 		return append(tags, "合影")
 	}
@@ -186,7 +193,7 @@ func portraitExtend(tags []string, extra []string) []string {
 
 func portraitOnly(tags []string) []string {
 	return slices.DeleteFunc(slices.Clone(tags), func(t string) bool {
-		return !slices.Contains([]string{"人像", "人物", "单人", "合影", "近景人像", "环境人像", "居中构图", "偏侧构图", "左侧留白"}, t)
+		return !slices.Contains([]string{"人像", "人物", "头部贴边，请核对原图", "单人", "合影", "近景人像", "环境人像", "居中构图", "偏侧构图", "左侧留白"}, t)
 	})
 }
 

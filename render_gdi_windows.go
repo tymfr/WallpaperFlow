@@ -228,6 +228,9 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 	if err != nil {
 		return renderBitmap{}, err
 	}
+	if (opt.Mode == "subject" || opt.Mode == "smart") && src.size.h >= src.size.w {
+		opt.Mode = "portrait-blur"
+	}
 	from, to := renderLayout(src.size, size, opt.Mode)
 	if opt.Mode == "subject" {
 		frame := frameSubjects(src.size, size, analyzeSubject(path, src), subjectScreens(rect{}, nil))
@@ -242,7 +245,7 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 		}
 		from = renderSmartCrop(src.size, from, pixels, sample)
 	}
-	hasBG := (opt.Mode == "blur" || opt.Mode == "subject") && to != size.box()
+	hasBG := (opt.Mode == "blur" || opt.Mode == "portrait-blur" || opt.Mode == "subject") && to != size.box()
 	if hasBG {
 		err = renderBackdrop(dst, src, opt.Brightness)
 		if err != nil {
@@ -255,6 +258,30 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 		return renderBitmap{}, err
 	}
 	return dst, nil
+}
+
+// Previews can have a different aspect ratio from the monitor. Preserve
+// all foreground pixels even when the input is already a rendered wallpaper.
+func displayPixels(img renderBitmap, size renderSize, mode string) ([]byte, error) {
+	from, to := renderLayout(img.size, size, mode)
+	if to == size.box() {
+		return renderSample(img, from, size)
+	}
+	dst, e := renderCanvas(size)
+	if e != nil {
+		return nil, e
+	}
+	defer dst.close()
+	blur := mode == "portrait-blur"
+	if blur {
+		if e = renderBackdrop(dst, img, 100); e != nil {
+			return nil, e
+		}
+	}
+	if e = dst.draw(img, from, to, 100, !blur); e != nil {
+		return nil, e
+	}
+	return dst.pixels(nil)
 }
 
 func renderBackdrop(dst, src renderBitmap, brightness int) error {

@@ -19,8 +19,9 @@ var artRegistered bool
 var artStage *artPlayer
 
 type artFrame struct {
-	shot   artShot
-	pixels []byte
+	shot      artShot
+	protected bool
+	pixels    []byte
 }
 type artScreen struct {
 	hwnd uintptr
@@ -83,20 +84,14 @@ func artDecode(s artShot, size renderSize, o artOptions) artFrame {
 		return artFrame{}
 	}
 	defer img.close()
+	protected := img.size.h >= img.size.w || s.theme == 5
 	mode := "fill"
 	if o.Fit {
 		mode = "fit"
+	} else if protected {
+		mode = "portrait-blur"
 	}
-	src, dest := renderLayout(img.size, size, mode)
-	dst, e := renderCanvas(size)
-	if e != nil {
-		return artFrame{}
-	}
-	defer dst.close()
-	if dst.draw(img, src, dest, 100, true) != nil {
-		return artFrame{}
-	}
-	pixels, e := dst.pixels(nil)
+	pixels, e := displayPixels(img, size, mode)
 	if e != nil {
 		return artFrame{}
 	}
@@ -106,7 +101,7 @@ func artDecode(s artShot, size renderSize, o artOptions) artFrame {
 	if s.meta == "" {
 		s.meta = fmt.Sprintf("%d × %d", img.size.w, img.size.h)
 	}
-	return artFrame{s, pixels}
+	return artFrame{shot: s, pixels: pixels, protected: protected}
 }
 
 // One decoder processes every screen for a round. The player publishes a
@@ -314,7 +309,7 @@ func (u *artPlayer) paint(h uintptr, f *artScreen) {
 	}
 	w, hgt := f.size.w, f.size.h
 	dx, dy := 0, 0
-	if u.motion && u.opts.Zoom && !u.opts.Fit {
+	if u.motion && u.opts.Zoom && !u.opts.Fit && !f.protected && len(f.previous) == 0 {
 		zoom := min(1.0, elapsed.Seconds()/float64(u.opts.Seconds)) * .045
 		dx, dy = int(float64(w)*zoom), int(float64(hgt)*zoom)
 	}

@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"1.2.1", []string{"人像完整显示，竖图保留头顶和下巴。", "人像甄选新增头部贴边提醒。", "优化多屏构图、图库预览和画廊缩放。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.0", []string{"隐私中心、默认离线、加密配置和私人空间。", "人像偏好学习、隐私检查与组合搜索。", "智能场景与多屏艺术画廊。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.1.0", []string{
 		"沉浸首页与今日画报，新增审美训练、图库排名与推荐反馈。",
@@ -83,6 +84,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"人像完整显示，竖图保留头顶和下巴。":             "Full portrait framing keeps the head and chin visible.",
+		"人像甄选新增头部贴边提醒。":                 "Portrait review flags heads near image edges.",
+		"优化多屏构图、图库预览和画廊缩放。":             "Improved panorama, preview and gallery framing.",
 		"隐私中心、默认离线、加密配置和私人空间。":          "Privacy controls, offline defaults, protected settings and vault.",
 		"人像偏好学习、隐私检查与组合搜索。":             "Portrait preferences, privacy checks and combined search.",
 		"智能场景与多屏艺术画廊。":                  "Smart scenes and multi-display art gallery.",

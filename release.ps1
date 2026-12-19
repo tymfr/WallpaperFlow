@@ -4,7 +4,7 @@ param(
  [uri]$TimestampServer,
  [uri]$FeedURL,
  [switch]$ValidateOnly,
- [string]$Notes='默认离线、隐私中心、私人空间、人像偏好甄选、组合搜索、智能场景与艺术画廊。'
+ [string]$Notes='人像完整显示、头部贴边提醒、多人及全景构图保护，修复竖图预览裁切。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

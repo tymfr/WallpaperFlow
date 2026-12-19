@@ -121,6 +121,9 @@ func jobRulesKey(s jobSpec, screens []renderSize) string {
 	key := fmt.Sprintf("q2-%s-%v", b, screens)
 	if s.aiEnabled() {
 		key += fmt.Sprintf("-ai2-%d-%t", aiVersion, aiModelReady("nima"))
+		if s.AI == pickPortrait {
+			key += "-head1"
+		}
 	}
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 }

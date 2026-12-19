@@ -56,21 +56,17 @@ func catTextProperty(img, id uintptr) string {
 }
 
 func catThumbnail(path string, meta ...*catalogRow) (*image.RGBA, int, int, error) {
-	var img, canvas, g uintptr
-	var width, height uint32
-	rc, _, _ := catLoad.Call(uintptr(unsafe.Pointer(wide(path))), uintptr(unsafe.Pointer(&img)))
-	if rc != 0 {
-		return nil, 0, 0, fmt.Errorf("加载图像失败 (%d)", rc)
+	var canvas, g uintptr
+	source, e := renderOpen(path, true)
+	if e != nil {
+		return nil, 0, 0, e
 	}
-	defer catDispose.Call(img)
+	defer source.close()
+	img := source.h
+	width, height := source.size.w, source.size.h
 	if len(meta) > 0 {
 		meta[0].Camera = catTextProperty(img, 0x110)
 		meta[0].Captured = catTextProperty(img, 0x9003)
-	}
-	catWidth.Call(img, uintptr(unsafe.Pointer(&width)))
-	catHeight.Call(img, uintptr(unsafe.Pointer(&height)))
-	if width == 0 || height == 0 || uint64(width)*uint64(height) > 160_000_000 {
-		return nil, 0, 0, fmt.Errorf("无效或超大图像")
 	}
 	scale := min(1.0, 352/float64(width), 264/float64(height))
 	w, h := max(1, int(float64(width)*scale+.5)), max(1, int(float64(height)*scale+.5))
@@ -78,7 +74,7 @@ func catThumbnail(path string, meta ...*catalogRow) (*image.RGBA, int, int, erro
 	var pin runtime.Pinner
 	pin.Pin(&out.Pix[0])
 	defer pin.Unpin()
-	rc, _, _ = catBitmap.Call(uintptr(w), uintptr(h), uintptr(out.Stride), 0x26200a, uintptr(unsafe.Pointer(&out.Pix[0])), uintptr(unsafe.Pointer(&canvas)))
+	rc, _, _ := catBitmap.Call(uintptr(w), uintptr(h), uintptr(out.Stride), 0x26200a, uintptr(unsafe.Pointer(&out.Pix[0])), uintptr(unsafe.Pointer(&canvas)))
 	if rc != 0 {
 		return nil, 0, 0, fmt.Errorf("创建缩略图失败 (%d)", rc)
 	}

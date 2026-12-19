@@ -60,6 +60,7 @@ var deskLinks = []deskLink{
 
 type deskPreview struct {
 	shaded     []byte
+	protected  bool
 	file       string
 	w, h       int32
 	pixels     []byte
@@ -71,7 +72,10 @@ type deskPreview struct {
 	since      time.Time
 }
 
-type photoPreview struct{ image, mist []byte }
+type photoPreview struct {
+	image, mist []byte
+	protected   bool
+}
 
 func previewPixels(file string, w, h int32, backdrop bool) photoPreview {
 	img, err := renderOpen(file, true)
@@ -80,9 +84,8 @@ func previewPixels(file string, w, h int32, backdrop bool) photoPreview {
 	}
 	defer img.close()
 	size := renderSize{int(w), int(h)}
-	crop, _ := renderLayout(img.size, size, "fill")
-	data, _ := renderSample(img, crop, size)
-	p := photoPreview{image: data}
+	data, _ := displayPixels(img, size, "portrait-blur")
+	p := photoPreview{image: data, protected: img.size.h >= img.size.w}
 	if backdrop && len(data) > 0 {
 		size := renderSize{glassWidth, glassHeight}
 		crop, _ := renderLayout(img.size, size, "fill")

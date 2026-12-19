@@ -218,6 +218,84 @@ func subjectScreens(all rect, monitors []monitor) []subjectBox {
 	return screens
 }
 
+// YuNet returns a face rectangle. Include hair, side contours and chin,
+// clipping the estimate only at the original photograph's boundaries.
+func headRegion(face subjectBox) subjectBox {
+	l, t := max(0., face.x-.36*face.w), max(0., face.y-.65*face.h)
+	r, b := min(1., face.x+1.36*face.w), min(1., face.y+1.30*face.h)
+	return subjectBox{l, t, r - l, b - t}
+}
+
+func screenPixels(s subjectBox, dst renderSize) renderBox {
+	l, t := int(math.Round(s.x*float64(dst.w))), int(math.Round(s.y*float64(dst.h)))
+	r, b := int(math.Round((s.x+s.w)*float64(dst.w))), int(math.Round((s.y+s.h)*float64(dst.h)))
+	return renderBox{l, t, r - l, b - t}
+}
+
+// Use a single physical monitor for the sharp foreground when the seams
+// or gaps of a panorama leave no safe spanning crop. The backdrop still spans.
+func fitSingleScreen(src, dst renderSize, screens []subjectBox) subjectFrame {
+	var best subjectFrame
+	for _, screen := range screens {
+		area := screenPixels(screen, dst)
+		if area.w < 1 || area.h < 1 {
+			continue
+		}
+		from, to := renderLayout(src, renderSize{area.w, area.h}, "portrait-blur")
+		if to.w*to.h > best.to.w*best.to.h {
+			to.x += area.x
+			to.y += area.y
+			best = subjectFrame{from, to}
+		}
+	}
+	if best.to.w == 0 {
+		best.from, best.to = renderLayout(src, dst, "portrait-blur")
+	}
+	return best
+}
+
+// Check the actual integer transform used by GDI+, not just the continuous
+// optimizer. Every complete head must fit on a single physical display.
+func (f subjectFrame) keepsHeads(src, dst renderSize, faces, screens []subjectBox) bool {
+	for _, face := range faces {
+		h := headRegion(face)
+		project := func(x float64, n, offset, span, start, length int) float64 {
+			return float64(start) + (x*float64(n)-float64(offset))*float64(length)/float64(span)
+		}
+		x := func(v float64) float64 { return project(v, src.w, f.from.x, f.from.w, f.to.x, f.to.w) }
+		y := func(v float64) float64 { return project(v, src.h, f.from.y, f.from.h, f.to.y, f.to.h) }
+		left, right, top, bottom := x(h.x), x(h.x+h.w), y(h.y), y(h.y+h.h)
+		ok := false
+		const eps = 1e-6
+		for _, screen := range screens {
+			b := screenPixels(screen, dst)
+			if left+eps >= float64(b.x) && right <= float64(b.x+b.w)+eps && top+eps >= float64(b.y) && bottom <= float64(b.y+b.h)+eps {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func pixelFrame(chosen subjectBox, src, dst renderSize) subjectFrame {
+	axis := func(pos, span float64, srcN, dstN int) (int, int, int, int) {
+		first, last := max(0, pos), min(1, pos+span)
+		a := min(srcN-1, max(0, int(math.Round((first-pos)*float64(srcN)/span))))
+		b := min(srcN, max(a+1, int(math.Round((last-pos)*float64(srcN)/span))))
+		c := min(dstN-1, max(0, int(math.Round(first*float64(dstN)))))
+		d := min(dstN, max(c+1, int(math.Round(last*float64(dstN)))))
+		return a, b - a, c, d - c
+	}
+	var f subjectFrame
+	f.from.x, f.from.w, f.to.x, f.to.w = axis(chosen.x, chosen.w, src.w, dst.w)
+	f.from.y, f.from.h, f.to.y, f.to.h = axis(chosen.y, chosen.h, src.h, dst.h)
+	return f
+}
+
 // Evaluate composition in display coordinates. A face is protected only
 // when one monitor contains it. Two half faces across a seam do not count.
 func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox) subjectFrame {
@@ -228,7 +306,7 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 		zooms = append(zooms, .94, .86, .74, .60, .47, .34, .23, fit/fill)
 	}
 	best := math.Inf(-1)
-	var chosen subjectBox
+	var chosen subjectFrame
 	for _, z := range zooms {
 		if z < fit/fill && z < .74 {
 			continue
@@ -256,13 +334,9 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 						keep := 0.
 						for _, s := range screens {
 							full := box.intersection(s) / (box.w * box.h)
-							head := subjectBox{max(x, box.x-box.w*.16), max(y, box.y-box.h*.38), 0, 0}
-							head.w = min(x+w, box.x+box.w*1.16) - head.x
-							head.h = min(y+h, box.y+box.h*1.24) - head.y
-							margin := head.intersection(s) / (head.w * head.h)
 							icon := box.intersection(subjectBox{s.x, s.y, .16 * s.w, s.h}) / (box.w * box.h)
 							cx, cy := (box.x+box.w/2-s.x)/s.w, (box.y+box.h/2-s.y)/s.h
-							keep = max(keep, full*12+margin*1.6-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
+							keep = max(keep, full*12-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
 						}
 						score += keep
 					}
@@ -288,21 +362,16 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 					}
 				}
 				if score > best {
-					best, chosen = score, subjectBox{x, y, w, h}
+					frame := pixelFrame(subjectBox{x, y, w, h}, src, dst)
+					if frame.keepsHeads(src, dst, a.faces, screens) {
+						best, chosen = score, frame
+					}
 				}
 			}
 		}
 	}
-	axis := func(pos, span float64, srcN, dstN int) (int, int, int, int) {
-		first, last := max(0, pos), min(1, pos+span)
-		a := min(srcN-1, max(0, int(math.Round((first-pos)*float64(srcN)/span))))
-		b := min(srcN, max(a+1, int(math.Round((last-pos)*float64(srcN)/span))))
-		c := min(dstN-1, max(0, int(math.Round(first*float64(dstN)))))
-		d := min(dstN, max(c+1, int(math.Round(last*float64(dstN)))))
-		return a, b - a, c, d - c
+	if chosen.to.w == 0 {
+		return fitSingleScreen(src, dst, screens)
 	}
-	var f subjectFrame
-	f.from.x, f.from.w, f.to.x, f.to.w = axis(chosen.x, chosen.w, src.w, dst.w)
-	f.from.y, f.from.h, f.to.y, f.to.h = axis(chosen.y, chosen.h, src.h, dst.h)
-	return f
+	return chosen
 }

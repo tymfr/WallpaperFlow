@@ -7,6 +7,7 @@ import (
 
 type RenderOptions struct {
 	Mode       string
+	Portrait   bool // Preserve full portrait originals when spanning displays.
 	Subject    bool // Keep subject-aware framing when panorama overrides Mode.
 	Brightness int
 	Fade       bool
@@ -41,6 +42,15 @@ func renderLayout(src, dst renderSize, mode string) (renderBox, renderBox) {
 	case "center":
 		crop := renderSize{min(src.w, dst.w), min(src.h, dst.h)}
 		return renderCenter(src, crop), renderCenter(dst, crop)
+	case "portrait-blur":
+		// Leave breathing room even if the hair touches the very first row.
+		// Use the entire oriented image, including when detection is unavailable.
+		inner := dst
+		if src.h >= src.w {
+			inner.h -= 2 * (dst.h * 3 / 100)
+			inner.w -= 2 * (dst.w * 2 / 100)
+		}
+		return src.box(), renderCenter(dst, fitSize(src, inner))
 	case "fit", "blur":
 		return src.box(), renderCenter(dst, fitSize(src, dst))
 	default:

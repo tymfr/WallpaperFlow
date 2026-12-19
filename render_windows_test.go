@@ -76,7 +76,7 @@ func TestRenderModes(t *testing.T) {
 		mode                     string
 		brightness, edge, center int
 	}{
-		{"fit", 100, 0, 240}, {"center", 100, 0, 240}, {"blur", 100, 154, 240}, {"portrait-blur", 100, 154, 240}, {"fill", 100, 240, 240}, {"smart", 100, 240, 240}, {"fill", 50, 120, 120}, {"native", 20, 48, 48},
+		{"fit", 100, 0, 240}, {"center", 100, 0, 240}, {"blur", 100, 154, 240}, {"portrait-blur", 100, 154, 240}, {"fill", 100, 240, 240}, {"smart", 100, 154, 240}, {"fill", 50, 120, 120}, {"native", 20, 48, 48},
 	} {
 		calls := 0
 		err := renderApply(displays, photoSet{path}, RenderOptions{Mode: tc.mode, Brightness: tc.brightness}, func(_ []monitor, files []string) error {
@@ -256,6 +256,10 @@ func TestRenderEXIF(t *testing.T) {
 	defer img.close()
 	if img.size != (renderSize{64, 96}) {
 		t.Fatal("orientation lost", img.size)
+	}
+	thumb, w, h, err := catThumbnail(path)
+	if err != nil || w != 64 || h != 96 || thumb.Bounds().Dy() <= thumb.Bounds().Dx() {
+		t.Fatal("thumbnail EXIF orientation", w, h, err)
 	}
 	q := curationRequest{screens: []renderSize{{64, 96}}, rule: curationRules[1]}
 	if pass, err := q.qualifies(path, &curationStats{}); !pass || err != nil {

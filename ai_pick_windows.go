@@ -198,6 +198,7 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 		}
 		e.ai = a
 	}
+	e.ai.checkHead = e.spec.AI == pickPortrait
 	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal
 	a, err := e.ai.analyze(r.Source.Path, r.Digest, r.Quality)
 	if err != nil {
