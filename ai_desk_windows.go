@@ -73,12 +73,18 @@ const (
 	adCorrectSave
 	adManualSave
 	adSetup
+	adNeutral
+	adDislike
+	adTrain
+	adGetStandard
+	adGetChinese
+	adResources
 )
 
 var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "图片甄选"}
 var studioIcons = []string{"\ue734", "\ue8a9", "\ue721", "\ue77b", "\ue768", "\ue950", "\ue8b7"}
-var studioModes = []string{"daily", "like", "explore", "score", "top1", "top100", "best", "S+", "S", "A", "B", "C", "D"}
-var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "S+   95–100", "S     90–94", "A     80–89", "B     70–79", "C     60–69", "D     < 60"}
+var studioModes = []string{"daily", "like", "explore", "score", "elite", "top100", "best", "S+", "S", "A", "B", "C", "D", "best5", "best20"}
+var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "95–100", "90–94", "80–89", "70–79", "60–69", "< 60", "前 5%", "前 20%"}
 var studioRotation = []string{"按原规则播放", "每日精选", "猜你喜欢", "探索发现"}
 var studioPairs = []string{"关闭智能搭配", "同色系", "同主题", "同风格", "昼夜呼应", "情绪一致", "智能构图"}
 var studioAxes = []string{"内容主体", "艺术风格", "情绪氛围", "时间季节", "色彩风格", "桌面用途", "图片质量", "个人偏好"}
@@ -201,15 +207,21 @@ func setupStudio(h uintptr, find studioQuery) {
 	edit(adAlbumName, "虚拟相册名称", 245, 543, 184, 64)
 	btn(adSave, "保存相册", 438, 539, 111, 36)
 	btn(adSavePlay, "保存并轮换", 557, 539, 131, 36)
-	for i, s := range []string{"找相似", "看原图", "更多推荐", "减少推荐", "收藏", "设为壁纸"} {
-		btn(adSimilar+uintptr(i), s, 724+int32(i%2)*123, 459+int32(i/2)*41, 115, 34)
+	for i, s := range []string{"找相似", "看原图", "非常喜欢", "减少此类推荐", "收藏", "设为壁纸"} {
+		btn(adSimilar+uintptr(i), s, 724+int32(i%2)*123, 436+int32(i/2)*38, 115, 33)
 	}
+	btn(adNeutral, "一般", 724, 550, 115, 33)
+	btn(adDislike, "不感兴趣", 847, 550, 115, 33)
+	btn(adTrain, "审美训练 · 20 轮", 205, 495, 212, 40)
 	btn(adReset, "重置偏好", 784, 495, 160, 40)
 	btn(adTasteBrowse, "浏览猜你喜欢", 588, 495, 182, 40)
 	combo(adRotation, studioRotation, 620, 139, 302)
 	combo(adPair, studioPairs, 620, 300, 302)
 	btn(adAlbums, "打开我的相册", 711, 475, 210, 40)
-	btn(adStandard, "导入标准包", 735, 15, 207, 38)
+	btn(adGetStandard, "一键安装标准包", 558, 15, 205, 38)
+	btn(adStandard, "导入标准包", 773, 15, 169, 38)
+	btn(adGetChinese, "在线安装", 595, 226, 131, 36)
+	btn(adResources, "资源中心", 776, 513, 163, 34)
 	btn(adCLIP, "管理 CLIP", 735, 90, 207, 36)
 	btn(adNima, "导入组件", 735, 158, 106, 36)
 	btn(adChinese, "导入组件", 735, 226, 106, 36)
@@ -270,8 +282,13 @@ func (u *studioUI) setOptions() {
 		setText(u.controls[adPause], tr("暂停"))
 	}
 	u.enable(adClear, !s.Running)
-	u.enable(adStart, !s.Running && !s.Paused)
-	for _, id := range []uintptr{adStandard, adCLIP, adNima, adChinese} {
+	start := "开始分析"
+	if s.Background {
+		start = "立即分析"
+	}
+	setText(u.controls[adStart], tr(start))
+	u.enable(adStart, (!s.Running && !s.Paused) || s.Background)
+	for _, id := range []uintptr{adStandard, adCLIP, adNima, adChinese, adGetStandard, adGetChinese} {
 		u.enable(id, !s.Running)
 	}
 	u.enable(adPause, (s.Running && s.Total > 0) || s.Paused)
@@ -283,6 +300,12 @@ func (u *studioUI) layout() {
 	for id, h := range u.controls {
 		var show bool
 		switch {
+		case id == adTrain:
+			show = u.tab == adTaste
+		case id == adNeutral || id == adDislike:
+			show = u.tab <= adSearch
+		case id >= adGetStandard:
+			show = u.tab == adModels
 		case id == adSetup:
 			show = false
 		case id == adInspect:
@@ -352,6 +375,8 @@ func (u *studioUI) syncSelection() {
 	some := len(u.cards) > 0
 	deskShow(u.controls[adSetup], u.tab <= adSearch && !some && u.incoming == nil && (u.tab != adSearch || u.mode != ""))
 	u.enable(adInspect, some)
+	u.enable(adNeutral, some)
+	u.enable(adDislike, some)
 	if u.editing {
 		setText(u.controls[adInspect], tr("返回"))
 	} else {
@@ -503,7 +528,7 @@ func aiDeskTick() {
 	old := u.status
 	u.status = s
 	if u.tab == adModels {
-		if old.Running != s.Running || old.Paused != s.Paused || old.Auto != s.Auto || old.Total != s.Total || prior != u.ready {
+		if old.Running != s.Running || old.Background != s.Background || old.Paused != s.Paused || old.Auto != s.Auto || old.Economy != s.Economy || old.IdleOnly != s.IdleOnly || old.Total != s.Total || prior != u.ready {
 			u.setOptions()
 		}
 	} else if !finished {
@@ -559,6 +584,20 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		closeAIDesk()
+	case adTrain:
+		return openTaste()
+	case adResources:
+		return openProductCenter()
+	case adGetStandard, adGetChinese:
+		kind := "standard"
+		if id == adGetChinese {
+			kind = "chinese"
+		}
+		if err := aiDownloadPack(kind); err != nil {
+			return err
+		}
+		u.nextCheck = time.Time{}
+		aiDeskTick()
 	case adSetup:
 		u.setTab(adModels)
 	case adInspect:
@@ -624,7 +663,7 @@ func (u *studioUI) action(id uintptr) error {
 		if len(u.cards) > 0 {
 			return u.saveAlbum(id == adSavePlay)
 		}
-	case adSimilar, adView, adMore, adLess, adFav, adApply:
+	case adSimilar, adView, adMore, adLess, adNeutral, adDislike, adFav, adApply:
 		if len(u.cards) == 0 {
 			return nil
 		}
@@ -636,12 +675,9 @@ func (u *studioUI) action(id uintptr) error {
 			u.query("similar", path)
 		case adView:
 			return viewPhoto(path)
-		case adMore, adLess:
-			change := 5
-			if id == adLess {
-				change = -5
-			}
-			if err := aiPrefer(path, change); err != nil {
+		case adMore, adLess, adNeutral, adDislike:
+			level := map[uintptr]int{adMore: 2, adLess: -1, adDislike: -2, adNeutral: 0}[id]
+			if err := tasteFeedback(path, level); err != nil {
 				return err
 			}
 			u.notice = tr("已更新偏好，下次推荐时生效。")
@@ -738,6 +774,10 @@ func (u *studioUI) action(id uintptr) error {
 		s.IdleOnly = ticked(u.controls[adIdle])
 		s.Battery = ticked(u.controls[adBattery])
 		s.Fullscreen = ticked(u.controls[adFull])
+		if id == adAuto && s.Auto && productMode() == 0 {
+			u.setOptions()
+			return errors.New(tr("极致节能仅支持手动分析，请先在资源中心切换模式。"))
+		}
 		if err := aiOptions(s); err != nil {
 			u.setOptions()
 			return err

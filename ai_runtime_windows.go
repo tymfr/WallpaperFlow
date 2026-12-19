@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"sync"
@@ -15,6 +14,7 @@ import (
 )
 
 type aiState struct {
+	Background                                                    bool
 	Running, Paused, Auto, IdleOnly, Battery, Fullscreen, Economy bool
 	Done, Total, Failed, Indexed                                  int
 	Message                                                       string
@@ -49,6 +49,7 @@ func aiStatus() aiState {
 	return s
 }
 func aiRuntimeStart() {
+	tasteStart()
 	c := aiSettings{Economy: true, Fullscreen: true, Battery: true}
 	if err := readJSON("ai-settings.json", &c); err != nil {
 		c = aiSettings{Economy: true, Fullscreen: true, Battery: true}
@@ -91,6 +92,7 @@ func aiOptions(s aiState) error {
 	return nil
 }
 func aiRuntimeStop() {
+	defer tasteStop()
 	aiService.Lock()
 	cancel, done := aiService.cancel, aiService.done
 	aiService.Unlock()
@@ -176,6 +178,9 @@ func (a *aiAnalyzer) wait(managed bool, progress func(string)) error {
 			return e
 		}
 		s := aiStatus()
+		if managed && s.Background && productMode() == 1 {
+			s.IdleOnly = true
+		}
 		reason := aiWaitReason(s)
 		if managed && s.Paused {
 			reason = "已暂停"
@@ -233,6 +238,7 @@ func aiBegin(scan bool, run func(context.Context, func(string)) (string, error))
 			aiService.dirty = true
 		}
 		aiService.state.Running = false
+		aiService.state.Background = false
 		aiService.state.Message = msg
 		aiService.cancel, aiService.done = nil, nil
 	}()
@@ -243,27 +249,20 @@ func aiInstall(kind, source string) error {
 		return errors.New("未知模型")
 	}
 	return aiBegin(false, func(ctx context.Context, progress func(string)) (string, error) {
-		if kind == "standard" {
-			if !filepath.IsAbs(source) {
-				return "", errors.New("请选择标准模型包所在目录。")
-			}
-			file := filepath.Join(source, "vision_model_quantized.onnx")
-			if err := verifyClip(file); err != nil {
-				return "", err
-			}
-			if err := verifyKitFile(filepath.Join(source, kitNima.name), kitNima); err != nil {
-				return "", err
-			}
-			if err := installClipWithFormat(ctx, clipPath(), file, false, progress, clipDownloadFormat); err != nil {
-				return "", err
-			}
-			kind = "nima"
-		}
-		e := installAIKit(ctx, kind, source, progress)
+		e := installAISelection(ctx, kind, source, progress)
 		if e == nil {
 			aiNewPhotos.Store(true)
 		}
 		return "模型安装完成。", e
+	})
+}
+func aiDownloadPack(kind string) error {
+	return aiBegin(false, func(ctx context.Context, progress func(string)) (string, error) {
+		err := downloadAIKit(ctx, kind, progress)
+		if err == nil {
+			aiNewPhotos.Store(true)
+		}
+		return "模型安装完成。", err
 	})
 }
 func aiRemove(kind string) error {
@@ -286,6 +285,17 @@ func aiRemove(kind string) error {
 }
 
 func aiStart() error {
+	aiService.Lock()
+	if aiService.state.Running && aiService.state.Background {
+		aiService.state.Background = false
+		aiService.Unlock()
+		aiPause(false)
+		return nil
+	}
+	aiService.Unlock()
+	return aiStartWithPolicy(false)
+}
+func aiStartWithPolicy(background bool) error {
 	if catalogLive.Load() == nil {
 		return errors.New("请先添加图片文件夹。")
 	}
@@ -297,6 +307,9 @@ func aiStart() error {
 		screens = append(screens, renderDisplay(m))
 	}
 	return aiBegin(true, func(ctx context.Context, progress func(string)) (string, error) {
+		aiService.Lock()
+		aiService.state.Background = background
+		aiService.Unlock()
 		return aiAnalyzeCatalog(ctx, clipPath(), nil, screens, true, progress, clipScanFormat, clipResultFormat)
 	})
 }
@@ -314,7 +327,7 @@ func aiRuntimeTick() {
 			aiService.state.Message = err.Error()
 		}
 	}
-	enabled := aiService.conf.Auto || aiService.conf.Resume
+	enabled := (aiService.conf.Auto || aiService.conf.Resume) && productMode() != 0
 	ready := !aiService.state.Running && !aiService.conf.Paused
 	aiService.Unlock()
 	if !ready || privateMode() || !catalogReady || needsSetup {
@@ -327,7 +340,7 @@ func aiRuntimeTick() {
 		}
 		aiNewPhotos.Store(false)
 		if enabled && aiModelReady("clip") {
-			if e := aiStart(); e != nil {
+			if e := aiStartWithPolicy(true); e != nil {
 				aiService.Lock()
 				aiService.state.Message = e.Error()
 				aiService.Unlock()
@@ -471,7 +484,13 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				if info.ModTime().UnixNano() != stamp {
 					return errors.New("文件已更新，请等待重新索引。")
 				}
+				if int64(width)*int64(height) > 18_000_000 {
+					a.release()
+				}
 				img, _, _, e := catThumbnail(thumb)
+				if errors.Is(e, os.ErrNotExist) && thumb != file {
+					img, _, _, e = catThumbnail(file)
+				}
 				if e != nil {
 					return e
 				}

@@ -97,6 +97,9 @@ func runPanel(mode string) error {
 	if err := prepareProfile(base); err != nil {
 		return err
 	}
+	if err := applyScheduledRestore(base); err != nil {
+		loadWarning = err.Error()
+	}
 	loadAppearance()
 	logEvent(base, "INFO", "start")
 	defer logEvent(base, "INFO", "exit")

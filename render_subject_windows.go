@@ -1,0 +1,308 @@
+package main
+
+import (
+	"crypto/sha256"
+	_ "embed"
+	"fmt"
+	"math"
+	"os"
+	"slices"
+	"sync"
+	"unsafe"
+)
+
+// MIT, Shiqi Yu, 2020. Original model, license in tools/models/LICENSE-YuNet.txt.
+//
+//go:embed internal/art/yunet.bin
+var subjectYuNet []byte
+
+// Coordinates are relative to the oriented source. No identity, face crop,
+// landmark or face coordinates are written to disk.
+type subjectBox struct{ x, y, w, h float64 }
+type subjectAnalysis struct {
+	faces   []subjectBox
+	weights [24 * 24]float64
+}
+
+var subjectMemo struct {
+	sync.Mutex
+	key  [32]byte
+	last subjectAnalysis
+}
+
+func clearSubjectMemo() {
+	subjectMemo.Lock()
+	defer subjectMemo.Unlock()
+	subjectMemo.key = [32]byte{}
+	subjectMemo.last = subjectAnalysis{}
+}
+
+func detectSubjects(src renderBitmap) ([]subjectBox, error) {
+	const side = 640
+	const area = side * side
+	if fmt.Sprintf("%x", sha256.Sum256(subjectYuNet)) != "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4" {
+		return nil, fmt.Errorf("YuNet 模型校验失败。")
+	}
+	s, err := openOrtGraph("", subjectYuNet)
+	if err != nil {
+		return nil, err
+	}
+	defer s.close()
+	// Keep the aspect ratio. YuNet consumes BGR float pixels without
+	// normalization; padding on the right/bottom is black.
+	_, to := renderLayout(src.size, renderSize{side, side}, "fit")
+	sample, err := renderSample(src, src.size.box(), renderSize{to.w, to.h})
+	if err != nil {
+		return nil, err
+	}
+	input := make([]float32, area*3)
+	for y := 0; y < to.h; y++ {
+		for x := 0; x < to.w; x++ {
+			for c := range 3 {
+				input[c*area+y*side+x] = float32(sample[4*(y*to.w+x)+c])
+			}
+		}
+	}
+	var names []string
+	var buffers [][]float32
+	for k, prefix := range []string{"cls", "obj", "bbox"} {
+		for _, stride := range []int{8, 16, 32} {
+			count := area / (stride * stride)
+			if k == 2 {
+				count *= 4
+			}
+			names = append(names, fmt.Sprintf("%s_%d", prefix, stride))
+			buffers = append(buffers, make([]float32, count))
+		}
+	}
+	err = s.runOutputs(names, buffers, clipInput{"input", unsafe.Pointer(&input[0]), uintptr(len(input) * 4), 1, []int64{1, 3, side, side}})
+	if err != nil {
+		return nil, err
+	}
+	type candidate struct {
+		subjectBox
+		confidence float64
+	}
+	var boxes []candidate
+	for k, stride := range []int{8, 16, 32} {
+		columns := side / stride
+		for i, cls := range buffers[k] {
+			score := math.Sqrt(float64(cls * buffers[k+3][i]))
+			if !(score >= .78) {
+				continue
+			}
+			b := buffers[k+6][4*i:]
+			sx, sy := float64(stride)/float64(to.w), float64(stride)/float64(to.h)
+			cx := (float64(i%columns) + float64(b[0])) * sx
+			cy := (float64(i/columns) + float64(b[1])) * sy
+			if cx <= 0 || cy <= 0 || cx >= 1 || cy >= 1 {
+				continue
+			}
+			w, h := math.Exp(float64(b[2]))*sx, math.Exp(float64(b[3]))*sy
+			if !(w > 0 && h > 0 && w < 2 && h < 2) {
+				continue
+			}
+			left, top := max(0, cx-w/2), max(0, cy-h/2)
+			boxes = append(boxes, candidate{subjectBox{left, top, min(1, cx+w/2) - left, min(1, cy+h/2) - top}, score})
+		}
+	}
+	slices.SortFunc(boxes, func(a, b candidate) int {
+		if a.confidence > b.confidence {
+			return -1
+		}
+		if a.confidence < b.confidence {
+			return 1
+		}
+		return 0
+	})
+	var result []subjectBox
+	for _, b := range boxes {
+		dup := false
+		for _, r := range result {
+			inter := b.intersection(r)
+			if inter > .3*(b.w*b.h+r.w*r.h-inter) {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			result = append(result, b.subjectBox)
+		}
+		if len(result) == 24 {
+			break
+		}
+	}
+	return result, nil
+}
+
+func (b subjectBox) intersection(other subjectBox) float64 {
+	return max(0, min(b.x+b.w, other.x+other.w)-max(b.x, other.x)) * max(0, min(b.y+b.h, other.y+other.h)-max(b.y, other.y))
+}
+
+// Combine border-color contrast and local detail so that even non-face
+// subjects can guide the crop on machines without an ONNX runtime.
+func subjectMap(p []byte) (out [24 * 24]float64) {
+	if len(p) != 96*96*4 {
+		return
+	}
+	var border [3]float64
+	n := 0
+	for y := range 96 {
+		for x := range 96 {
+			if x >= 4 && x < 92 && y >= 4 && y < 92 {
+				continue
+			}
+			n++
+			for c := range 3 {
+				border[c] += float64(p[4*(y*96+x)+c])
+			}
+		}
+	}
+	for c := range 3 {
+		border[c] /= float64(n)
+	}
+	var sum float64
+	for y := 1; y < 95; y++ {
+		for x := 1; x < 95; x++ {
+			i := 4 * (y*96 + x)
+			var value float64
+			for c := range 3 {
+				grad := math.Abs(float64(p[i+c-4])-float64(p[i+c+4])) + math.Abs(float64(p[i+c-384])-float64(p[i+c+384]))
+				value += min(150, grad) + .45*math.Abs(float64(p[i+c])-border[c])
+			}
+			value = value * value
+			out[(y/4)*24+x/4] += value
+			sum += value
+		}
+	}
+	if sum > 0 {
+		for i := range out {
+			out[i] /= sum
+		}
+	}
+	return
+}
+
+func analyzeSubject(path string, src renderBitmap) subjectAnalysis {
+	subjectMemo.Lock()
+	defer subjectMemo.Unlock()
+	var key [32]byte
+	if info, err := os.Stat(path); err == nil {
+		key = sha256.Sum256([]byte(fmt.Sprintf("%s|%d|%d", path, info.Size(), info.ModTime().UnixNano())))
+		if key == subjectMemo.key {
+			return subjectMemo.last
+		}
+	}
+	p, _ := renderSample(src, src.size.box(), renderSize{96, 96})
+	a := subjectAnalysis{weights: subjectMap(p)}
+	faces, err := detectSubjects(src)
+	if err == nil {
+		a.faces = faces
+		subjectMemo.key, subjectMemo.last = key, a
+	}
+	return a
+}
+
+type subjectFrame struct{ from, to renderBox }
+
+func subjectScreens(all rect, monitors []monitor) []subjectBox {
+	if len(monitors) < 2 {
+		return []subjectBox{{0, 0, 1, 1}}
+	}
+	w, h := float64(all.Right-all.Left), float64(all.Bottom-all.Top)
+	screens := make([]subjectBox, 0, len(monitors))
+	for _, m := range monitors {
+		b := m.bounds
+		screens = append(screens, subjectBox{float64(b.Left-all.Left) / w, float64(b.Top-all.Top) / h, float64(b.Right-b.Left) / w, float64(b.Bottom-b.Top) / h})
+	}
+	return screens
+}
+
+// Evaluate composition in display coordinates. A face is protected only
+// when one monitor contains it. Two half faces across a seam do not count.
+func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox) subjectFrame {
+	fit := min(float64(dst.w)/float64(src.w), float64(dst.h)/float64(src.h))
+	fill := max(float64(dst.w)/float64(src.w), float64(dst.h)/float64(src.h))
+	zooms := []float64{1}
+	if len(a.faces) > 0 {
+		zooms = append(zooms, .94, .86, .74, .60, .47, .34, .23, fit/fill)
+	}
+	best := math.Inf(-1)
+	var chosen subjectBox
+	for _, z := range zooms {
+		if z < fit/fill && z < .74 {
+			continue
+		}
+		w, h := float64(src.w)*fill*z/float64(dst.w), float64(src.h)*fill*z/float64(dst.h)
+		nx, ny := 48, 48
+		if math.Abs(w-1) < .0001 {
+			nx = 0
+		}
+		if math.Abs(h-1) < .0001 {
+			ny = 0
+		}
+		if len(a.faces) > 0 {
+			nx = min(nx, 24)
+			ny = min(ny, 24)
+		}
+		for i := 0; i <= nx; i++ {
+			for j := 0; j <= ny; j++ {
+				x, y := (1-w)*float64(i)/float64(max(1, nx)), (1-h)*float64(j)/float64(max(1, ny))
+				penalty := .04 * (math.Abs(x-(1-w)/2) + math.Abs(y-(1-h)/2))
+				score := z*2.25 - penalty
+				if len(a.faces) > 0 {
+					for _, f := range a.faces {
+						box := subjectBox{x + f.x*w, y + f.y*h, f.w * w, f.h * h}
+						keep := 0.
+						for _, s := range screens {
+							full := box.intersection(s) / (box.w * box.h)
+							head := subjectBox{max(x, box.x-box.w*.16), max(y, box.y-box.h*.38), 0, 0}
+							head.w = min(x+w, box.x+box.w*1.16) - head.x
+							head.h = min(y+h, box.y+box.h*1.24) - head.y
+							margin := head.intersection(s) / (head.w * head.h)
+							icon := box.intersection(subjectBox{s.x, s.y, .16 * s.w, s.h}) / (box.w * box.h)
+							cx, cy := (box.x+box.w/2-s.x)/s.w, (box.y+box.h/2-s.y)/s.h
+							keep = max(keep, full*12+margin*1.6-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
+						}
+						score += keep
+					}
+				} else {
+					for k, weight := range a.weights {
+						if weight == 0 {
+							continue
+						}
+						px := x + (float64(k%24)+.5)*w/24
+						py := y + (float64(k/24)+.5)*h/24
+						for _, s := range screens {
+							u, v := (px-s.x)/s.w, (py-s.y)/s.h
+							if u < 0 || u > 1 || v < 0 || v > 1 {
+								continue
+							}
+							reward := 1 - .8*((u-.56)*(u-.56)+(v-.47)*(v-.47))
+							if u < .16 {
+								reward *= .44
+							}
+							score += weight * reward
+							break
+						}
+					}
+				}
+				if score > best {
+					best, chosen = score, subjectBox{x, y, w, h}
+				}
+			}
+		}
+	}
+	axis := func(pos, span float64, srcN, dstN int) (int, int, int, int) {
+		first, last := max(0, pos), min(1, pos+span)
+		a := min(srcN-1, max(0, int(math.Round((first-pos)*float64(srcN)/span))))
+		b := min(srcN, max(a+1, int(math.Round((last-pos)*float64(srcN)/span))))
+		c := min(dstN-1, max(0, int(math.Round(first*float64(dstN)))))
+		d := min(dstN, max(c+1, int(math.Round(last*float64(dstN)))))
+		return a, b - a, c, d - c
+	}
+	var f subjectFrame
+	f.from.x, f.from.w, f.to.x, f.to.w = axis(chosen.x, chosen.w, src.w, dst.w)
+	f.from.y, f.from.h, f.to.y, f.to.h = axis(chosen.y, chosen.h, src.h, dst.h)
+	return f
+}

@@ -96,6 +96,7 @@ func renderStop() {
 	close(s.stop)
 	<-s.done
 	s.staged.close()
+	clearSubjectMemo()
 	gdip.NewProc("GdiplusShutdown").Call(s.token)
 }
 
@@ -140,9 +141,12 @@ func renderOrder(queue []string, shown photoSet, screens []monitor) []string {
 
 func normalizedRender(opt RenderOptions) RenderOptions {
 	switch opt.Mode {
-	case "fit", "fill", "blur", "smart", "center", "panorama":
+	case "fit", "fill", "blur", "smart", "center", "panorama", "subject":
 	default:
 		opt.Mode = "native"
+	}
+	if opt.Mode == "subject" {
+		opt.Subject = true
 	}
 	if opt.Brightness <= 0 || opt.Brightness > 100 {
 		opt.Brightness = 100
@@ -291,9 +295,14 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 	out := make(photoSet, len(j.screens))
 	var src renderBitmap
 	defer func() { src.close() }()
-	var crop renderBox
+	canvas := renderSize{int(all.Right - all.Left), int(all.Bottom - all.Top)}
+	var frame subjectFrame
+	var layout []subjectBox
+	if j.opt.Subject {
+		layout = subjectScreens(all, j.screens)
+	}
 	for i, m := range j.screens {
-		key := sha256.Sum256([]byte(fmt.Sprintf("span-v1|%s|%d|%d|%v|%v|%d", path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness)))
+		key := sha256.Sum256([]byte(fmt.Sprintf("span-v2|%s|%d|%d|%v|%v|%d|%v", path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout)))
 		name := filepath.Join(s.dir, fmt.Sprintf("wall-%x.jpg", key[:16]))
 		if stat, e := os.Stat(name); e == nil && stat.Mode().IsRegular() && stat.Size() > 0 {
 			out[i] = name
@@ -306,13 +315,33 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 			if err != nil {
 				return nil, err
 			}
-			crop, _ = renderLayout(src.size, renderSize{int(all.Right - all.Left), int(all.Bottom - all.Top)}, "fill")
+			if j.opt.Subject {
+				frame = frameSubjects(src.size, canvas, analyzeSubject(path, src), layout)
+			} else {
+				frame.from, frame.to = renderLayout(src.size, canvas, "fill")
+			}
 		}
 		b, e := renderCanvas(renderDisplay(m))
 		if e != nil {
 			return nil, e
 		}
-		e = b.draw(src, panoramaBox(all, m.bounds, crop), b.size.box(), j.opt.Brightness, true)
+		if j.opt.Subject {
+			// Let GDI+ clip the same virtual image into each monitor-sized
+			// buffer. This avoids allocating a full multi-display bitmap.
+			x, y := int(all.Left-m.bounds.Left), int(all.Top-m.bounds.Top)
+			to := frame.to
+			background := to != canvas.box()
+			if background {
+				e = renderBackdropRegion(b, src, j.opt.Brightness, renderBox{x, y, canvas.w, canvas.h})
+			}
+			to.x += x
+			to.y += y
+			if e == nil {
+				e = b.draw(src, frame.from, to, j.opt.Brightness, !background)
+			}
+		} else {
+			e = b.draw(src, panoramaBox(all, m.bounds, frame.from), b.size.box(), j.opt.Brightness, true)
+		}
 		if e == nil {
 			out[i], e = s.publishBitmap(b, name)
 		}
@@ -398,9 +427,10 @@ func (s *renderService) prune(active photoSet) {
 	}
 	slices.SortFunc(files, func(a, b os.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
 	var total int64
+	budget := productRenderBudget()
 	for i, f := range files {
 		total += f.Size()
-		if i < 96 && total <= 256<<20 && time.Since(f.ModTime()) < 30*24*time.Hour {
+		if i < 96 && total <= budget && time.Since(f.ModTime()) < 30*24*time.Hour {
 			continue
 		}
 		path := filepath.Join(s.dir, f.Name())
@@ -410,6 +440,15 @@ func (s *renderService) prune(active photoSet) {
 	}
 }
 
+// Called on the main window thread. Serialize eviction with pending output
+// generation and protect every image in the last successfully applied group.
+func renderPruneForBudget() {
+	if s := renderer; s != nil {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.prune(s.last.paths)
+	}
+}
 func renderTemporary(name string) bool {
 	for _, pattern := range [][2]string{{"fade-", ".jpg"}, {"building-", ".tmp"}} {
 		digits, ok := strings.CutPrefix(name, pattern[0])
@@ -462,7 +501,7 @@ func renderApply(screens []monitor, paths photoSet, opt RenderOptions, apply fun
 	s.last = renderJob{slices.Clone(screens), output, opt}
 	s.originals = slices.Clone(paths)
 	if !opt.direct() || !prior.opt.direct() || len(prior.paths) == 0 {
-		s.prune(output)
+		renderPruneForBudget()
 	}
 	return nil
 }

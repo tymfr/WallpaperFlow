@@ -46,6 +46,7 @@ func safeOverlay(next AutomationPlan) AutomationPlan {
 	return AutomationPlan{Name: next.Name, Safe: true, Paused: true, Dirs: plan.Dirs, Mirror: plan.Mirror, Favorites: plan.Favorites, Brightness: plan.Brightness, Fade: plan.Fade, Minutes: plan.Minutes}
 }
 func closePrivateViews() {
+	productPrivate()
 	aiPrivate.Store(privateMode())
 	closeAIDesk()
 	mediaPrivate()
@@ -352,6 +353,7 @@ func serviceTick() {
 		return
 	}
 	jobsTick()
+	productTick()
 	aiRuntimeTick()
 	mediaTick()
 	albumsTick()
@@ -394,6 +396,7 @@ func startServices(mode string) {
 		return
 	}
 	appBase = base
+	productStart()
 	loadDisplayPolicy()
 	loadDaylight()
 	if err = os.MkdirAll(base, 0755); err != nil {
@@ -500,6 +503,7 @@ func startPlayback(mode string) error {
 }
 
 func shutdownServices() {
+	productStop()
 	closeAIDesk()
 	albumPlaybackStop()
 	restoreTheme()

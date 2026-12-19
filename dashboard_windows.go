@@ -40,6 +40,7 @@ type deskLink struct {
 
 var deskLinks = []deskLink{
 	{idOverview, "桌面总览", "\ue80f"},
+	{idJournal, "今日画报", "\ue8fd"},
 	{idLibrary, "我的图库", "\ueb9f"},
 	{idAlbums, "智能相册", "\ue8b7"},
 	{idFavorites, "我的收藏", "\ueb51"},
@@ -49,11 +50,13 @@ var deskLinks = []deskLink{
 	{idDedup, "重复管理", "\ue8c8"},
 	{idJobs, "任务中心", "\ue9d5"},
 	{idRules, "场景管理", "\ue823"},
+	{idProductCenter, "资源中心", "\ue896"},
 	{idLayout, "轮换设置", "\ue713"},
 	{idHelp, "帮助与关于", "\ue897"},
 }
 
 type deskPreview struct {
+	shaded []byte
 	file       string
 	w, h       int32
 	pixels     []byte
@@ -150,14 +153,14 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	desk.overview = nil
 	desk.setup = nil
 	for i, n := range deskLinks {
-		y := int32(84 + i*40)
-		if i >= 5 {
-			y += 13
+		y := int32(79 + i*35)
+		if i >= 6 {
+			y += 10
 		}
-		if i >= 10 {
-			y += 13
+		if i >= 11 {
+			y += 10
 		}
-		button(n.id, tr(n.name), 12, y, 160, 38)
+		button(n.id, tr(n.name), 12, y, 160, 33)
 	}
 	button(idMini, tr("迷你视图"), 853, 14, 38, 38)
 	button(idHide, tr("隐藏到托盘"), 899, 14, 38, 38)
@@ -171,16 +174,17 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	}
 	home(idFlowAdd, "添加照片", 685, 14, 112, 38)
 	home(idFlowTheme, "切换明暗主题", 805, 14, 38, 38)
-	home(idFlowLock, "锁定此屏", 445, 338, 40, 44)
-	prevBtn = home(idPrev, "上一张", 491, 338, 40, 44)
-	startBtn = home(idStart, "开始轮换", 542, 333, 54, 54)
-	nextBtn = home(idNext, "下一张", 607, 338, 40, 44)
-	home(idPeek, "预览下一张", 653, 338, 40, 44)
+	home(idFlowLock, "锁定此屏", 445, 366, 40, 44)
+	prevBtn = home(idPrev, "上一张", 491, 366, 40, 44)
+	startBtn = home(idStart, "开始轮换", 542, 361, 54, 54)
+	nextBtn = home(idNext, "下一张", 607, 366, 40, 44)
+	home(idPeek, "预览下一张", 653, 366, 40, 44)
 	home(idPickStar, "收藏此屏", 836, 81, 40, 40)
 	home(idFlowFocus, "沉浸查看", 882, 81, 40, 40)
-	home(idFlowLibrary, "查看图库", 815, 412, 122, 32)
+	home(idJournalCover, "今日画报", 702, 440, 105, 32)
+	home(idFlowLibrary, "查看图库", 815, 440, 122, 32)
 	for i := range flowQueueSize {
-		h := home(idFlowTile+uintptr(i), "等待壁纸", 201+int32(i)*150, 451, 138, 88)
+		h := home(idFlowTile+uintptr(i), "等待壁纸", 201+int32(i)*150, 478, 138, 68)
 		user.NewProc("EnableWindow").Call(h, 0)
 	}
 	for i, entry := range []deskLink{{idDisplaySettings, "显示器设置", ""}, {idMedia, "动态桌面", ""}, {idAppearance, "外观与语言", ""}, {idOptions, "偏好设置", ""}, {idAdvanced, "快捷键", ""}, {idSafe, "安全壁纸", ""}} {
@@ -285,6 +289,11 @@ func layoutMonitors() {
 	}
 }
 func deskDialog(child uintptr) uintptr {
+	for _, h := range []uintptr{journalWindow(), productCenterWindow(), tasteWindow(), healthWindow()} {
+		if h != 0 && belongs(h, child) {
+			return h
+		}
+	}
 	for _, h := range []uintptr{hub.window, jobsUI.window, albumsUI.window, duplicatesUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
@@ -304,6 +313,10 @@ func deskCommand(id uintptr) (bool, error) {
 		}
 	}
 	switch id {
+	case idJournal, idJournalCover:
+		return true, openJournal()
+	case idProductCenter:
+		return true, openProductCenter()
 	case idAIStudio:
 		return true, openAIDesk()
 	case idOverview, idLayout:
@@ -399,8 +412,8 @@ func drawDeskControl(d drawItem) bool {
 		if active {
 			box(dc, rect{0, 10, 4, 28}, flowInk(), flowInk(), 2)
 		}
-		label(dc, rect{10, 0, 45, 38}, link.icon, desk.symbol, fg, 1)
-		label(dc, rect{50, 0, 158, 38}, editText(d.Window), font, fg, 0x8000)
+		label(dc, rect{10, 0, 45, r.Bottom}, link.icon, desk.symbol, fg, 1)
+		label(dc, rect{50, 0, 158, r.Bottom}, editText(d.Window), font, fg, 0x8000)
 		return true
 	}
 	return false
@@ -412,18 +425,10 @@ func paintDashboard(dc uintptr) {
 		return
 	}
 	glassBase(dc)
-	logo := headerPixels
-	if !darkUI {
-		logo = flowLightLogo
-	}
-	if glass.visible() {
-		flowRound(dc, rect{18, 22, 60, 64}, 10, func() { flowBlit(dc, 18, 22, 42, 42, logo) })
-	} else {
-		flowBlit(dc, 18, 22, 42, 42, logo)
-	}
+	drawBrand(dc, 19, 23)
 	label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
 	label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
-	for _, y := range []int32{288, 501, 597} {
+	for _, y := range []int32{293, 478, 597} {
 		box(dc, rect{22, y, 161, y + 1}, glassLine(), glassLine(), 0)
 	}
 	box(dc, rect{24, 613, 32, 621}, flowInk(), flowInk(), 4)

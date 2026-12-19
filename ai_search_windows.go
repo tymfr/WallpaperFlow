@@ -92,15 +92,20 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 	m := r.AI
 	v := aiCard{Item: catItem(r), Aesthetic: m.Aesthetic, Technical: m.Technical, Fit: m.Fit, Composition: m.Composition, Color: m.Color, Clean: m.Clean, Preference: interest, HasNima: m.HasNima}
 	v.Score = aiMix(*m, interest)
+	v.Absolute = (30*m.Aesthetic + 15*m.Technical + 15*m.Fit + 10*(m.Composition+m.Color+m.Clean) + 45) / 90
+	v.Personal = interest
 	v.Tags = slices.Clone(r.AutoTags)
 	var reasons []string
+	if interest >= 68 {
+		reasons = append(reasons, "贴合审美训练")
+	}
 	if m.Aesthetic >= 75 {
 		reasons = append(reasons, "美感突出")
 	}
 	if m.Fit >= 86 {
 		reasons = append(reasons, "适合当前屏幕")
 	}
-	if interest > 55 {
+	if interest > 55 && interest < 68 {
 		reasons = append(reasons, "接近你的喜好")
 	}
 	if m.Technical < 50 {
@@ -123,6 +128,7 @@ type aiHit struct {
 	digest     string
 	hash       uint64
 	rank       float64
+	preference int
 }
 
 func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
@@ -136,6 +142,9 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 	now := time.Now()
 	day := now.Format(time.DateOnly)
 	weights := aiProfile()
+	taste := activeTaste.Load()
+	var scores [101]int
+	total := 0
 	exclude := aiExcluded.Load()
 	var q aiCriteria
 	if mode == "search" {
@@ -173,7 +182,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		zh = aiQuantize(v[:])
 	}
 	var db *catDatabase
-	if semantic || mode == "similar" || mode == "best" {
+	if semantic || mode == "similar" || mode == "best" || taste != nil && len(taste.votes) > 0 {
 		d, e := aiDB()
 		if e != nil {
 			return nil, e
@@ -200,8 +209,10 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		r, fav := *row, c.favorites[key]
 		c.mu.RUnlock()
-		p := aiInterest(r.AutoTags, weights)
+		p := tasteInterest(taste, db, r.Digest, aiInterest(r.AutoTags, weights))
 		score := aiMix(*r.AI, p)
+		scores[max(0, min(100, score))]++
+		total++
 		if !q.filter(&r, fav, score, p, now) {
 			continue
 		}
@@ -255,7 +266,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 			}
 			rank = similarity*1000 + float64(matches*14) + float64(score)/8
 		}
-		hits = append(hits, aiHit{key: key, digest: r.Digest, hash: r.DHash, rank: rank, similarity: similarity})
+		hits = append(hits, aiHit{key: key, preference: p, digest: r.Digest, hash: r.DHash, rank: rank, similarity: similarity})
 	}
 	slices.SortStableFunc(hits, func(a, b aiHit) int {
 		if a.rank > b.rank {
@@ -285,6 +296,12 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 	}
 	// Materialize cards only after applying the requested rank cutoff.
 	out := make([]aiCard, 0, len(hits))
+	var ranks [101]int
+	above := 0
+	for i := 100; i >= 0; i-- {
+		ranks[i] = 1 + above
+		above += scores[i]
+	}
 	for _, hit := range hits {
 		if e := ctx.Err(); e != nil {
 			return nil, e
@@ -297,7 +314,25 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		snapshot := *r
 		c.mu.RUnlock()
-		card := aiMakeCard(&snapshot, aiInterest(snapshot.AutoTags, weights))
+		card := aiMakeCard(&snapshot, hit.preference)
+		card.Rank = ranks[min(100, max(0, card.Score))]
+		card.Total = total
+		card.TopPercent = float64((1000*card.Rank+max(1, total)-1)/max(1, total)) / 10
+		card.Selection = tasteGrade(card.Rank, total)
+		if mode == "elite" && !tasteTop(card.Rank, total, 1) || mode == "best5" && !tasteTop(card.Rank, total, 5) || mode == "best20" && !tasteTop(card.Rank, total, 20) {
+			continue
+		}
+		if mode == "like" && hit.preference > 55 {
+			if taste != nil && taste.votes[hit.digest] > 0 {
+				card.Reason = "你曾选中过这张图 · " + card.Reason
+			}
+		}
+		if mode == "explore" && snapshot.Plays == 0 {
+			card.Reason = "还未播放 · " + card.Reason
+		}
+		if mode == "daily" {
+			card.Reason = "今日精选 · " + card.Reason
+		}
 		card.Similarity = hit.similarity
 		if hit.group > 1 {
 			card.Reason = fmt.Sprintf("相似组 %d 张 · 评分最高", hit.group)

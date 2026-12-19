@@ -10,6 +10,12 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"1.1.0", []string{
+		"沉浸首页与今日画报，新增审美训练、图库排名与推荐反馈。",
+		"新增图库健康中心、AI 主体适配与模型在线安装。",
+		"资源中心支持性能调节、自动备份与可选 GitHub 更新。",
+		"在此离线查看更新历史，无需下载额外组件。",
+	}},
 	{"1.0.0", []string{
 		"AI 工作台支持美学评分、技术评分、甄选和虚拟分类。",
 		"新增中文图文检索、个人推荐与多屏搭配。",
@@ -76,6 +82,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"沉浸首页与今日画报，新增审美训练、图库排名与推荐反馈。":   "Immersive home, daily journal, taste training, ranks and feedback.",
+		"新增图库健康中心、AI 主体适配与模型在线安装。":      "Library health, subject-aware cropping and model downloads.",
+		"资源中心支持性能调节、自动备份与可选 GitHub 更新。": "Resource center, scheduled backups and optional GitHub updates.",
 		"AI 工作台支持美学评分、技术评分、甄选和虚拟分类。":    "AI Studio adds aesthetic and quality scores, picks and virtual categories.",
 		"新增中文图文检索、个人推荐与多屏搭配。":           "Chinese search, personal recommendations and display pairing.",
 		"模型按需安装，单线程分析，完成或暂停时释放模型。":      "Optional models run on one thread and unload when paused or finished.",

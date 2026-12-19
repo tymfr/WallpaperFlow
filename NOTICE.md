@@ -1,4 +1,4 @@
-# 拾景 1.0.0 第三方组件和模型
+# 拾景 1.1.0 第三方组件和模型
 
 应用内置 LAION-Aesthetics Predictor V1 的 ViT-B/32 评分参数。上游文件为 sa_0_4_vit_b_32_linear.pth，原 SHA-256 为 c7b14cead230694acc7b9447974d3cad78003c72da032e402a303b6c2429e85f。仅取 512 个权重和 1 个偏置并按顺序保存为小端浮点数。来源见 https://github.com/LAION-AI/aesthetic-predictor 。下附 LAION 许可。
 
@@ -88,3 +88,31 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ~~~
 
+
+## YuNet face detector
+
+The application embeds the unmodified [OpenCV Zoo YuNet model](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (face_detection_yunet_2023mar.onnx) for local subject-aware wallpaper fitting.
+
+~~~
+MIT License
+
+Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~

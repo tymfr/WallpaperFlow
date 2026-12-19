@@ -394,6 +394,11 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 				paths = append(paths, k)
 				continue
 			}
+			if len(r.Digest) == 64 && !thumbs[r.Digest] && performance.Load() != nil {
+				r.Thumb = r.Path
+				paths = append(paths, k)
+				continue
+			}
 			if len(r.Digest) == 64 && thumbs[r.Digest] {
 				r.Thumb = filepath.Join(c.thumbs, r.Digest+".jpg")
 				paths = append(paths, k)

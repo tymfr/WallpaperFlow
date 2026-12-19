@@ -87,9 +87,20 @@ func aiProfile() map[string]int {
 			out[tag] = 50 + v
 		}
 	}
+	if model := activeTaste.Load(); model != nil {
+		for tag, x := range model.tags {
+			if x == 0 {
+				continue
+			}
+			out[tag] = min(100, max(0, 50+aiService.conf.Affinity[tag]+x))
+		}
+	}
 	return out
 }
 func aiResetProfile() error {
+	if err := tasteStore(tasteFile{}); err != nil {
+		return err
+	}
 	aiService.Lock()
 	defer aiService.Unlock()
 	aiService.conf.Affinity = nil
@@ -111,7 +122,11 @@ func aiAffinity(tags []string) int {
 	defer aiService.Unlock()
 	sum, n := 0, 0
 	for _, t := range tags {
-		if x := aiService.conf.Affinity[t]; x != 0 {
+		x := aiService.conf.Affinity[t]
+		if m := activeTaste.Load(); m != nil {
+			x = min(50, max(-50, x+m.tags[t]))
+		}
+		if x != 0 {
 			sum += x
 			n++
 		}
@@ -341,7 +356,7 @@ func aiOrder(paths []string) []string {
 		if r == nil || r.AI == nil || r.Snooze > time.Now().Unix() {
 			continue
 		}
-		p := aiInterest(r.AutoTags, weights)
+		p := tasteInterest(activeTaste.Load(), nil, r.Digest, aiInterest(r.AutoTags, weights))
 		rank = append(rank, ranked{path, aiRank(mode, path, day, aiMix(*r.AI, p), p, r.Plays)})
 	}
 	c.mu.RUnlock()

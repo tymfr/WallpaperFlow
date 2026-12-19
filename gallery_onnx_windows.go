@@ -55,6 +55,10 @@ func (s *clipSession) close() {
 }
 
 func newClipSession(path string) (*clipSession, error) {
+	return openOrtGraph(path, nil)
+}
+
+func openOrtGraph(path string, embedded []byte) (*clipSession, error) {
 	api, err := clipAPI()
 	if err != nil {
 		return nil, err
@@ -96,7 +100,13 @@ func newClipSession(path string) (*clipSession, error) {
 	if err = s.call(25, opt, 1); err != nil {
 		return nil, err
 	}
-	if err = s.call(7, s.env, uintptr(unsafe.Pointer(model)), opt, uintptr(unsafe.Pointer(&s.session))); err != nil {
+	if len(embedded) > 0 {
+		pin.Pin(&embedded[0])
+		err = s.call(8, s.env, uintptr(unsafe.Pointer(&embedded[0])), uintptr(len(embedded)), opt, uintptr(unsafe.Pointer(&s.session)))
+	} else {
+		err = s.call(7, s.env, uintptr(unsafe.Pointer(model)), opt, uintptr(unsafe.Pointer(&s.session)))
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err = s.call(69, 1, 0, uintptr(unsafe.Pointer(&s.memory))); err != nil {
@@ -122,7 +132,10 @@ func (s *clipSession) run(output string, inputs ...clipInput) (vec [512]float32,
 }
 
 func (s *clipSession) runInto(vec []float32, output string, inputs ...clipInput) (err error) {
-	if len(inputs) == 0 || len(vec) == 0 {
+	return s.runOutputs([]string{output}, [][]float32{vec}, inputs...)
+}
+func (s *clipSession) runOutputs(outputs []string, buffers [][]float32, inputs ...clipInput) (err error) {
+	if len(inputs) == 0 || len(outputs) == 0 || len(outputs) != len(buffers) {
 		return fmt.Errorf("无效的模型参数。")
 	}
 	var pin runtime.Pinner
@@ -145,24 +158,43 @@ func (s *clipSession) runInto(vec []float32, output string, inputs ...clipInput)
 		}
 		defer s.release(96, values[i])
 	}
-	outName, err := windows.BytePtrFromString(output)
+	outNames := make([]*byte, len(outputs))
+	results := make([]uintptr, len(outputs))
+	pin.Pin(&outNames[0])
+	pin.Pin(&results[0])
+	for i, name := range outputs {
+		if len(buffers[i]) == 0 {
+			return fmt.Errorf("无效的输出参数。")
+		}
+		outNames[i], err = windows.BytePtrFromString(name)
+		if err != nil {
+			return
+		}
+		pin.Pin(outNames[i])
+	}
+	err = s.call(9, s.session, 0, uintptr(unsafe.Pointer(&names[0])), uintptr(unsafe.Pointer(&values[0])), uintptr(len(inputs)), uintptr(unsafe.Pointer(&outNames[0])), uintptr(len(outputs)), uintptr(unsafe.Pointer(&results[0])))
+	for _, result := range results {
+		defer s.release(96, result)
+	}
 	if err != nil {
 		return
 	}
-	pin.Pin(outName)
-	pin.Pin(&outName)
-	var result, shape, count, addr uintptr
+	for i, result := range results {
+		if err = s.readVector(result, buffers[i]); err != nil {
+			return
+		}
+	}
+	return nil
+}
+func (s *clipSession) readVector(result uintptr, vec []float32) (err error) {
+	var pin runtime.Pinner
+	defer pin.Unpin()
+	var shape, count, addr uintptr
 	var kind int32
-	pin.Pin(&result)
 	pin.Pin(&shape)
 	pin.Pin(&count)
 	pin.Pin(&addr)
 	pin.Pin(&kind)
-	err = s.call(9, s.session, 0, uintptr(unsafe.Pointer(&names[0])), uintptr(unsafe.Pointer(&values[0])), uintptr(len(inputs)), uintptr(unsafe.Pointer(&outName)), 1, uintptr(unsafe.Pointer(&result)))
-	if err != nil {
-		return
-	}
-	defer s.release(96, result)
 	err = s.call(65, result, uintptr(unsafe.Pointer(&shape)))
 	if err != nil {
 		return

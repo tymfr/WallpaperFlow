@@ -229,6 +229,10 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 		return renderBitmap{}, err
 	}
 	from, to := renderLayout(src.size, size, opt.Mode)
+	if opt.Mode == "subject" {
+		frame := frameSubjects(src.size, size, analyzeSubject(path, src), subjectScreens(rect{}, nil))
+		from, to = frame.from, frame.to
+	}
 	if opt.Mode == "smart" && from != src.size.box() {
 		sample := renderSize{96, 96}
 		pixels, e := renderSample(src, src.size.box(), sample)
@@ -238,7 +242,7 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 		}
 		from = renderSmartCrop(src.size, from, pixels, sample)
 	}
-	hasBG := opt.Mode == "blur" && to != size.box()
+	hasBG := (opt.Mode == "blur" || opt.Mode == "subject") && to != size.box()
 	if hasBG {
 		err = renderBackdrop(dst, src, opt.Brightness)
 		if err != nil {
@@ -254,13 +258,17 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 }
 
 func renderBackdrop(dst, src renderBitmap, brightness int) error {
-	small := dst.size.fit(96)
+	return renderBackdropRegion(dst, src, brightness, dst.size.box())
+}
+func renderBackdropRegion(dst, src renderBitmap, brightness int, viewport renderBox) error {
+	entire := renderSize{viewport.w, viewport.h}
+	small := entire.fit(96)
 	bg, err := renderCanvas(small)
 	if err != nil {
 		return err
 	}
 	defer bg.close()
-	from, _ := renderLayout(src.size, dst.size, "fill")
+	from, _ := renderLayout(src.size, entire, "fill")
 	if err = bg.draw(src, from, small.box(), 100, true); err != nil {
 		return err
 	}
@@ -275,5 +283,5 @@ func renderBackdrop(dst, src renderBitmap, brightness int) error {
 	if brightness <= 0 {
 		brightness = 100
 	}
-	return dst.draw(bg, small.box(), dst.size.box(), max(1, brightness*64/100), true)
+	return dst.draw(bg, small.box(), viewport, max(1, brightness*64/100), true)
 }

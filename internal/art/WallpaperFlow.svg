@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" role="img" aria-label="拾景 WallpaperFlow">
+  <title>拾景 · WallpaperFlow</title>
+  <defs>
+    <linearGradient id="orbit" gradientUnits="userSpaceOnUse" x1="19" y1="12" x2="71" y2="93">
+      <stop offset="0" stop-color="#13D3A6"/>
+      <stop offset="0.48" stop-color="#05A9BF"/>
+      <stop offset="1" stop-color="#344AEB"/>
+    </linearGradient>
+    <linearGradient id="ridge" gradientUnits="userSpaceOnUse" x1="17" y1="72" x2="53" y2="50">
+      <stop offset="0" stop-color="#0865D9"/>
+      <stop offset="0.62" stop-color="#16BDE4"/>
+      <stop offset="1" stop-color="#0365BC"/>
+    </linearGradient>
+    <linearGradient id="flow" gradientUnits="userSpaceOnUse" x1="29" y1="77" x2="79" y2="55">
+      <stop offset="0" stop-color="#2659DF"/>
+      <stop offset="0.55" stop-color="#08B8D8"/>
+      <stop offset="1" stop-color="#20DAB1"/>
+    </linearGradient>
+    <linearGradient id="star" gradientUnits="userSpaceOnUse" x1="76" y1="3" x2="84" y2="36">
+      <stop offset="0" stop-color="#FFDA49"/>
+      <stop offset="1" stop-color="#FF8125"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#orbit)" d="M55.541 4.457 A47 47 0 0 0 6.757 71.603 L15.9 60.9 L14.30 60.587 A36 36 0 0 1 54.010 15.350 A5.5 5.5 0 0 0 55.541 4.457 Z M23.402 90.418 A47 47 0 0 0 95.65 45.272 A5.5 5.5 0 0 0 84.732 46.613 A36 36 0 0 1 32.1 82.79 L23.402 90.418 Z"/>
+  <path fill="url(#ridge)" d="M6.757 71.603 L33 34.2 C35.6 30.5 40.4 30.3 43.3 34 L60.5 55 L51.8 64 L38.6 47 L14 81.95 Q13.2 81.5 11.963 79.936 A47 47 0 0 1 6.757 71.603 Z"/>
+  <path fill="url(#flow)" d="M11.963 79.936 C32 76 45.6 51.6 63 43.3 C66.35 41.7 69.65 42.2 72.1 45.5 L91.243 71.603 A47 47 0 0 1 85.004 81.211 L66 55.9 C52.2 65.4 42.5 83.5 23.402 90.418 A47 47 0 0 1 11.963 79.936 Z"/>
+  <path fill="url(#star)" d="M78.1 4.4 Q80 -2 81.9 4.4 C84.1 13 87 15.9 95.6 18.1 Q102 20 95.6 21.9 C87 24.1 84.1 27 81.9 35.6 Q80 42 78.1 35.6 C75.9 27 73 24.1 64.4 21.9 Q58 20 64.4 18.1 C73 15.9 75.9 13 78.1 4.4 Z"/>
+</svg>

@@ -2,11 +2,9 @@
 package main
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"golang.org/x/sys/windows"
-	"image/png"
 	"os"
 	"path/filepath"
 	"photo-rotator/internal/art"
@@ -92,18 +90,17 @@ func writeIcons(file string) error {
 		}
 		return nil
 	}
-	sizes := []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
-	group := []byte{0, 0, 1, 0, byte(len(sizes)), 0}
-	for i, size := range sizes {
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, art.Render(size, size)); err != nil {
+	frames, err := art.IconFrames()
+	if err != nil {
+		return err
+	}
+	group := []byte{0, 0, 1, 0, byte(len(frames)), 0}
+	for i, frame := range frames {
+		if err := put(3, uintptr(i+1), frame.PNG); err != nil {
 			return err
 		}
-		if err := put(3, uintptr(i+1), buf.Bytes()); err != nil {
-			return err
-		}
-		group = append(group, byte(size), byte(size), 0, 0, 1, 0, 32, 0)
-		group = binary.LittleEndian.AppendUint32(group, uint32(buf.Len()))
+		group = append(group, byte(frame.Size), byte(frame.Size), 0, 0, 1, 0, 32, 0)
+		group = binary.LittleEndian.AppendUint32(group, uint32(len(frame.PNG)))
 		group = binary.LittleEndian.AppendUint16(group, uint16(i+1))
 	}
 	if err := put(14, 101, group); err != nil {

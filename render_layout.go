@@ -7,6 +7,7 @@ import (
 
 type RenderOptions struct {
 	Mode       string
+	Subject    bool // Keep subject-aware framing when panorama overrides Mode.
 	Brightness int
 	Fade       bool
 	Effect     int

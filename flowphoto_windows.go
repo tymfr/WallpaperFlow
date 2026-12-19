@@ -167,6 +167,9 @@ func prepareDashboard() {
 		desk.previews[i] = deskPreview{}
 	}
 	glass.update(selected, time.Now())
+	if appearance.Theme == 3 && !flow.focus && selected != nil && len(selected.mist) > 0 && immersiveDark() != darkUI && mainWindow != 0 {
+		user.NewProc("PostMessageW").Call(mainWindow, immersiveTheme, 0, 0)
+	}
 }
 
 func paintOverview(dc uintptr) {
@@ -174,7 +177,7 @@ func paintOverview(dc uintptr) {
 	if flow.focus {
 		box(dc, rect{0, 0, panelW, panelH}, 0x080d15, 0x080d15, 0)
 	}
-	if !glass.visible() && !flow.focus && !appearance.NoGlow && !privateMode() {
+	if !glass.visible() && !flow.focus && !appearance.NoGlow && !privateMode() && !productLowEffects() {
 		for j := int32(10); j > 0; j-- {
 			c := flowMix(themeColor(bg), flowAccent(), uintptr(2*(11-j)))
 			box(dc, flowInset(hero, -j), c, c, 16+j)
@@ -203,6 +206,7 @@ func paintOverview(dc uintptr) {
 		}
 	}
 	if flow.focus {
+		paintImmersive(dc)
 		return
 	}
 	flowPrepare()
@@ -222,15 +226,18 @@ func paintOverview(dc uintptr) {
 		label(dc, rect{244, 83, 321, 116}, state, smallFont, white, 1)
 	}
 	if p := flowPath(desk.selected); p != "" {
-		label(dc, rect{222, 326, 440, 364}, flowCaption(p), desk.title, white, 0x8000)
+		if len(panels) == 1 {
+			immersiveBadge(dc, p, 337, 83)
+		}
+		label(dc, rect{222, 354, 440, 392}, flowCaption(p), desk.title, white, 0x8000)
 		dir := albumPlayingName()
 		if dir == "" {
 			dir = filepath.Base(filepath.Dir(p))
 		}
 		if desk.selected < len(displays.screens) {
 			b := displays.screens[desk.selected].bounds
-			label(dc, rect{223, 363, 312, 391}, dir, smallFont, 0xe1e9f5, 0x8000)
-			label(dc, rect{318, 363, 445, 391}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+			label(dc, rect{223, 391, 312, 419}, dir, smallFont, 0xe1e9f5, 0x8000)
+			label(dc, rect{318, 391, 445, 419}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
 		}
 	}
 	timer, remaining := flowProgress()
@@ -240,14 +247,17 @@ func paintOverview(dc uintptr) {
 		timer = "—"
 		remaining = 0
 	}
-	label(dc, rect{705, 329, 866, 362}, timer, desk.number, white, 2)
-	label(dc, rect{705, 359, 866, 387}, caption, smallFont, 0xe1e9f5, 2)
-	flowRing(dc, 879, 341, remaining)
-	label(dc, rect{202, 411, 302, 445}, tr("接下来"), boldFont, ink, 0)
+	label(dc, rect{705, 357, 866, 390}, timer, desk.number, white, 2)
+	label(dc, rect{705, 387, 866, 415}, caption, smallFont, 0xe1e9f5, 2)
+	flowRing(dc, 879, 369, remaining)
+	if remaining > 0 {
+		studioBar(dc, rect{221, 425, 919, 428}, int((1-remaining)*698), 698, 0x405265, flowAccent())
+	}
+	label(dc, rect{202, 439, 302, 473}, tr("接下来"), boldFont, ink, 0)
 	if !privateMode() {
 		total, curated := catalogStats()
-		info := fmt.Sprintf("%s %d    ·    %s %d    ·    %s %d    ·    %s %d", tr("图库总数"), total, tr("今日播放"), playedToday(time.Now()), tr("我的收藏"), len(prefs.Favorites), tr("已甄选"), curated)
-		label(dc, rect{302, 412, 808, 445}, info, smallFont, glassText(), 0x8000)
+		info := fmt.Sprintf("%s %d   ·   %s %d   ·   %s %d   ·   %s %d", tr("今日已欣赏"), playedToday(time.Now()), tr("图库"), total, tr("收藏"), len(prefs.Favorites), tr("已甄选"), curated)
+		label(dc, rect{290, 440, 696, 473}, info, smallFont, glassText(), 0x8000)
 	}
 }
 func flowControlRect(h uintptr) rect {

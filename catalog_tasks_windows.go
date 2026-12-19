@@ -49,7 +49,7 @@ func (c *localCatalog) waitIndex(gen uint64, throttle bool) bool {
 	}
 	var delay time.Duration
 	if throttle {
-		delay = time.Duration(c.throttle.Load()) * time.Millisecond
+		delay = time.Duration(max(c.throttle.Load(), [3]int32{0, 45, 180}[productLimit()])) * time.Millisecond
 	}
 	for c.paused.Load() || delay > 0 {
 		wait := min(delay, 100*time.Millisecond)

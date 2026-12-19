@@ -1,0 +1,281 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"unsafe"
+)
+
+const (
+	tasteClass  = "WFLocalComparison"
+	tasteWidth  = 920
+	tasteHeight = 550
+	trainA      = 8250 + iota
+	trainB
+	trainBoth
+	trainNeither
+	trainSkip
+	trainReset
+	trainRefresh
+	trainViewA
+	trainViewB
+)
+
+type reviewWindow struct {
+	h       uintptr
+	buttons map[uintptr]uintptr
+	thumbs  *galleryThumbs
+	notice  string
+}
+
+func (v *reviewWindow) start(h uintptr) {
+	v.h = h
+	v.buttons = map[uintptr]uintptr{}
+	v.thumbs = newGalleryThumbs()
+	setWindowIcons(h)
+}
+func (v *reviewWindow) quit() {
+	if v.thumbs != nil {
+		close(v.thumbs.stop)
+		<-v.thumbs.done
+		v.thumbs = nil
+	}
+	user.NewProc("KillTimer").Call(v.h, 1)
+	v.h = 0
+}
+func (v *reviewWindow) button(id uintptr, name string, x, y, w, h int32) {
+	v.buttons[id] = formControl(v.h, "BUTTON", tr(name), 0x1000b, x, y, w, h, id)
+}
+func (v *reviewWindow) preview(paths ...string) {
+	if v.thumbs.update(paths) {
+		user.NewProc("SetTimer").Call(v.h, 1, 65, 0)
+	}
+	v.redraw()
+}
+func (v *reviewWindow) redraw() { user.NewProc("InvalidateRect").Call(v.h, 0, 0) }
+func (v *reviewWindow) tick() {
+	if v.thumbs.changed() {
+		v.redraw()
+	}
+	t := v.thumbs
+	t.mu.Lock()
+	quiet := t.loading == "" && len(t.queue) == 0 && !t.dirty
+	t.mu.Unlock()
+	if quiet {
+		user.NewProc("KillTimer").Call(v.h, 1)
+	}
+}
+func (v *reviewWindow) picture(dc uintptr, path string, b rect) {
+	flowRound(dc, b, 12, func() {
+		if im := v.thumbs.get(path); im != nil {
+			drawGalleryImage(dc, im, b)
+		} else {
+			box(dc, b, 0x162c41, 0x162c41, 0)
+			label(dc, b, "\ueb9f", desk.symbol, studioSoft, 1)
+		}
+	})
+}
+func reviewButton(l uintptr, primary bool) uintptr {
+	d := *(**drawItem)(unsafe.Pointer(&l))
+	fill, edge, fg := uintptr(white), uintptr(studioLine), uintptr(ink)
+	if primary {
+		fill, edge, fg = 0x087968, 0x087968, white
+		if darkUI {
+			fill, edge, fg = studioTeal, studioTeal, studioNavy
+		}
+	}
+	if d.State&0x210 == 0x10 {
+		edge = teal
+	}
+	if d.State&1 != 0 {
+		fill, fg = pale, teal
+	}
+	if d.State&4 != 0 {
+		fill, edge, fg = bg, studioLine, muted
+	}
+	box(d.DC, d.Bounds, bg, bg, 0)
+	box(d.DC, d.Bounds, fill, edge, 9)
+	label(d.DC, d.Bounds, editText(d.Window), font, fg, 1|0x8000)
+	return 1
+}
+func reviewPaint(h uintptr, fn func(uintptr)) {
+	var ps paintStruct
+	dc, _, _ := user.NewProc("BeginPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
+	defer user.NewProc("EndPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
+	fn(dc)
+}
+
+var tasteView *tasteUI
+var tasteRegistered bool
+
+type tasteUI struct {
+	reviewWindow
+	photos []tastePhoto
+	pair   [2]tastePhoto
+}
+
+func tasteWindow() uintptr {
+	if tasteView != nil {
+		return tasteView.h
+	}
+	return 0
+}
+func closeTaste() {
+	if h := tasteWindow(); h != 0 {
+		user.NewProc("DestroyWindow").Call(h)
+	}
+}
+func openTaste() error {
+	if privateMode() {
+		return nil
+	}
+	if tasteView != nil {
+		displayForm(tasteView.h)
+		return nil
+	}
+	if !tasteRegistered {
+		if err := register(tasteClass, tasteProc, whiteBrush); err != nil {
+			return err
+		}
+		tasteRegistered = true
+	}
+	h, err := centered(tasteClass, tr("拾景 · 审美训练"), tasteWidth, tasteHeight, 0x02c80000)
+	if err != nil {
+		return err
+	}
+	setupTaste(h)
+	displayForm(h)
+	return nil
+}
+func setupTaste(h uintptr) {
+	u := &tasteUI{}
+	tasteView = u
+	u.start(h)
+	u.button(trainA, "A  更喜欢左图", 24, 376, 318, 44)
+	u.button(trainViewA, "看原图", 350, 376, 100, 44)
+	u.button(trainB, "B  更喜欢右图", 470, 376, 318, 44)
+	u.button(trainViewB, "看原图", 796, 376, 100, 44)
+	u.button(trainBoth, "都喜欢", 24, 436, 214, 40)
+	u.button(trainNeither, "都不喜欢", 248, 436, 214, 40)
+	u.button(trainSkip, "跳过这组", 472, 436, 212, 40)
+	u.button(trainRefresh, "更换候选", 694, 436, 202, 40)
+	u.button(trainReset, "重置训练", 766, 21, 130, 37)
+	u.photos = tasteCandidates()
+	u.advance()
+}
+func (u *tasteUI) advance() {
+	f := tasteCurrent()
+	u.pair = tasteNext(u.photos, f)
+	available := u.pair[0].digest != ""
+	for _, id := range []uintptr{trainA, trainB, trainViewA, trainViewB, trainBoth, trainNeither, trainSkip} {
+		var on uintptr
+		if available {
+			on = 1
+		}
+		user.NewProc("EnableWindow").Call(u.buttons[id], on)
+	}
+	u.preview(u.pair[0].thumb, u.pair[1].thumb)
+}
+func (u *tasteUI) action(id uintptr) error {
+	u.notice = ""
+	switch id {
+	case 2:
+		closeTaste()
+		return nil
+	case trainRefresh:
+		u.photos = tasteCandidates()
+	case trainReset:
+		if !albumConfirm(u.h, tr("重置双图训练进度？单张图片的反馈会保留。")) || tasteView != u {
+			return nil
+		}
+		f := tasteCurrent()
+		f.Answers = nil
+		if err := tasteStore(f); err != nil {
+			return err
+		}
+		u.photos = tasteCandidates()
+	case trainViewA, trainViewB:
+		if path := u.pair[id-trainViewA].path; path != "" {
+			return viewPhoto(path)
+		}
+	case trainA, trainB, trainBoth, trainNeither, trainSkip:
+		if err := tasteChoose(u.pair, int(id-trainA)+1); err != nil {
+			return err
+		}
+	default:
+		return nil
+	}
+	u.advance()
+	return nil
+}
+func (u *tasteUI) paint(dc uintptr) {
+	box(dc, rect{0, 0, tasteWidth, tasteHeight}, bg, bg, 0)
+	f := tasteCurrent()
+	n := len(f.Answers)
+	label(dc, rect{24, 11, 625, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
+	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, tasteRounds), boldFont, teal, 2)
+	for i := range tasteRounds {
+		left := int32(24 + 44*i)
+		c := uintptr(studioLine)
+		if i < n {
+			c = teal
+			if f.Answers[i].Choice == tasteSkip {
+				c = muted
+			}
+		}
+		box(dc, rect{left, 74, left + 36, 80}, c, c, 3)
+	}
+	note := tr("自动保存每次选择。仅使用本机已分析的图片，个人偏好不会改变原始画质分。")
+	if u.pair[0].digest == "" {
+		box(dc, rect{24, 99, 896, 360}, white, studioLine, 16)
+		title := tr("先分析两张不同的图片")
+		note = tr("在 AI 工作台完成分析，再点击“更换候选”。")
+		if n >= tasteRounds {
+			title = tr("已完成 20 轮审美训练")
+			note = tr("已保存本地结果。打开 AI 工作台查看“猜你喜欢”。")
+		}
+		label(dc, rect{37, 162, 883, 221}, title, headingFont, ink, 1)
+		label(dc, rect{37, 226, 883, 278}, note, font, teal, 1)
+	} else {
+		for i, p := range u.pair {
+			x := int32(24 + i*446)
+			box(dc, rect{x, 99, x + 426, 362}, white, studioLine, 15)
+			u.picture(dc, p.thumb, rect{x + 4, 103, x + 422, 325})
+			box(dc, rect{x + 16, 117, x + 51, 149}, studioNavy, studioNavy, 10)
+			label(dc, rect{x + 16, 117, x + 51, 149}, []string{"A", "B"}[i], boldFont, studioTeal, 1)
+			label(dc, rect{x + 14, 325, x + 412, 360}, filepath.Base(p.path), smallFont, ink, 0x8000)
+		}
+	}
+	if u.notice != "" {
+		note = u.notice
+	}
+	label(dc, rect{24, 493, 896, 537}, note, smallFont, muted, 0x8000)
+}
+func tasteProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if u := tasteView; u != nil && h == u.h {
+		switch msg {
+		case wmPaint:
+			reviewPaint(h, u.paint)
+			return 0
+		case wmTimer:
+			u.tick()
+			return 0
+		case 0x2b:
+			return reviewButton(l, w == trainA || w == trainB)
+		case wmCommand:
+			if !privateMode() && w>>16 == 0 {
+				if e := u.action(w & 0xffff); e != nil && tasteView == u {
+					u.notice = localizedJobMessage(e.Error())
+					u.redraw()
+				}
+			}
+			return 0
+		case wmDestroy:
+			u.quit()
+			tasteView = nil
+			return 0
+		}
+	}
+	v, _, _ := user.NewProc("DefWindowProcW").Call(h, uintptr(msg), w, l)
+	return v
+}

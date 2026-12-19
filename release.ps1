@@ -4,7 +4,7 @@ param(
  [uri]$TimestampServer,
  [uri]$FeedURL,
  [switch]$ValidateOnly,
- [string]$Notes='AI 工作台支持本地图片甄选、虚拟分类、中文搜索、个性推荐和多屏搭配。新增节能分析。'
+ [string]$Notes='新增沉浸首页、今日画报、审美训练、图库健康、智能裁剪、资源管理与自动备份。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -38,7 +38,7 @@ try {
  go test -count=1 -timeout 8m ./...
  if($LASTEXITCODE -ne 0){throw 'Tests failed'}
  $exe=Join-Path $stage 'PhotoRotator.exe'
- go build -trimpath -ldflags $linkOptions -o $exe .
+ go build -buildvcs=false -trimpath -ldflags $linkOptions -o $exe .
  if($LASTEXITCODE -ne 0){throw 'Compile failed'}
  go run ./cmd/icon $exe
  if($LASTEXITCODE -ne 0){throw 'Resource update failed'}
@@ -52,7 +52,7 @@ try {
  $docs=@(
   'README.md','release.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
-  'panel.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
+  'panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
   'curation.png','albums.png','duplicates.png','jobs.png','jobs-new.png','media.png'
  )
  $files=@('PhotoRotator.exe','PhotoRotator.scr')

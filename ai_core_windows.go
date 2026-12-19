@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -36,6 +38,9 @@ type aiResult struct {
 	HasNima                                                                 bool
 }
 type aiCard struct {
+	Absolute, Rank, Total, Personal                                         int
+	TopPercent                                                              float64
+	Selection                                                               string
 	Item                                                                    CatalogItem
 	Score, Aesthetic, Technical, Fit, Composition, Color, Clean, Preference int
 	Tags                                                                    []string
@@ -306,6 +311,23 @@ func newAIAnalyzer(ctx context.Context) (*aiAnalyzer, error) {
 	}
 	return &aiAnalyzer{db: d, ctx: ctx, model: clipPath(), needNima: aiModelReady("nima")}, nil
 }
+
+// A decoded 8K surface can exceed the memory of both neural networks.
+// Release their native allocations before GDI+ expands a large frame.
+func (a *aiAnalyzer) beforeDecode(path string) {
+	if a == nil || a.clip == nil && a.nima == nil {
+		return
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	size, _, err := image.DecodeConfig(io.LimitReader(f, 1<<20))
+	if err != nil || int64(size.Width)*int64(size.Height) > 18_000_000 {
+		a.release()
+	}
+}
 func (a *aiAnalyzer) release() {
 	if a.clip != nil {
 		a.verified = false
@@ -357,6 +379,8 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 	}
 	needVision := !aiUnpack(f.Vision, r.Vector[:]) || len(f.Labels) == 0
 	if needVision || a.needNima && !f.HasNima {
+		begin := time.Now()
+		a.beforeDecode(path)
 		if err := a.enter(); err != nil {
 			return r, err
 		}
@@ -364,7 +388,6 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		if e != nil {
 			return r, e
 		}
-		begin := time.Now()
 		// The encoders use different crops. Decode the original once, then
 		// release it before allocating any ONNX tensors or waiting for the CPU.
 		var center, full []byte
@@ -435,20 +458,15 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		if e = a.db.query("INSERT OR REPLACE INTO features(hash,data) VALUES(?,?)", nil, aiFeatureKey(digest), string(b)); e != nil {
 			return r, e
 		}
-		if aiStatus().Economy {
-			rest := min(1250*time.Millisecond, max(90*time.Millisecond, time.Since(begin)*2))
-			select {
-			case <-a.ctx.Done():
-				return r, a.ctx.Err()
-			case <-time.After(rest):
-			}
+		if e = productAIWait(a.ctx, time.Since(begin)); e != nil {
+			return r, e
 		}
 	}
 	m := aiMetrics(f, q)
 	r.Tags = f.Labels
 	r.Aesthetic, r.Technical, r.Fit, r.Composition, r.Color, r.Clean = m.Aesthetic, m.Technical, m.Fit, m.Composition, m.Color, m.Clean
 	r.HasNima = m.HasNima
-	r.Preference = aiAffinity(f.Labels)
+	r.Preference = tasteVectorScore(activeTaste.Load(), digest, r.Vector, aiAffinity(f.Labels))
 	r.Score = aiMix(m, r.Preference)
 	return r, nil
 }
@@ -489,12 +507,5 @@ func (a *aiAnalyzer) chineseOnly(path, digest string, stamp int64) error {
 	if e = a.db.query("INSERT OR REPLACE INTO features(hash,data) VALUES(?,?)", nil, aiFeatureKey(digest), string(b)); e != nil {
 		return e
 	}
-	if aiStatus().Economy {
-		select {
-		case <-a.ctx.Done():
-			return a.ctx.Err()
-		case <-time.After(min(1250*time.Millisecond, max(90*time.Millisecond, time.Since(begin)*2))):
-		}
-	}
-	return nil
+	return productAIWait(a.ctx, time.Since(begin))
 }

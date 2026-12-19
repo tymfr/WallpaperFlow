@@ -147,7 +147,10 @@ func catBuild(dir string, entry catFile) (catalogRow, error) {
 		return r, nil
 	}
 	r.Width, r.Height = w, h
-	r.Quality = qualityScore(img, w, h)
+	q := qualityAnalyze(img, renderSize{w, h}, []renderSize{{1920, 1080}}, qualityDefaults)
+	r.Quality = q.Score
+	r.HealthDetail = uint8(q.Parts[1] + 1)
+	r.HealthMark = strings.Contains(q.Notes, "水印")
 	r.Balance = aiBalance(img)
 	catDescribe(&r, img)
 	r.Thumb, err = catWriteThumb(dir, r.Digest, img)

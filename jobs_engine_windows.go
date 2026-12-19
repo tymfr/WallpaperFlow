@@ -197,7 +197,7 @@ func (e *jobEngine) throttle(start time.Time, size int64) error {
 	}
 	elapsed := time.Since(start)
 	var delay time.Duration
-	switch e.w.limit.Load() {
+	switch max(e.w.limit.Load(), productLimit()) {
 	case 1:
 		delay = max(elapsed/2, time.Duration(float64(size)*float64(time.Second)/(24<<20))-elapsed)
 	case 2:
@@ -238,7 +238,17 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 		if old.current(info, e.rules) {
 			*r = old
 			if e.spec.aiEnabled() && r.AI != nil {
-				if r.rescorePick(e.spec) {
+				var read *catDatabase
+				if m := activeTaste.Load(); m != nil && len(m.votes) > 0 {
+					if e.ai == nil {
+						e.ai, err = newAIAnalyzer(e.ctx)
+						if err != nil {
+							return err
+						}
+					}
+					read = e.ai.db
+				}
+				if r.rescorePick(e.spec, read) {
 					return nil
 				}
 			} else if r.Reason == resultWeak {
@@ -285,6 +295,7 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 			return err
 		}
 	}
+	e.ai.beforeDecode(path)
 	if err := jobImage(path, e.spec, e.screens, r); err != nil {
 		return err
 	}

@@ -19,7 +19,7 @@ const (
 	flowTimer = 7753
 )
 
-var hero = rect{201, 66, 939, 405}
+var hero = rect{201, 66, 939, 434}
 
 type flowView struct {
 	pair, focus, timing    bool
@@ -59,6 +59,12 @@ func flowWake() {
 	}
 }
 func flowEvent(msg uint32, w, l uintptr) bool {
+	if msg == immersiveTheme {
+		if appearance.Theme == 3 && immersiveDark() != darkUI {
+			repaintTheme()
+		}
+		return true
+	}
 	if msg == wmTimer && w == wallpaperTimer {
 		checkSystemPhotos()
 		return true
@@ -151,6 +157,7 @@ func flowFocus(on bool) {
 		showDeskPage(false)
 	}
 	user.NewProc("SetWindowPos").Call(h, 0, x, y, 40, 40, 4|swpNoActivate|swpShow)
+	immersiveTools(on)
 	if on {
 		user.NewProc("SetFocus").Call(mainWindow)
 	} else {
@@ -310,9 +317,10 @@ func flowProgress() (string, float64) {
 	return fmt.Sprintf("%02d:%02d", left/60, left%60), min(1, max(0, float64(time.Until(nextChange))/float64(nextChange.Sub(rotationStart))))
 }
 func flowFocusFade() int {
-	if !flow.focus || time.Since(flow.lastMove) < 2*time.Second || !flowMotion() {
+	if !flow.focus || time.Since(flow.lastMove) < 2*time.Second {
 		return 255
 	}
+	if !flowMotion() {return 0}
 	return max(0, 255-int((time.Since(flow.lastMove)-2*time.Second)/time.Millisecond))
 }
 func flowFocusRing(dc uintptr, r rect) {

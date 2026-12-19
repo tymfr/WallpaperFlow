@@ -1,0 +1,306 @@
+package main
+
+import (
+	"errors"
+	"math"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"sync/atomic"
+)
+
+const tasteRounds = 20
+const (
+	tasteLeft = iota + 1
+	tasteRight
+	tasteBoth
+	tasteNeither
+	tasteSkip
+)
+
+type tasteVote struct {
+	Digest string
+	Level  int
+}
+type tasteAnswer struct {
+	Left, Right string
+	Choice      int
+}
+type tasteFile struct {
+	Answers  []tasteAnswer
+	Feedback []tasteVote
+}
+type tasteModel struct {
+	file     tasteFile
+	weights  [512]float64
+	midpoint float64
+	votes    map[string]int
+	tags     map[string]int
+	mu       sync.RWMutex
+	scores   map[string]uint8
+}
+
+var activeTaste atomic.Pointer[tasteModel]
+
+func tasteTop(rank, total, percent int) bool {
+	return rank > 0 && total > 0 && rank <= (total*percent+99)/100
+}
+func tasteGrade(rank, total int) string {
+	for i, n := range []int{1, 5, 20, 50, 80} {
+		if tasteTop(rank, total, n) {
+			return []string{"S+", "S", "A", "B", "C"}[i]
+		}
+	}
+	return "D"
+}
+func tasteStart() {
+	activeTaste.Store(nil)
+	var f tasteFile
+	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback) == 0 {
+		return
+	}
+	if m, err := tasteTrain(f); err == nil {
+		activeTaste.Store(m)
+	}
+}
+func tasteStop() { activeTaste.Store(nil) }
+func tasteCurrent() tasteFile {
+	if m := activeTaste.Load(); m != nil {
+		return m.file
+	}
+	return tasteFile{}
+}
+func tasteLevels(choice int) (int, int) {
+	switch choice {
+	case tasteLeft:
+		return 2, -1
+	case tasteRight:
+		return -1, 2
+	case tasteBoth:
+		return 1, 1
+	case tasteNeither:
+		return -1, -1
+	}
+	return 0, 0
+}
+
+// The saved profile keeps digest references only. Positive and negative
+// centroids are rebuilt from at most 40 comparisons and 96 explicit votes.
+func tasteTrain(f tasteFile) (*tasteModel, error) {
+	if len(f.Answers) > tasteRounds || len(f.Feedback) > 96 {
+		return nil, errors.New("审美记录超出范围。")
+	}
+	m := &tasteModel{file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
+	for _, pair := range f.Answers {
+		l, r := tasteLevels(pair.Choice)
+		m.votes[pair.Left] += l
+		m.votes[pair.Right] += r
+	}
+	for _, vote := range f.Feedback {
+		if vote.Level == 0 {
+			delete(m.votes, vote.Digest)
+		} else {
+			m.votes[vote.Digest] = vote.Level * 2
+		}
+	}
+	for k, v := range m.votes {
+		if v == 0 {
+			delete(m.votes, k)
+		}
+	}
+	if len(m.votes) == 0 {
+		return m, nil
+	}
+	d, err := aiDB()
+	if err != nil {
+		return nil, err
+	}
+	defer d.close()
+	var means [2][512]float64
+	var totals [2]float64
+	for digest, vote := range m.votes {
+		if vote == 0 {
+			continue
+		}
+		feature, e := aiRead(d, digest)
+		if e != nil {
+			return nil, e
+		}
+		var vec [512]int8
+		if !aiUnpack(feature.Vision, vec[:]) {
+			continue
+		}
+		vote = max(-4, min(4, vote))
+		for _, tag := range feature.Labels {
+			m.tags[tag] += vote * 3
+		}
+		side := 0
+		if vote < 0 {
+			side = 1
+			vote = -vote
+		}
+		len2 := float64(0)
+		for _, x := range vec {
+			len2 += float64(x) * float64(x)
+		}
+		if len2 == 0 {
+			continue
+		}
+		scale := float64(vote) / math.Sqrt(len2)
+		for i, x := range vec {
+			means[side][i] += float64(x) * scale
+		}
+		totals[side] += float64(vote)
+	}
+	var length float64
+	for i := range m.weights {
+		p, n := means[0][i]/max(1, totals[0]), means[1][i]/max(1, totals[1])
+		diff := p - n
+		m.weights[i] = diff
+		m.midpoint += diff * (p + n) / 2
+		length += diff * diff
+	}
+	scale := 1 / math.Sqrt(max(.0001, length))
+	for i := range m.weights {
+		m.weights[i] *= scale
+	}
+	m.midpoint *= scale
+	return m, nil
+}
+
+func tasteStore(f tasteFile) error {
+	m, e := tasteTrain(f)
+	if e != nil {
+		return e
+	}
+	if e = atomicJSON(dataPath("taste.json"), f); e != nil {
+		return e
+	}
+	activeTaste.Store(m)
+	return nil
+}
+
+func tasteFeedback(path string, level int) error {
+	if privateMode() || level == 1 || level > 2 || level < -2 {
+		return errors.New("请选择一档反馈。")
+	}
+	c := catalogLive.Load()
+	if c == nil {
+		return errors.New("图库未启动")
+	}
+	c.mu.RLock()
+	var key string
+	if r := c.rows[catKey(path)]; r != nil && r.AI != nil && !r.Broken {
+		key = r.Digest
+	}
+	c.mu.RUnlock()
+	if _, ok := aiPickVector(key); !ok || key == "" {
+		return errors.New("请先分析此图。")
+	}
+	f := tasteCurrent()
+	f.Feedback = slices.DeleteFunc(slices.Clone(f.Feedback), func(v tasteVote) bool { return v.Digest == key })
+	f.Feedback = append(f.Feedback, tasteVote{key, level})
+	if len(f.Feedback) > 96 {
+		f.Feedback = f.Feedback[1:]
+	}
+	return tasteStore(f)
+}
+func tasteVectorScore(m *tasteModel, digest string, v [512]int8, prior int) int {
+	if m == nil || len(m.votes) == 0 {
+		return prior
+	}
+	dot, norm := 0., 0.
+	for i, x := range v {
+		dot += m.weights[i] * float64(x)
+		norm += float64(x) * float64(x)
+	}
+	if norm == 0 {
+		return prior
+	}
+	delta := dot/math.Sqrt(norm) - m.midpoint
+	score := aiBound(50 + 46*math.Tanh(3*delta))
+	m.mu.Lock()
+	m.scores[digest] = uint8(score)
+	m.mu.Unlock()
+	return tasteBlend(m, digest, prior, score)
+}
+func tasteBlend(m *tasteModel, digest string, prior, score int) int {
+	if m == nil {
+		return prior
+	}
+	boost := min(18, max(-18, m.votes[digest]*5))
+	return max(0, min(100, (prior*2+score*3+2)/5+boost))
+}
+func tasteInterest(m *tasteModel, d *catDatabase, digest string, prior int) int {
+	if m == nil || len(m.votes) == 0 {
+		return prior
+	}
+	m.mu.RLock()
+	cached, ok := m.scores[digest]
+	m.mu.RUnlock()
+	if ok {
+		return tasteBlend(m, digest, prior, int(cached))
+	}
+	if d != nil {
+		f, e := aiRead(d, digest)
+		var v [512]int8
+		if e == nil && aiUnpack(f.Vision, v[:]) {
+			return tasteVectorScore(m, digest, v, prior)
+		}
+	}
+	// On the playback thread, use direct votes and learned labels without I/O.
+	return tasteBlend(m, digest, prior, prior)
+}
+
+type tastePhoto struct{ path, thumb, digest string }
+
+func tasteCandidates() []tastePhoto {
+	c := catalogLive.Load()
+	if c == nil {
+		return nil
+	}
+	skip := aiExcluded.Load()
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	// Sample across the whole library without copying it into the GUI.
+	out := make([]tastePhoto, 0, 80)
+	n := 0
+	for _, key := range c.paths {
+		r := c.rows[key]
+		if r == nil || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
+			continue
+		}
+		n++
+		photo := tastePhoto{r.Path, r.Thumb, r.Digest}
+		if n <= cap(out) {
+			out = append(out, photo)
+		} else if i := rand.IntN(n); i < len(out) {
+			out[i] = photo
+		}
+	}
+	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	seen := map[string]bool{}
+	return slices.DeleteFunc(out, func(it tastePhoto) bool { old := seen[it.digest]; seen[it.digest] = true; return old })
+}
+func tasteNext(photos []tastePhoto, f tasteFile) (pair [2]tastePhoto) {
+	if len(photos) < 2 || len(f.Answers) >= tasteRounds {
+		return
+	}
+	used := map[string]int{}
+	for _, a := range f.Answers {
+		used[a.Left]++
+		used[a.Right]++
+	}
+	rand.Shuffle(len(photos), func(i, j int) { photos[i], photos[j] = photos[j], photos[i] })
+	slices.SortStableFunc(photos, func(a, b tastePhoto) int { return used[a.digest] - used[b.digest] })
+	pair[0], pair[1] = photos[0], photos[1]
+	return
+}
+func tasteChoose(pair [2]tastePhoto, choice int) error {
+	f := tasteCurrent()
+	if choice < tasteLeft || choice > tasteSkip || pair[0].digest == "" || pair[1].digest == "" || pair[0].digest == pair[1].digest || len(f.Answers) >= tasteRounds {
+		return errors.New("请选择两张已分析的不同图片。")
+	}
+	f.Answers = append(slices.Clone(f.Answers), tasteAnswer{pair[0].digest, pair[1].digest, choice})
+	return tasteStore(f)
+}

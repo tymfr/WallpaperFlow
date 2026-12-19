@@ -1,0 +1,268 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+type productResult struct {
+	cache   cacheTotals
+	version githubVersion
+	err     error
+}
+type productState struct {
+	conf                             productPolicy
+	ctx                              context.Context
+	cancel                           context.CancelFunc
+	stopCheck                        context.CancelFunc
+	checking, saving, sizing         chan productResult
+	nextCheck, nextSave, nextCache   time.Time
+	version                          githubVersion
+	disk                             cacheTotals
+	updateNote, backupNote, diskNote string
+}
+
+var product productState
+
+func productStart() {
+	p := defaultPolicy
+	if readJSON("resources.json", &p) != nil || !p.valid() {
+		p = defaultPolicy
+	}
+	now := time.Now()
+	product = productState{conf: p, nextSave: now.Add(time.Minute), nextCache: now.Add(45 * time.Second), nextCheck: now.Add(30 * time.Second)}
+	var last struct{ Check, Save time.Time }
+	if readJSON("maintenance.json", &last) == nil {
+		if last.Check.Before(now) {
+			product.nextCheck = maxDate(product.nextCheck, last.Check.Add(24*time.Hour))
+		}
+		if last.Save.Before(now) {
+			product.nextSave = maxDate(product.nextSave, last.Save.Add(time.Duration(p.BackupHours)*time.Hour))
+		}
+	}
+	product.updateNote = tr("可手动检查新版本，自动检查默认关闭。")
+	product.ctx, product.cancel = context.WithCancel(context.Background())
+	performance.Store(&p)
+}
+func maxDate(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+func productCheckpoint(check bool) {
+	var last struct{ Check, Save time.Time }
+	_ = readJSON("maintenance.json", &last)
+	if check {
+		last.Check = time.Now()
+	} else {
+		last.Save = time.Now()
+	}
+	_ = atomicJSON(dataPath("maintenance.json"), last)
+}
+func productPrivate() {
+	closeJournal()
+	closeTaste()
+	closeHealth()
+	if h := productCenterWindow(); h != 0 {
+		user.NewProc("DestroyWindow").Call(h)
+	}
+	if product.stopCheck != nil {
+		product.stopCheck()
+	}
+}
+func productStop() {
+	productPrivate()
+	if product.cancel != nil {
+		product.cancel()
+	}
+	for _, ch := range []chan productResult{product.sizing, product.saving, product.checking} {
+		if ch != nil {
+			<-ch
+		}
+	}
+	product = productState{}
+	performance.Store(nil)
+}
+func productApply(p productPolicy) error {
+	if !p.valid() {
+		return errors.New(tr("配置数值超出范围。"))
+	}
+	old := product.conf
+	if p == old {
+		return nil
+	}
+	if err := atomicJSON(dataPath("resources.json"), p); err != nil {
+		return err
+	}
+	if old.Mode != p.Mode {
+		s := aiStatus()
+		s.Economy = p.Mode <= 1
+		if p.Mode == 0 {
+			s.Auto = false
+		}
+		if e := aiOptions(s); e != nil {
+			_ = atomicJSON(dataPath("resources.json"), old)
+			return e
+		}
+		if p.Mode == 0 && s.Running && s.Total > 0 {
+			aiPause(true)
+		}
+		if p.Mode != 0 {
+			aiNewPhotos.Store(true)
+		}
+	}
+	product.conf = p
+	performance.Store(&p)
+	now := time.Now()
+	if p.Check != old.Check || p.Download != old.Download {
+		if product.stopCheck != nil {
+			product.stopCheck()
+		}
+		product.nextCheck = now
+	}
+	if p.CacheMiB != old.CacheMiB {
+		product.nextCache = now
+	}
+	if p.BackupHours != old.BackupHours {
+		product.nextSave = now.Add(5 * time.Second)
+	}
+	return nil
+}
+func productMeasure(clear bool) {
+	if product.sizing != nil || product.ctx == nil {
+		return
+	}
+	ctx, base, c := product.ctx, appBase, catalogLive.Load()
+	budget := int64(product.conf.CacheMiB) << 20
+	if clear {
+		budget = 0
+	}
+	if safeFolder(filepath.Join(base, "render")) == nil {
+		renderPruneForBudget()
+	}
+	ch := make(chan productResult, 1)
+	product.sizing = ch
+	product.nextCache = time.Now().Add(10 * time.Minute)
+	product.diskNote = tr("正在统计缓存…")
+	go func() {
+		d, e := measureCaches(ctx, base, budget, c)
+		ch <- productResult{cache: d, err: e}
+	}()
+}
+func productSave(manual bool) {
+	if product.saving != nil || product.ctx == nil {
+		return
+	}
+	base, c, p := appBase, catalogLive.Load(), product.conf
+	product.backupNote = tr("正在备份…")
+	ch := make(chan productResult, 1)
+	product.saving = ch
+	product.nextSave = time.Now().Add(time.Duration(max(1, p.BackupHours)) * time.Hour)
+	go func() {
+		_, e := archiveWrite(base, c, p.Keep, manual)
+		ch <- productResult{err: e}
+	}()
+}
+func productCheck(download bool) {
+	if product.checking != nil || product.ctx == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(product.ctx, 10*time.Minute)
+	product.stopCheck = cancel
+	ch := make(chan productResult, 1)
+	product.checking = ch
+	product.nextCheck = time.Now().Add(24 * time.Hour)
+	product.updateNote = tr("正在查询 GitHub Releases…")
+	if download {
+		product.updateNote = tr("正在检查版本并下载可用更新…")
+	}
+	dir := dataPath("updates")
+	go func() {
+		defer cancel()
+		client := githubHTTPClient()
+		defer client.CloseIdleConnections()
+		v, e := checkGithub(ctx, client, dir, productVersion, download)
+		ch <- productResult{version: v, err: e}
+	}()
+}
+func productTick() {
+	if product.ctx == nil {
+		return
+	}
+	now := time.Now()
+	select {
+	case r := <-product.sizing:
+		product.sizing = nil
+		product.disk = r.cache
+		product.diskNote = ""
+		if r.cache.Removed > 0 {
+			product.diskNote = fmt.Sprintf(tr("已释放 %s"), mib(r.cache.Removed))
+		}
+		if r.err != nil {
+			product.diskNote = tr("部分缓存暂时不可用。")
+		}
+	default:
+	}
+	select {
+	case r := <-product.saving:
+		product.saving = nil
+		if r.err == nil {
+			product.backupNote = tr("本地备份已校验。")
+			productCheckpoint(false)
+			productArchives()
+		} else {
+			product.backupNote = r.err.Error()
+			product.nextSave = now.Add(10 * time.Minute)
+			logEvent(appBase, "WARN", "archive.failed")
+		}
+	default:
+	}
+	select {
+	case r := <-product.checking:
+		product.checking = nil
+		product.stopCheck = nil
+		product.version = r.version
+		product.updateNote = tr("当前已是最新正式版。")
+		if r.err != nil {
+			product.updateNote = tr(r.err.Error())
+			product.nextCheck = now.Add(time.Hour)
+		} else {
+			productCheckpoint(true)
+			if r.version.Newer {
+				product.updateNote = fmt.Sprintf(tr("发现新版本 %s，可下载更新。"), r.version.Version)
+				if r.version.Path != "" {
+					product.updateNote = fmt.Sprintf(tr("发现新版本 %s，已通过 SHA-256 校验。"), r.version.Version)
+				}
+				if !privateMode() {
+					trayNotice("WallpaperFlow", product.updateNote)
+				}
+			}
+		}
+	default:
+	}
+	if privateMode() || needsSetup {
+		return
+	}
+	p := product.conf
+	if p.Check && now.After(product.nextCheck) {
+		productCheck(p.Download)
+	}
+	if p.BackupHours > 0 && now.After(product.nextSave) && catalogLive.Load() != nil {
+		if _, err := os.Stat(dataPath("settings.json")); err == nil {
+			productSave(false)
+		} else {
+			product.nextSave = now.Add(time.Minute)
+		}
+	}
+	if now.After(product.nextCache) {
+		if done, total, _ := catalogTaskStatus(); done >= total {
+			productMeasure(false)
+		}
+	}
+	productRefresh(now)
+}

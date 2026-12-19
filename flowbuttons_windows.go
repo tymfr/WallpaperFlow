@@ -54,7 +54,7 @@ func flowTransport(d drawItem) {
 	fill, fg := uintptr(0x0b1c30), uintptr(0xf4f7ff)
 	radius := float64(min(w, h))/2 - 1
 	opacity := 0
-	if id == idFlowFocus || id == idPickStar {
+	if id == idFlowFocus || id == idPickStar || flow.focus {
 		opacity = 185
 	}
 	if hot {
@@ -79,7 +79,7 @@ func flowTransport(d drawItem) {
 	if d.State&1 != 0 {
 		radius -= 2
 	}
-	if id == idFlowFocus && flow.focus && !hot {
+	if flow.focus && !hot {
 		fade := flowFocusFade()
 		if fade < 255 {
 			opacity = opacity * fade / 255
@@ -169,6 +169,14 @@ func drawFlowButton(d drawItem) bool {
 		defer flowFocusRing(dc, r)
 	}
 	switch {
+	case id == idJournalCover:
+		glassButtonBase(d, bg)
+		fill := flowWash()
+		if hot {
+			fill = flowMix(fill, flowAccent(), 85)
+		}
+		box(dc, r, fill, fill, 12)
+		label(dc, r, editText(d.Window)+"  ›", smallFont, flowInk(), 1)
 	case id >= idFlowTile && id < idFlowTile+flowQueueSize:
 		idx := int(id - idFlowTile)
 		path := flow.labels[idx]
@@ -178,7 +186,9 @@ func drawFlowButton(d drawItem) bool {
 		c := &flow.queue[idx]
 		flowLoad(c, path, r.Right, r.Bottom, true)
 		glassButtonBase(d, bg)
-		flowPhoto(dc, r, c, 11, true)
+		if !hot || !immersiveHover(dc, r, c, flow.hover) {
+			flowPhoto(dc, r, c, 11, true)
+		}
 		if path != "" && !c.failed && len(c.pixels) > 0 {
 			label(dc, rect{9, r.Bottom - 29, r.Right - 9, r.Bottom - 3}, flowCaption(path), smallFont, white, 0x8000)
 		}

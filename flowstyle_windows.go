@@ -6,7 +6,6 @@ import (
 )
 
 var flowColors = [...]uintptr{0x66f0db, 0x87d3ff, 0xffce82, 0xd7acff, 0xffa7c1}
-var flowLightLogo []byte
 
 func flowFixedIndex() int {
 	if appearance.FixedColor < 0 || appearance.FixedColor >= len(flowColors) {
@@ -113,7 +112,7 @@ func flowWash() uintptr {
 	return flowMix(flowRail(), flowAccent(), n)
 }
 func flowMotion() bool {
-	if appearance.ReduceMotion {
+	if appearance.ReduceMotion || productLowEffects() {
 		return false
 	}
 	var on uint32

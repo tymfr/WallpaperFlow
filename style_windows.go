@@ -19,7 +19,7 @@ const (
 
 var (
 	boldFont, headingFont, smallFont, whiteBrush uintptr
-	headerPixels                                 []byte
+	headerIcon                                   uintptr
 )
 
 func initStyle() {
@@ -33,19 +33,30 @@ func initStyle() {
 	smallFont = makeFont(14, 400)
 	whiteBrush, _, _ = gdi.NewProc("GetStockObject").Call(0)
 	initDeskStyle(makeFont)
-	headerPixels = art.Render(42, 42).Pix
-	flowLightLogo = make([]byte, len(headerPixels))
-	for i := 0; i < len(headerPixels); i += 4 {
-		p := headerPixels[i : i+4]
-		alpha := 255 - int(p[3])
-		q := flowLightLogo[i : i+4]
-		q[0], q[1], q[2] = p[2]+byte(alpha*253/255), p[1]+byte(alpha*251/255), p[0]+byte(alpha*250/255)
-		p[0], p[1], p[2] = p[2]+byte(alpha*(rail&255)/255), p[1]+byte(alpha*(rail>>8&255)/255), p[0]+byte(alpha*(rail>>16&255)/255)
+	// Draw the original alpha channel over the actual sidebar, including
+	// tinted wallpaper. Source builds and UI tests have no PE resources.
+	if frames, err := art.IconFrames(); err == nil {
+		for _, frame := range frames {
+			if frame.Size == 40 {
+				headerIcon, _, _ = user.NewProc("CreateIconFromResourceEx").Call(uintptr(unsafe.Pointer(&frame.PNG[0])), uintptr(len(frame.PNG)), 1, 0x30000, 40, 40, 0)
+				break
+			}
+		}
+	}
+}
+
+func drawBrand(dc, x, y uintptr) {
+	if headerIcon != 0 {
+		user.NewProc("DrawIconEx").Call(dc, x, y, headerIcon, 40, 40, 0, 0, 3)
 	}
 }
 
 func freeStyle() {
 	freeDeskStyle()
+	if headerIcon != 0 {
+		user.NewProc("DestroyIcon").Call(headerIcon)
+		headerIcon = 0
+	}
 	for _, h := range []uintptr{font, boldFont, headingFont, smallFont} {
 		gdi.NewProc("DeleteObject").Call(h)
 	}
@@ -95,7 +106,7 @@ func paintPanel(hwnd uintptr) {
 		drawPlayer(dc, playerButton{}, 0, false)
 		return
 	}
-	if len(headerPixels) == 0 {
+	if font == 0 {
 		return
 	}
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)

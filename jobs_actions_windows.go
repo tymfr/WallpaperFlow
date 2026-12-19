@@ -11,6 +11,9 @@ import (
 
 // NOTIFYICONDATAW v2. No file paths or thumbnails in desktop notifications.
 func notifyJobResult(j *diskJob) {
+	trayNotice(fmt.Sprintf(tr("拾景 · %s%s"), tr(j.Spec.Kind), tr(j.State)), fmt.Sprintf(tr("新增 %d  ·  待复核 %d  ·  失败 %d。打开任务中心查看明细。"), j.Stats.Copied, j.Stats.Review, j.Stats.Failed))
+}
+func trayNotice(title, info string) {
 	var n struct {
 		Size                uint32
 		Window              uintptr
@@ -28,8 +31,8 @@ func notifyJobResult(j *diskJob) {
 	n.ID = 1
 	n.Flags = 0x10
 	n.InfoFlags = 0x81
-	copy(n.Title[:], syscall.StringToUTF16(fmt.Sprintf(tr("拾景 · %s%s"), tr(j.Spec.Kind), tr(j.State))))
-	copy(n.Info[:], syscall.StringToUTF16(fmt.Sprintf(tr("新增 %d  ·  待复核 %d  ·  失败 %d。打开任务中心查看明细。"), j.Stats.Copied, j.Stats.Review, j.Stats.Failed)))
+	copy(n.Title[:], syscall.StringToUTF16(title))
+	copy(n.Info[:], syscall.StringToUTF16(info))
 	shell.NewProc("Shell_NotifyIconW").Call(1, uintptr(unsafe.Pointer(&n)))
 }
 

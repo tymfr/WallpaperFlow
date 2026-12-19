@@ -50,7 +50,7 @@ func renderOptions() RenderOptions {
 	if panoramaActive() {
 		mode = "panorama"
 	}
-	return RenderOptions{Mode: mode, Brightness: bright, Fade: prefs.Fade || plan.Fade || daylight.Effect > 0, Effect: daylight.Effect}
+	return RenderOptions{Mode: mode, Subject: prefs.Fit == "subject", Brightness: bright, Fade: prefs.Fade || plan.Fade || daylight.Effect > 0, Effect: daylight.Effect}
 }
 func pathIndex(list []string, path string) int {
 	return slices.IndexFunc(list, func(p string) bool { return strings.EqualFold(path, p) })

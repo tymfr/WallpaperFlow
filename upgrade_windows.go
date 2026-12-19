@@ -46,7 +46,7 @@ func snapshotBeforeUpgrade(base, version string) error {
 	}
 	next := backupMarker{Version: version}
 	// No directory traversal. Pictures, model files, databases and logs stay out.
-	names := []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "playback.json", "daylight.json", "jobs.json", "media.json", "albums.json", "daily.json", "recycle.json"}
+	names := []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "playback.json", "daylight.json", "jobs.json", "media.json", "albums.json", "daily.json", "recycle.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json"}
 	var raw, folder string
 	for _, name := range names {
 		for _, suffix := range []string{"", ".bak"} {

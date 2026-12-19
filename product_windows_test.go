@@ -15,6 +15,8 @@ import (
 
 func isolatedSession(t *testing.T) {
 	t.Helper()
+	private := aiPrivate.Swap(false)
+	t.Cleanup(func() { aiPrivate.Store(private) })
 	oldPrefs, oldPlan, oldCurrent, oldWall, oldPaused, oldBase := prefs, plan, current, wall, paused, appBase
 	oldDisplays, oldServices, oldCatalog, oldStatus, oldFolders := displays, services, catalogReady, status, folders
 	oldApply, oldSafe, oldMini, oldEngine := applyGroup, applySafetyGroup, mini.last, autoEngine

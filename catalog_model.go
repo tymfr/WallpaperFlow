@@ -32,10 +32,14 @@ type CatalogItem struct {
 // The compact descriptor is a 4x4 grid of mean RGB values. The dHash
 // records horizontal lightness gradients independently of resolution.
 type catVector [48]uint8
+
 // Only compact metadata belongs in this always-resident row.
 type catalogRow struct {
-	Balance int      `json:",omitempty"`
-	AI      *aiMarks `json:",omitempty"`
+	// Zero means a pre-health-index row. Detail is stored as score+1.
+	HealthDetail uint8    `json:",omitempty"`
+	HealthMark   bool     `json:",omitempty"`
+	Balance      int      `json:",omitempty"`
+	AI           *aiMarks `json:",omitempty"`
 	CatalogItem
 	Digest   string
 	Stamp    int64

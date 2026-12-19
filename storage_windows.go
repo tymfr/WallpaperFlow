@@ -88,7 +88,7 @@ func (pr preferences) validate() error {
 		return errors.New("配置数值超出范围。")
 	}
 	switch pr.Fit {
-	case "", "native", "center", "fill", "fit", "smart", "blur":
+	case "", "native", "center", "fill", "fit", "smart", "blur", "subject":
 	default:
 		return errors.New("未知的适配方式。")
 	}

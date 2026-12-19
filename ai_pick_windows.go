@@ -98,9 +98,9 @@ func (r *jobRecord) scorePick(s jobSpec) {
 
 // Preference updates change the score, never the file contents or the
 // expensive six visual metrics. Keep one cache entry per model and ruleset.
-func (r *jobRecord) rescorePick(s jobSpec) bool {
+func (r *jobRecord) rescorePick(s jobSpec, read *catDatabase) bool {
 	old := r.AI.Score
-	r.AI.Parts[6] = aiAffinity(r.AI.Tags)
+	r.AI.Parts[6] = tasteInterest(activeTaste.Load(), read, r.Digest, aiAffinity(r.AI.Tags))
 	r.Reason, r.Error, r.Similar = resultCandidate, "", ""
 	r.scorePick(s)
 	return old != r.AI.Score

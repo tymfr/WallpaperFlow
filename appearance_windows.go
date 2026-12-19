@@ -23,13 +23,16 @@ var nightBrush uintptr
 
 func loadAppearance() {
 	var a appearanceSettings
-	if readJSON("appearance.json", &a) == nil && a.Theme >= 0 && a.Theme < 3 && a.Language >= 0 && a.Language < 3 {
+	if readJSON("appearance.json", &a) == nil && a.Theme >= 0 && a.Theme <= 3 && a.Language >= 0 && a.Language < 3 {
 		appearance = a
 	}
 	updateTheme()
 }
 func updateTheme() {
 	darkUI = appearance.Theme == 2
+	if appearance.Theme == 3 {
+		darkUI = immersiveDark()
+	}
 	if appearance.Theme == 0 {
 		key, err := registry.OpenKey(registry.CURRENT_USER, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", registry.QUERY_VALUE)
 		if err == nil {
@@ -88,7 +91,7 @@ func themeFrame(h uintptr) {
 }
 func repaintTheme() {
 	updateTheme()
-	for _, h := range []uintptr{mainWindow, hub.window, curateUI.window, opts.window, gallery.window, autoUI.hwnd, advanced.window, albumsUI.window, duplicatesUI.window, jobsUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow()} {
+	for _, h := range []uintptr{mainWindow, hub.window, curateUI.window, opts.window, gallery.window, autoUI.hwnd, advanced.window, albumsUI.window, duplicatesUI.window, jobsUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow(), productCenterWindow(), journalWindow(), tasteWindow(), healthWindow()} {
 		if h == 0 {
 			continue
 		}

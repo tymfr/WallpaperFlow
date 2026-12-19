@@ -54,7 +54,7 @@ func (u *studioUI) drawButton(d drawItem) {
 		return
 	}
 	base := uintptr(bg)
-	if id >= adSimilar && id != adStandard {
+	if id >= adSimilar && id != adStandard && id != adGetStandard {
 		base = white
 	}
 	box(dc, b, base, base, 0)
@@ -63,12 +63,15 @@ func (u *studioUI) drawButton(d drawItem) {
 	if id >= adDaily && id <= adExplore && u.mode == studioModes[id-adDaily] || id == adMore || id == adSimilar || id == adCLIP {
 		fill, edge, color = pale, 0xafdcd3, teal
 	}
-	if id == adStandard || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
+	if id == adGetStandard || id == adTrain || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
 		fill, color = 0x087968, white
 		if darkUI {
 			fill, color = studioTeal, 0x092e30
 		}
 		edge = fill
+	}
+	if id == adLess || id == adDislike {
+		face = smallFont
 	}
 	if id == adPrev || id == adNext {
 		face = desk.title
@@ -152,7 +155,7 @@ func (u *studioUI) paint() {
 
 func (u *studioUI) paintRail(dc uintptr) {
 	box(dc, rect{0, 0, 160, studioH}, studioNavy, studioNavy, 0)
-	flowRound(dc, rect{13, 15, 49, 51}, 11, func() { flowBlit(dc, 10, 12, 42, 42, headerPixels) })
+	drawBrand(dc, 11, 13)
 	label(dc, rect{56, 9, 157, 37}, tr("AI 工作台"), boldFont, white, 0x8000)
 	label(dc, rect{56, 34, 157, 55}, "WallpaperFlow", smallFont, studioSoft, 0)
 	box(dc, rect{16, 65, 144, 66}, 0x304356, 0x304356, 0)
@@ -204,7 +207,7 @@ func (u *studioUI) picture(dc uintptr, c aiCard, b rect) {
 	})
 }
 func (u *studioUI) paintGrid(dc uintptr) {
-	box(dc, rect{706, 0, studioW, 578}, white, white, 0)
+	box(dc, rect{706, 0, studioW, 591}, white, white, 0)
 	if u.editing {
 		u.paintEditor(dc)
 		u.paintDetails(dc, u.cards[u.pick])
@@ -236,7 +239,7 @@ func (u *studioUI) paintGrid(dc uintptr) {
 		if c.Score >= 90 {
 			color = 0xffd688
 		}
-		label(dc, tag, aiGrade(c.Score)+"  "+strconv.Itoa(c.Score), smallFont, color, 1)
+		label(dc, tag, studioGrade(c)+"  "+strconv.Itoa(c.Score), smallFont, color, 1)
 		if i == u.pick {
 			mark := rect{b.Right - 32, b.Top + 8, b.Right - 9, b.Top + 31}
 			box(dc, mark, studioTeal, studioTeal, 12)
@@ -265,28 +268,40 @@ func (u *studioUI) paintGrid(dc uintptr) {
 	label(dc, rect{232, 499, 633, 532}, fmt.Sprintf("%d   /   %d", 1+first/studioPageSize, (len(u.cards)+studioPageSize-1)/studioPageSize), smallFont, muted, 1)
 	u.paintDetails(dc, u.cards[u.pick])
 }
+func studioGrade(c aiCard) string {
+	if c.Selection != "" {
+		return c.Selection
+	}
+	return aiGrade(c.Score)
+}
+func studioRanking(c aiCard) string {
+	if c.Total <= 0 {
+		return studioTags(c.Tags)
+	}
+	return fmt.Sprintf(tr("画质 %d  ·  前 %.1f%%  ·  %s 级"), c.Absolute, c.TopPercent, c.Selection)
+}
 func (u *studioUI) paintDetails(dc uintptr, c aiCard) {
 	label(dc, rect{724, 8, 875, 41}, filepath.Base(c.Item.Path), boldFont, ink, 0x8000)
 	pic := rect{724, 44, 963, 166}
 	u.picture(dc, c, pic)
 	box(dc, rect{732, 129, 805, 157}, studioNavy, studioNavy, 12)
-	label(dc, rect{732, 128, 805, 157}, aiGrade(c.Score)+"  "+strconv.Itoa(c.Score), boldFont, studioTeal, 1)
+	label(dc, rect{732, 128, 805, 157}, studioGrade(c)+"  "+strconv.Itoa(c.Score), boldFont, studioTeal, 1)
 	label(dc, rect{724, 167, 966, 196}, fmt.Sprintf("%d × %d", c.Item.Width, c.Item.Height), smallFont, muted, 0)
 	if u.mode == "similar" {
 		label(dc, rect{830, 167, 966, 196}, fmt.Sprintf(tr("相似度 %.0f%%"), c.Similarity*100), smallFont, teal, 2)
 	} else if c.HasNima {
 		label(dc, rect{866, 167, 966, 196}, "NIMA", smallFont, teal, 2)
 	}
-	label(dc, rect{724, 193, 966, 219}, studioTags(c.Tags), smallFont, teal, 0x8000)
+	label(dc, rect{724, 193, 966, 219}, studioRanking(c), smallFont, teal, 0x8000)
 	values := []int{c.Aesthetic, c.Technical, c.Fit, c.Composition, c.Color, c.Clean, c.Preference}
 	for i, k := range []string{"美学", "技术画质", "屏幕适配", "构图", "色彩", "纯净度", "个人偏好"} {
-		y := int32(221 + i*24)
+		y := int32(217 + i*22)
 		label(dc, rect{724, y, 823, y + 24}, tr(k), smallFont, muted, 0x8000)
 		studioBar(dc, rect{825, y + 9, 925, y + 15}, values[i], 100, studioLine, teal)
 		label(dc, rect{925, y, 963, y + 24}, strconv.Itoa(values[i]), smallFont, ink, 2)
 	}
-	box(dc, rect{724, 396, 963, 448}, pale, pale, 9)
-	studioWrap(dc, rect{734, 402, 958, 447}, studioReason(c.Reason), teal)
+	box(dc, rect{724, 376, 963, 430}, pale, pale, 9)
+	studioWrap(dc, rect{734, 381, 958, 428}, studioReason(c.Reason), teal)
 }
 
 func studioWrap(dc uintptr, b rect, s string, fg uintptr) {
@@ -305,7 +320,7 @@ func (u *studioUI) paintTaste(dc uintptr) {
 	studioCard(dc, rect{178, 71, 966, 566}, "你偏好的主题与风格")
 	if len(u.interests) == 0 {
 		label(dc, rect{215, 200, 933, 256}, tr("还没有偏好记录"), desk.title, ink, 1)
-		label(dc, rect{215, 252, 933, 312}, tr("收藏喜欢的图片，或在详情中选择更多推荐。"), font, muted, 1)
+		label(dc, rect{215, 252, 933, 312}, tr("开始审美训练，或在图片详情中告诉拾景你的喜好。"), font, muted, 1)
 	}
 	for i, key := range u.interests[:min(10, len(u.interests))] {
 		y := int32(137 + i*32)
@@ -324,17 +339,17 @@ func (u *studioUI) paintPlay(dc uintptr) {
 	studioWrap(dc, rect{205, 468, 670, 542}, tr("在精选、分类或搜索中保存本次结果。虚拟相册只记录图片位置，不会额外复制原图。"), muted)
 }
 func (u *studioUI) paintModels(dc uintptr) {
-	label(dc, rect{338, 12, 722, 54}, tr("标准包包含 CLIP 和 NIMA，中文模型可单独导入。"), smallFont, muted, 0x8000)
+	label(dc, rect{319, 12, 554, 54}, "GitHub  ·  CLIP + NIMA", smallFont, muted, 0x8000)
 	box(dc, rect{178, 67, 966, 283}, white, studioLine, 15)
 	for i, t := range []string{"CLIP  ·  ViT-B/32", "NIMA  ·  MobileNet", "Chinese-CLIP  ·  RN50"} {
 		y := int32(76 + i*68)
 		label(dc, rect{205, y, 509, y + 32}, t, boldFont, ink, 0)
-		label(dc, rect{205, y + 29, 564, y + 57}, tr([]string{"图片理解、分类与美学评分", "技术画质评估", "中文语义搜索"}[i]), smallFont, muted, 0x8000)
+		label(dc, rect{205, y + 29, 469, y + 57}, tr([]string{"图片理解、分类与美学评分", "技术画质评估", "中文语义搜索"}[i]), smallFont, muted, 0x8000)
 		text, fg := "未安装", uintptr(muted)
 		if u.ready[i] {
 			text, fg = "已就绪", teal
 		}
-		label(dc, rect{574, y + 12, 719, y + 49}, tr(text), font, fg, 1)
+		label(dc, rect{476, y + 12, 589, y + 49}, tr(text), font, fg, 1)
 		if i > 0 {
 			box(dc, rect{205, y - 1, 940, y}, studioLine, studioLine, 0)
 		}
@@ -372,7 +387,7 @@ func studioReason(reason string) string {
 func (u *studioUI) paintEditor(dc uintptr) {
 	c := u.cards[u.pick]
 	studioCard(dc, rect{178, 62, 688, 575}, "评分与标签")
-	label(dc, rect{205, 119, 664, 150}, fmt.Sprintf("%s   ·   %d / 100", aiGrade(c.Score), c.Score), desk.title, teal, 0)
+	label(dc, rect{205, 119, 664, 150}, fmt.Sprintf(tr("综合 %d  ·  画质 %d  ·  排名 %d / %d  ·  %s"), c.Score, c.Absolute, c.Rank, c.Total, studioGrade(c)), boldFont, teal, 0)
 	studioWrap(dc, rect{205, 164, 664, 221}, studioReason(c.Reason), ink)
 	label(dc, rect{205, 218, 664, 245}, tr("美学 30%  ·  技术画质与屏幕适配各 15%"), smallFont, muted, 0)
 	label(dc, rect{205, 245, 664, 272}, tr("构图、色彩、纯净度与个人偏好各 10%"), smallFont, muted, 0)

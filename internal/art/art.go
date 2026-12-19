@@ -43,46 +43,16 @@ func landscape(x, y float64) uint32 {
 	return mix(c, mix(0x103e4c, 0x145561, x), fade*fade*(3-2*fade))
 }
 
-func mark(x, y float64) uint32 {
-	if math.Hypot(math.Max(0, math.Abs(x-.5)-.27), math.Max(0, math.Abs(y-.5)-.27)) > .225 {
-		return 0
-	}
-	c := mix(0x123b64, 0x0ab7ac, math.Min(1, .95*y+.38*x))
-	sun := math.Hypot(x-.709, y-.30)
-	if sun < .146 {
-		c = mix(0xfff4ac, 0xffaf33, math.Max(0, (y-.15)/.3))
-	}
-	// Snow and shadow on the main peak keep the silhouette legible at 16 px.
-	if y > ridge(x, .742, .55, .325, .53, .71, .525, .63) {
-		c = mix(0xffffff, 0xb1f6ee, y*.7)
-		if x > 1.0/3+(y-.325)*.32 && x < .698 {
-			c = 0x93dfe7
-		}
-	}
-	if y > ridge(x, .82, .727, .59, .717, .62, .485, .605) {
-		c = mix(0x14a8a2, 0x76f6c6, x)
-	}
-	if y > ridge(x, .934, .881, .788, .847, .732, .644) {
-		c = mix(0x057681, 0x0a435b, y-.3*x)
-	}
-	return c
-}
-
-// Supersample small details, especially the notification icon.
+// Render draws the panoramic landscape used in preview fixtures.
 func Render(w, h int) *image.RGBA {
-	f := landscape
-	scale := 2
-	if w == h {
-		f = mark
-		scale = 4
-	}
+	const scale = 2
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
 			var r, g, b, a int
 			for j := 0; j < scale; j++ {
 				for i := 0; i < scale; i++ {
-					c := f((float64(x*scale+i)+.5)/float64(w*scale), (float64(y*scale+j)+.5)/float64(h*scale))
+					c := landscape((float64(x*scale+i)+.5)/float64(w*scale), (float64(y*scale+j)+.5)/float64(h*scale))
 					if c != 0 {
 						r += int(c >> 16)
 						g += int(c >> 8 & 255)

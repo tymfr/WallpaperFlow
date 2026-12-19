@@ -103,6 +103,7 @@ func TestAIResource(t *testing.T) {
 			continue
 		}
 		hash := fmt.Sprintf("%x", raw)
+		a.beforeDecode(p)
 		img, w, h, e := catThumbnail(p)
 		if e != nil {
 			continue

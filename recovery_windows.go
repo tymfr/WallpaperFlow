@@ -154,7 +154,7 @@ func validConfig(name string, b []byte) bool {
 		return automationValidate(b) == nil
 	case "appearance.json":
 		var a appearanceSettings
-		return json.Unmarshal(b, &a) == nil && a.Theme >= 0 && a.Theme < 3 && a.Language >= 0 && a.Language < 3
+		return json.Unmarshal(b, &a) == nil && a.Theme >= 0 && a.Theme <= 3 && a.Language >= 0 && a.Language < 3
 	case "displays.json":
 		var d displayBook
 		if json.Unmarshal(b, &d) != nil || d.Mode < 0 || d.Mode > 4 {

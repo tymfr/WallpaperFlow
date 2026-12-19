@@ -38,6 +38,7 @@ portable.flag
 *.npy
 *.npz
 *.bin
+!/internal/art/yunet.bin
 *.pyc
 __pycache__/
 .venv/
