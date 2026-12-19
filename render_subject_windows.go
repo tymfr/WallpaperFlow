@@ -369,6 +369,10 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 				}
 			}
 		}
+		// Never trade a safe full-screen crop for a better icon margin.
+		if z == 1 && chosen.to == dst.box() {
+			return chosen
+		}
 	}
 	if chosen.to.w == 0 {
 		return fitSingleScreen(src, dst, screens)

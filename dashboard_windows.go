@@ -84,7 +84,12 @@ func previewPixels(file string, w, h int32, backdrop bool) photoPreview {
 	}
 	defer img.close()
 	size := renderSize{int(w), int(h)}
-	data, _ := displayPixels(img, size, "portrait-blur")
+	var data []byte
+	if backdrop {
+		data, _ = displayPixels(img, size, "portrait-blur", file)
+	} else {
+		data, _ = displayPixels(img, size, "portrait-blur")
+	}
 	p := photoPreview{image: data, protected: img.size.h >= img.size.w}
 	if backdrop && len(data) > 0 {
 		size := renderSize{glassWidth, glassHeight}

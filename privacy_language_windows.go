@@ -8,7 +8,7 @@ func init() {
 		"联网权限": "Access policy", "允许后台检查": "Background checks", "模型下载": "Model downloads", "版本检查与更新": "Updates", "更新设置": "Update settings", "本机授权记录": "Permission log", "保留时间": "Retention", "清空记录": "Clear log",
 		"1 天": "1 day", "7 天": "7 days", "30 天": "30 days", "仅限 GitHub 发布服务": "GitHub Releases only", "本机目录": "Data folder", "清除播放历史": "Clear history",
 		"重置审美": "Reset taste", "清理 AI 索引": "Clear AI index", "管理备份": "Backups", "清除使用记录": "Clear activity", "重置设置": "Reset settings",
-		"人像完整显示": "Full portrait", "头部贴边，请核对原图": "Head near edge, check original", "图片与个性化分析保留在本机": "Analysis stays on this device", "不上传图库、搜索词、审美特征或使用记录": "No uploads of photos, searches, taste or activity.",
+		"横图随系统，竖图适配": "Fit portraits only", "头部贴边，请核对原图": "Head near edge, check original", "图片与个性化分析保留在本机": "Analysis stays on this device", "不上传图库、搜索词、审美特征或使用记录": "No uploads of photos, searches, taste or activity.",
 		"本地执行": "On this device", "Windows 账户加密": "Windows encryption", "始终禁止": "Blocked", "AI 推理": "AI inference", "配置与定时备份": "Settings and backups", "个人数据外发": "Personal data uploads",
 		"系统壁纸缓存和第三方云盘由相应服务管理，请检查同步设置。":  "Review sync settings in Windows and third-party cloud apps.",
 		"立即保护会切换安全壁纸并隐藏窗口。可在私人空间设置应用锁。": "Protect now hides windows and switches to a safe wallpaper.",

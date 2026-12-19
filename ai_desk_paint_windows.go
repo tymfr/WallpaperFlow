@@ -239,7 +239,7 @@ func (u *studioUI) paintGrid(dc uintptr) {
 		if c.Score >= 90 {
 			color = 0xffd688
 		}
-		label(dc, tag, studioGrade(c)+"  "+strconv.Itoa(c.Score), smallFont, color, 1)
+		label(dc, tag, studioScoreText(c), smallFont, color, 1)
 		if i == u.pick {
 			mark := rect{b.Right - 32, b.Top + 8, b.Right - 9, b.Top + 31}
 			box(dc, mark, studioTeal, studioTeal, 12)
@@ -268,6 +268,12 @@ func (u *studioUI) paintGrid(dc uintptr) {
 	label(dc, rect{232, 499, 633, 532}, fmt.Sprintf("%d   /   %d", 1+first/studioPageSize, (len(u.cards)+studioPageSize-1)/studioPageSize), smallFont, muted, 1)
 	u.paintDetails(dc, u.cards[u.pick])
 }
+func studioScoreText(c aiCard) string {
+	if c.Rated {
+		return fmt.Sprintf(tr("我  %d"), c.Score)
+	}
+	return studioGrade(c) + "  " + strconv.Itoa(c.Score)
+}
 func studioGrade(c aiCard) string {
 	if c.Selection != "" {
 		return c.Selection
@@ -285,7 +291,7 @@ func (u *studioUI) paintDetails(dc uintptr, c aiCard) {
 	pic := rect{724, 44, 963, 166}
 	u.picture(dc, c, pic)
 	box(dc, rect{732, 129, 805, 157}, studioNavy, studioNavy, 12)
-	label(dc, rect{732, 128, 805, 157}, studioGrade(c)+"  "+strconv.Itoa(c.Score), boldFont, studioTeal, 1)
+	label(dc, rect{732, 128, 805, 157}, studioScoreText(c), boldFont, studioTeal, 1)
 	label(dc, rect{724, 167, 966, 196}, fmt.Sprintf("%d × %d", c.Item.Width, c.Item.Height), smallFont, muted, 0)
 	if u.mode == "similar" {
 		label(dc, rect{830, 167, 966, 196}, fmt.Sprintf(tr("相似度 %.0f%%"), c.Similarity*100), smallFont, teal, 2)

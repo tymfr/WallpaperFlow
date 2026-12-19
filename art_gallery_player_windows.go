@@ -91,7 +91,7 @@ func artDecode(s artShot, size renderSize, o artOptions) artFrame {
 	} else if protected {
 		mode = "portrait-blur"
 	}
-	pixels, e := displayPixels(img, size, mode)
+	pixels, e := displayPixels(img, size, mode, s.path)
 	if e != nil {
 		return artFrame{}
 	}

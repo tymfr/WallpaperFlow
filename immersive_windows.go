@@ -91,6 +91,9 @@ func journalPhoto(path string) (aiCard, bool) {
 	if r.AI != nil && r.AI.Version == aiVersion {
 		return aiMakeCard(&r, aiAffinity(r.AutoTags)), true
 	}
+	if rating, ok := personalRating(r.Digest); ok {
+		return aiCard{Item: catItem(&r), Score: rating.Score, Rated: true, Tags: r.Tags}, false
+	}
 	return aiCard{Item: catItem(&r), Score: r.Quality, Tags: r.Tags}, false
 }
 func journalScore(score int, ai bool) string {
@@ -107,10 +110,12 @@ func drawScoreBadge(dc uintptr, path string, b rect) {
 		return
 	}
 	c, ai := journalPhoto(path)
-	if c.Score <= 0 && !ai {
+	text := journalScore(c.Score, ai)
+	if c.Rated {
+		text = fmt.Sprintf(tr("我  %d"), c.Score)
+	} else if c.Score <= 0 && !ai {
 		return
 	}
-	text := journalScore(c.Score, ai)
 	box(dc, b, 0x0d2130, 0x375362, 16)
 	fg := uintptr(studioTeal)
 	if c.Score >= 90 {

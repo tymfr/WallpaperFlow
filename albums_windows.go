@@ -157,7 +157,7 @@ func albumRank(r *catalogRow, now time.Time) float64 {
 		score = .7*score + .3*float64(r.Quality)/100
 	}
 	score += float64(r.Feedback[now.Hour()/6]) * .06
-	return math.Min(1, math.Max(0, score))
+	return math.Min(1, math.Max(0, personalizedAlbumRank(r, score)))
 }
 
 func albumFeedback(path string, reset bool) error {

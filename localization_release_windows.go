@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"1.2.3", []string{"双击总览图片全屏查看，按 F 切换铺满或完整显示。", "可保存个人评分，原 AI 分保留，偏好仅在本机学习。", "横图交给系统显示，竖图保留完整前景。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.2", []string{"双屏和多屏同览分别显示各张壁纸的 AI 评分。", "未分析的图片显示已有画质分。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.1", []string{"人像完整显示，竖图保留头顶和下巴。", "人像甄选新增头部贴边提醒。", "优化多屏构图、图库预览和画廊缩放。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.0", []string{"隐私中心、默认离线、加密配置和私人空间。", "人像偏好学习、隐私检查与组合搜索。", "智能场景与多屏艺术画廊。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -85,6 +86,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"双击总览图片全屏查看，按 F 切换铺满或完整显示。":     "Double-click to view full screen. Press F for fill or fit.",
+		"可保存个人评分，原 AI 分保留，偏好仅在本机学习。":    "Personal ratings retain original AI scores. Learning stays local.",
+		"横图交给系统显示，竖图保留完整前景。":            "Windows handles landscapes. Portraits remain fully visible.",
 		"双屏和多屏同览分别显示各张壁纸的 AI 评分。":       "See each wallpaper's AI score in multi-display view.",
 		"未分析的图片显示已有画质分。":                "Unanalyzed photos show their available quality score.",
 		"人像完整显示，竖图保留头顶和下巴。":             "Full portrait framing keeps the head and chin visible.",

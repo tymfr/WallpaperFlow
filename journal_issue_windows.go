@@ -198,7 +198,7 @@ func journalCollect(ctx context.Context, req journalRequest) (journalIssue, erro
 		taste := tasteInterest(model, nil, r.Digest, aiInterest(r.AutoTags, preferences))
 		score := r.Quality
 		if r.AI != nil && r.AI.Version == aiVersion {
-			score = aiMix(*r.AI, taste)
+			score = personalizedScore(r.Digest, aiMix(*r.AI, taste))
 		}
 		style := r.Category
 		for _, tag := range r.AutoTags {

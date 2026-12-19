@@ -106,6 +106,9 @@ func (r *jobRecord) scorePick(s jobSpec) {
 	if n > 0 {
 		p.Score = (sum + n/2) / n
 	}
+	if s.AI == pickPortrait || s.AI == pickPersonal {
+		p.Score = personalizedScore(r.Digest, p.Score)
+	}
 	if (s.AI == pickPortrait || s.AI == pickPersonal) && p.Parts[6] <= 22 {
 		r.Reason = resultReject
 		r.Error = "与个人审美反馈不符"

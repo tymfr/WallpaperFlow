@@ -233,7 +233,7 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 	}
 	from, to := renderLayout(src.size, size, opt.Mode)
 	if opt.Mode == "subject" {
-		frame := frameSubjects(src.size, size, analyzeSubject(path, src), subjectScreens(rect{}, nil))
+		frame := adaptiveFrame(path, src, size)
 		from, to = frame.from, frame.to
 	}
 	if opt.Mode == "smart" && from != src.size.box() {
@@ -260,10 +260,30 @@ func renderCompose(path string, size renderSize, opt RenderOptions) (renderBitma
 	return dst, nil
 }
 
-// Previews can have a different aspect ratio from the monitor. Preserve
-// all foreground pixels even when the input is already a rendered wallpaper.
-func displayPixels(img renderBitmap, size renderSize, mode string) ([]byte, error) {
+// Cover landscape screens when all detected heads fit. Portrait sources
+// keep the full foreground even when detection is unavailable.
+func adaptiveFrame(path string, img renderBitmap, size renderSize) subjectFrame {
+	if img.size.h >= img.size.w {
+		from, to := renderLayout(img.size, size, "portrait-blur")
+		return subjectFrame{from, to}
+	}
+	from, to := renderLayout(img.size, size, "fill")
+	if from == img.size.box() {
+		return subjectFrame{from, to}
+	}
+	return frameSubjects(img.size, size, analyzeSubject(path, img), subjectScreens(rect{}, nil))
+}
+
+func displayPixels(img renderBitmap, size renderSize, mode string, subjectPath ...string) ([]byte, error) {
 	from, to := renderLayout(img.size, size, mode)
+	if mode == "portrait-blur" && img.size.w > img.size.h {
+		if len(subjectPath) > 0 {
+			frame := adaptiveFrame(subjectPath[0], img, size)
+			from, to = frame.from, frame.to
+		} else {
+			from, to = renderLayout(img.size, size, "fill")
+		}
+	}
 	if to == size.box() {
 		return renderSample(img, from, size)
 	}

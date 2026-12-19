@@ -93,6 +93,14 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 	if mini.active {
 		return false
 	}
+	if msg == 0x203 {
+		p := point{int32(int16(l)), int32(int16(l >> 16))}
+		if path := overviewPhotoAt(p); path != "" {
+			refreshPanel()
+			describeError(viewPhoto(path))
+			return true
+		}
+	}
 	if msg == 0x201 && !desk.settings && flow.pair && !flow.focus {
 		x, y := int32(int16(l)), int32(int16(l>>16))
 		for i, r := range flowPanels() {
@@ -328,4 +336,23 @@ func flowFocusFade() int {
 func flowFocusRing(dc uintptr, r rect) {
 	r = flowInset(r, 3)
 	user.NewProc("DrawFocusRect").Call(dc, uintptr(unsafe.Pointer(&r)))
+}
+
+func overviewPhotoAt(p point) string {
+	if desk.settings || mini.active || privateMode() || vaultLocked() {
+		return ""
+	}
+	for i, r := range flowPanels() {
+		if !r.contains(p) {
+			continue
+		}
+		idx := flowPanelIndex(i)
+		path := flowPath(idx)
+		if path == "" || vaultHidden(path) {
+			return ""
+		}
+		desk.selected = idx
+		return path
+	}
+	return ""
 }

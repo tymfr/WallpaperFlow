@@ -98,7 +98,7 @@ func setupOptions(h uintptr) {
 	opts.adapt = check("优先匹配屏幕比例与分辨率", 24, 84)
 	opts.fade = check("渐变切换", 315, 84)
 	txt("显示方式", 24, 129, 92)
-	opts.fit = formCombo(h, 115, 125, 180, []string{"沿用系统", "智能构图", "填充裁剪", "完整显示", "居中原图", "模糊填充", "AI 主体适配", "人像完整显示"}, 0)
+	opts.fit = formCombo(h, 115, 125, 180, []string{"沿用系统", "智能构图", "填充裁剪", "完整显示", "居中原图", "模糊填充", "AI 主体适配", "横图随系统，竖图适配"}, 0)
 	txt("亮度  1–100", 315, 129, 124)
 	opts.brightness = formControl(h, "EDIT", "100", 0x812081, 449, 125, 72, 28, 0)
 	head("迷你播放器", 176)

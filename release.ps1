@@ -4,7 +4,7 @@ param(
  [uri]$TimestampServer,
  [uri]$FeedURL,
  [switch]$ValidateOnly,
- [string]$Notes='双屏和多屏同览分别显示各张壁纸的 AI 评分。'
+ [string]$Notes='全屏查看、个人评分与本地审美学习，横图交由系统显示，竖图保留完整画面。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

@@ -18,6 +18,10 @@ go test -count=1 -run '^Test(AI|Gallery|Catalog)' -v .
 
 默认测试使用临时文件和模拟壁纸接口。真实显示器、全局快捷键、用户图片目录和可选模型的测试按环境变量启用，普通测试会跳过这些项目。运行扩展测试前，请先阅读 test.ps1 及对应的测试代码。请勿发布带个人路径或图库内容的测试输出。
 
+## 1.2.3 评分与显示回归
+
+运行 `go test -count=1 -run '^Test(Rating|CoverWithHeadProtection|CatalogViewerOffscreen)' .`。覆盖双屏选图、全屏缩放、评分输入、撤销、重启保留、隐私与推荐方向，以及横图原图直传和竖图虚化补边。
+
 ## 1.2.1 人像显示回归
 
 运行 `go test -count=1 -run '^Test(Head|PortraitFullFrame|RenderEXIF|SubjectFraming)' .`。使用上下边缘标记检查输出 JPEG、预览与画廊，覆盖横竖屏混合、方屏、多人、接缝及全景回退。可选 WF_CROP_FIXTURE 指向公开的 astronaut.png 样本，运行 TestSubjectNative 验证 YuNet 双人检测和合成。

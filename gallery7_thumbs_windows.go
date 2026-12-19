@@ -120,7 +120,11 @@ func drawGalleryImage(dc uintptr, img *image.RGBA, b rect) {
 	}
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	size := renderSize{int(b.Right - b.Left), int(b.Bottom - b.Top)}
-	crop, to := renderLayout(renderSize{w, h}, size, "portrait-blur")
+	mode := "fill"
+	if h >= w {
+		mode = "portrait-blur"
+	}
+	crop, to := renderLayout(renderSize{w, h}, size, mode)
 	if to != size.box() {
 		box(dc, b, 0x18212b, 0x18212b, 0)
 	}

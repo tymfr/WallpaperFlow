@@ -130,6 +130,9 @@ func (p *portraitSamples) similarity(v [512]int8) int {
 	return aiBound((s - .42) * 200)
 }
 func portraitBlend(digest string, tags []string, base, reference int) int {
+	if r, ok := personalRating(digest); ok {
+		return r.Score
+	}
 	if reference < 0 {
 		return base
 	}

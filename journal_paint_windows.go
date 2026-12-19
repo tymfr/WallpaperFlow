@@ -202,9 +202,12 @@ func (u *journalUI) paintPhoto(dc uintptr, i, n int) {
 	}
 	box(dc, badge, 0x0d2130, 0x385368, 16)
 	label(dc, badge, counter, smallFont, fg, 1)
-	if info.Score > 0 {
+	if info.Score > 0 || info.Rated {
 		mark := rect{r.Right - 128, r.Top + 19, r.Right - 19, r.Top + 50}
 		text := journalScore(info.Score, ai)
+		if info.Rated {
+			text = fmt.Sprintf(tr("我  %d"), info.Score)
+		}
 		box(dc, mark, 0x0d2130, 0x385368, 16)
 		label(dc, mark, text, boldFont, u.accent(), 1)
 	}

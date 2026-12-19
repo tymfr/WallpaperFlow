@@ -28,12 +28,15 @@ type tasteAnswer struct {
 	Choice      int
 }
 type tasteFile struct {
+	Ratings   []photoRating `json:",omitempty"`
 	Portraits []tasteAnswer `json:",omitempty"`
 	Answers   []tasteAnswer
 	Feedback  []tasteVote
 }
 type tasteModel struct {
 	file     tasteFile
+	ratings  map[string]photoRating
+	palettes []ratedPalette
 	weights  [512]float64
 	midpoint float64
 	votes    map[string]int
@@ -60,7 +63,12 @@ func tastePortraitTrain(f tasteFile) (*tasteModel, error) {
 			only.Feedback = append(only.Feedback, v)
 		}
 	}
-	if len(only.Answers)+len(only.Feedback) == 0 {
+	for _, r := range f.Ratings {
+		if r.Portrait {
+			only.Ratings = append(only.Ratings, r)
+		}
+	}
+	if len(only.Answers)+len(only.Feedback)+len(only.Ratings) == 0 {
 		return nil, nil
 	}
 	return tasteTrain(only)
@@ -81,7 +89,7 @@ func tasteStart() {
 	activeTaste.Store(nil)
 	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits) == 0 {
+	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {
@@ -130,6 +138,9 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 		} else {
 			m.votes[vote.Digest] = vote.Level * 2
 		}
+	}
+	if e := m.indexRatings(f.Ratings); e != nil {
+		return nil, e
 	}
 	for k, v := range m.votes {
 		if v == 0 {
@@ -245,6 +256,9 @@ func tasteFeedback(path string, level int) error {
 	return nil
 }
 func tasteVectorScore(m *tasteModel, digest string, v [512]int8, prior int) int {
+	if rating, ok := personalRating(digest); ok {
+		return rating.Score
+	}
 	if m == nil || len(m.votes) == 0 {
 		return prior
 	}
@@ -271,6 +285,9 @@ func tasteBlend(m *tasteModel, digest string, prior, score int) int {
 	return max(0, min(100, (prior*2+score*3+2)/5+boost))
 }
 func tasteInterest(m *tasteModel, d *catDatabase, digest string, prior int) int {
+	if rating, ok := personalRating(digest); ok {
+		return rating.Score
+	}
 	if m == nil || len(m.votes) == 0 {
 		return prior
 	}

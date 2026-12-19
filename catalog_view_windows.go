@@ -21,6 +21,7 @@ var aiViewed struct {
 var catViewer struct {
 	window, token, image uintptr
 	canvas               catViewport
+	rating               viewerRating
 	dragging             bool
 	cursor               point
 }
@@ -97,18 +98,19 @@ func viewPhoto(path string) error {
 		return err
 	}
 	aiViewed.path, aiViewed.start = path, time.Now()
+	viewerAutoFrame(path)
+	catViewer.rating.reveal(catViewer.window)
 	user.NewProc("ShowWindow").Call(catViewer.window, 5)
 	user.NewProc("SetForegroundWindow").Call(catViewer.window)
 	user.NewProc("SetFocus").Call(catViewer.window)
 	return nil
 }
 func prepareCatalogViewer(path string, bounds rect) error {
-	name, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		return err
+	if privateMode() || vaultLocked() || vaultHidden(path) || !privacyLocalPath(path) {
+		return errLocalOnly
 	}
 	closePhotoViewer()
-	if err = registerCatalogViewer(); err != nil {
+	if err := registerCatalogViewer(); err != nil {
 		return err
 	}
 	token, err := initGraphics()
@@ -116,18 +118,14 @@ func prepareCatalogViewer(path string, bounds rect) error {
 		return err
 	}
 	catViewer.token = token
-	rc, _, _ := catLoad.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&catViewer.image)))
-	if rc != 0 {
+	img, err := renderOpen(path, true)
+	if err != nil {
 		releaseCatalogViewer()
-		return fmt.Errorf(tr("无法显示图片 (%d)"), rc)
+		return err
 	}
+	catViewer.image = img.h
 	v := &catViewer.canvas
-	catWidth.Call(catViewer.image, uintptr(unsafe.Pointer(&v.imageW)))
-	catHeight.Call(catViewer.image, uintptr(unsafe.Pointer(&v.imageH)))
-	if v.imageW <= 0 || v.imageH <= 0 || int64(v.imageW)*int64(v.imageH) > 160_000_000 {
-		releaseCatalogViewer()
-		return fmt.Errorf("%s", tr("图片尺寸无效或过大"))
-	}
+	v.imageW, v.imageH = int32(img.size.w), int32(img.size.h)
 	v.reset(bounds.Right-bounds.Left, bounds.Bottom-bounds.Top)
 	hwnd, err := createWindow(0x88, catalogViewerClass, "图片预览", wsPopup, bounds.Left, bounds.Top, v.w, v.h, 0, 0)
 	if err != nil {
@@ -135,6 +133,7 @@ func prepareCatalogViewer(path string, bounds rect) error {
 		return err
 	}
 	catViewer.window = hwnd
+	catViewer.rating.start(path)
 	return nil
 }
 func closePhotoViewer() {
@@ -143,7 +142,7 @@ func closePhotoViewer() {
 	}
 }
 func releaseCatalogViewer() {
-	if catViewer.dragging {
+	if catViewer.dragging || catViewer.rating.sliding {
 		user.NewProc("ReleaseCapture").Call()
 	}
 	if catViewer.image != 0 {
@@ -155,6 +154,7 @@ func releaseCatalogViewer() {
 	catViewer.window, catViewer.token, catViewer.image = 0, 0, 0
 	catViewer.dragging = false
 	catViewer.canvas = catViewport{}
+	catViewer.rating = viewerRating{}
 }
 
 // Clip the source rectangle before scaling. At 32x zoom the backing bitmap
@@ -206,6 +206,7 @@ func paintCatalogViewer(hwnd uintptr) {
 		box(mem, rect{0, 0, int32(w), int32(h)}, ink, ink, 0)
 		label(mem, rect{0, 0, int32(w), int32(h)}, err.Error()+tr("，按 Esc 返回"), font, white, 1)
 	}
+	catViewer.rating.paint(mem)
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
 }
 
@@ -213,6 +214,9 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	v := &catViewer.canvas
 	p := point{int32(int16(l)), int32(int16(l >> 16))}
 	refresh := func() { user.NewProc("InvalidateRect").Call(hwnd, 0, 0) }
+	if hwnd == catViewer.window && catViewer.rating.event(hwnd, msg, w, p) {
+		return 0
+	}
 	switch msg {
 	case wmPaint:
 		paintCatalogViewer(hwnd)
@@ -227,7 +231,7 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		switch w {
 		case 27:
 			closePhotoViewer()
-		case 32, '0':
+		case 32:
 			v.reset(v.w, v.h)
 			refresh()
 		}
@@ -257,7 +261,8 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x215:
 		catViewer.dragging = false
 	case wmDestroy:
-		if aiViewed.path != "" && !privateMode() && time.Since(aiViewed.start) >= 12*time.Second {
+		user.NewProc("KillTimer").Call(hwnd, ratingTimer)
+		if aiViewed.path != "" && !catViewer.rating.edited && !vaultLocked() && !privateMode() && time.Since(aiViewed.start) >= 12*time.Second {
 			_ = aiPrefer(aiViewed.path, 2)
 		}
 		aiViewed.path = ""
@@ -267,4 +272,35 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return val
 	}
 	return 0
+}
+
+func (v *catViewport) cover() float64 {
+	sx, sy := float64(v.w)/float64(v.imageW), float64(v.h)/float64(v.imageH)
+	return max(sx, sy) / min(sx, sy)
+}
+func (v *catViewport) setFrame(frame subjectFrame) {
+	v.reset(v.w, v.h)
+	if frame.to != (renderSize{int(v.w), int(v.h)}).box() || frame.from.w < 1 || frame.from.h < 1 {
+		return
+	}
+	v.zoom = min(32., v.cover())
+	w, h := v.size()
+	v.x = float64(v.w)/2 - (float64(frame.from.x)+float64(frame.from.w)/2)*w/float64(v.imageW)
+	v.y = float64(v.h)/2 - (float64(frame.from.y)+float64(frame.from.h)/2)*h/float64(v.imageH)
+	v.keepVisible()
+}
+func viewerAutoFrame(path string) {
+	v := &catViewer.canvas
+	img := renderBitmap{catViewer.image, renderSize{int(v.imageW), int(v.imageH)}}
+	size := renderSize{int(v.w), int(v.h)}
+	v.setFrame(adaptiveFrame(path, img, size))
+}
+func viewerToggleFit() {
+	v := &catViewer.canvas
+	if v.zoom > 1.0001 {
+		v.reset(v.w, v.h)
+		return
+	}
+	from, to := renderLayout(renderSize{int(v.imageW), int(v.imageH)}, renderSize{int(v.w), int(v.h)}, "fill")
+	v.setFrame(subjectFrame{from, to})
 }

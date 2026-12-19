@@ -384,7 +384,7 @@ func aiOrder(paths []string) []string {
 			continue
 		}
 		p := tasteInterest(tasteFor(r.AutoTags), nil, r.Digest, aiInterest(r.AutoTags, weights))
-		score := aiMix(*r.AI, p)
+		score := personalizedScore(r.Digest, aiMix(*r.AI, p))
 		rank = append(rank, ranked{path, aiRank(mode, path, day, score, p, r.Plays), portraitMatch(r.AutoTags, weights, p), portraitNovel(r.Plays, score, p)})
 	}
 	c.mu.RUnlock()
