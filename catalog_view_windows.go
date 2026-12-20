@@ -103,6 +103,9 @@ func viewPhoto(path string) error {
 	return viewPhotoAt(path, catFullScreen())
 }
 func viewPhotoAt(path string, bounds rect) error {
+	if catViewer.window != 0 && !mayExitViewer(catViewer.window) {
+		return nil
+	}
 	if err := prepareCatalogViewer(path, bounds); err != nil {
 		return err
 	}
@@ -155,6 +158,30 @@ func prepareCatalogViewer(path string, bounds rect) error {
 	}
 	return nil
 }
+
+var confirmRatingDiscard = albumConfirm
+
+// Prompt on explicit navigation only. A privacy lock must always be able
+// to destroy the window immediately, even while a prompt is open.
+func mayExitViewer(h uintptr) bool {
+	if h != catViewer.window {
+		return false
+	}
+	v := &catViewer.rating
+	if !v.changed() || privateMode() || vaultLocked() {
+		return true
+	}
+	path := v.path
+	discard := confirmRatingDiscard(h, fmt.Sprintf(tr("评分 %d 尚未保存。放弃修改并退出吗？\n选择“否”返回，按回车或点击“保存评分”。"), v.value))
+	return discard && h == catViewer.window && v.path == path
+}
+
+func requestViewerExit(h uintptr) {
+	if mayExitViewer(h) {
+		closePhotoViewer()
+	}
+}
+
 func closePhotoViewer() {
 	if catViewer.window != 0 {
 		user.NewProc("DestroyWindow").Call(catViewer.window)
@@ -245,14 +272,14 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x100:
 		switch w {
 		case 27:
-			closePhotoViewer()
+			requestViewerExit(hwnd)
 		case 32:
 			catViewer.frame.notice = ""
 			v.reset(v.w, v.h)
 			refresh()
 		}
 	case 0x203, wmClose:
-		closePhotoViewer()
+		requestViewerExit(hwnd)
 	case 0x20a:
 		catViewer.frame.notice = ""
 		user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&p)))

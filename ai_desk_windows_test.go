@@ -315,6 +315,53 @@ func TestAIStudioQueryIntegration(t *testing.T) {
 	}
 	press := func(id uintptr) { send(u.controls[id], 0xf5, 0, 0) }
 	wait(12)
+	// A user rating must take effect even if the full-screen viewer was
+	// opened over the tag editor. Preserve the draft until the user returns.
+	u.selectCard(4)
+	target := u.cards[4].Item.Path
+	u.cards[4].Score = 88
+	press(adInspect)
+	setText(u.controls[adManual], "尚未提交")
+	if err := prepareCatalogViewer(target, rect{-18000, -18000, -17040, -17360}); err != nil {
+		t.Fatal(err)
+	}
+	defer closePhotoViewer()
+	view := catViewer.window
+	send(view, 0x100, '4', 0)
+	send(view, 0x100, '0', 0)
+	if u.cards[u.pick].Rated || !catViewer.rating.changed() {
+		t.Fatal("typed score applied before explicit save")
+	}
+	send(view, 0x100, 13, 0)
+	if card := u.cards[u.pick]; !card.Rated || card.Score != 40 || card.Original != 88 || card.Preference != 40 || editText(u.controls[adManual]) != "尚未提交" {
+		t.Fatal("stale detail or lost tags", card.Score, catViewer.rating.notice)
+	}
+	send(view, 0x100, 27, 0)
+	press(adInspect)
+	wait(11)
+	if slices.ContainsFunc(u.cards, func(c aiCard) bool { return c.Item.Path == target }) {
+		t.Fatal("low rating still in daily picks")
+	}
+	u.query("score", "")
+	wait(12)
+	u.selectCard(slices.IndexFunc(u.cards, func(c aiCard) bool { return c.Item.Path == target }))
+	if u.cards[u.pick].Score != 40 || !u.cards[u.pick].Rated {
+		t.Fatal("manual search lost the score")
+	}
+	source, ok := ratingSource(target)
+	if !ok || savePhotoRating(target, source, 98, false) != nil {
+		t.Fatal("rerating")
+	}
+	wait(12)
+	if u.cards[u.pick].Item.Path != target || u.cards[u.pick].Score != 98 {
+		t.Fatal("selection changed during rerank")
+	}
+	if err := savePhotoRating(target, source, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	wait(12)
+	press(adDaily)
+	wait(12)
 	i := slices.IndexFunc(u.cards, func(card aiCard) bool { return card.Item.Path == paths[0] })
 	if i < 0 {
 		t.Fatal("missing source")

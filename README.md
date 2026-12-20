@@ -1,8 +1,8 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 正式版 2.0.1**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
+**Windows x64 正式版 2.0.2**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
-[下载最新版](https://github.com/tymfr/WallpaperFlow/releases/latest) · [2.0.1 安装包与便携包校验](https://github.com/tymfr/WallpaperFlow/releases/tag/v2.0.1)
+[下载最新版](https://github.com/tymfr/WallpaperFlow/releases/latest) · [2.0.2 安装包与便携包校验](https://github.com/tymfr/WallpaperFlow/releases/tag/v2.0.2)
 
 Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。当前版本未签名，下载后请按发布页说明核对 SHA-256。可选 AI 模型需另行获取。
 
@@ -10,7 +10,9 @@ Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运�
 
 WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos across monitors and virtual desktops, curate a local library, and optionally enable on-device AI search and scoring.
 
-## 2.0.1 总览双击全屏修复
+## 2.0.2 个人评分与全屏预览修复
+
+在全屏预览中按回车或点「保存评分」后，工作台会重新评估推荐。个人评分低于 60 分的图片自动退出每日精选、猜你喜欢、探索发现和今日画报等主动推荐。原图及同内容副本仍可在图库或搜索中查看。改到 60 分及以上或恢复原分后，可再次参与排序。
 
 在「桌面总览」双击任意一张大图，预览会在双击所在的显示器全屏打开。双屏和三屏同览也按此规则显示。单击仍选中对应壁纸，按 Esc 返回。图片顶部也可双击，鼠标轻微移动时会按系统双击时间补充识别。
 
@@ -34,7 +36,7 @@ WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos acr
 ## 1.2.3 全屏看图与个人评分
 
 - 双击桌面总览中的图片，在鼠标所在屏幕查看原图。多屏时双击哪张就打开哪张。滚轮缩放、拖动平移，F 切换铺满和完整显示，空格恢复完整画面。H 隐藏或显示工具栏。按 Esc 或双击画面返回。
-- 用滑块、数字键或方向键调整 0–100 分，回车或点击「保存评分」。原 AI 分保留，尚未分析时以画质分作参考。总览中「我」代表手动评分。点击「恢复原分」或按 R 撤销个人打分。未保存时退出会放弃改动。
+- 用滑块、数字键或方向键调整 0–100 分，回车或点击「保存评分」。原 AI 分保留，尚未分析时以画质分作参考。总览中「我」代表手动评分。点击「恢复原分」或按 R 撤销个人打分。未保存就退出时会提醒，选择“否”可继续修改。
 - 「偏好设置 → 显示方式 → 横图随系统，竖图适配」沿用原「人像完整显示」选项。普通轮换的横图由 Windows 直接显示。建议在 Windows 选择「填充」，按原比例铺满。长宽比不匹配时屏幕边缘可能省略一部分画面。竖图完整显示，空白位置用同图虚化填充。跨屏全景另有独立构图。
 
 ## 1.2 新功能
@@ -67,7 +69,7 @@ cd WallpaperFlow
 
 ## 安装和首次使用
 
-1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-2.0.1-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](release.md)。
+1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-2.0.2-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](release.md)。
 2. 安装完成后点击“打开拾景，设置第一张壁纸”，也可稍后从开始菜单打开。已有配置会直接沿用。要重新体验引导，请打开“轮换设置 → 初始向导”。
 3. 程序常驻系统托盘。点山景图标显示主窗口。点选一块屏幕，随后点大图右上角的爱心。右键托盘图标可只换一屏、锁定、收藏或切换到安全壁纸。
 4. 免安装时解压 `WallpaperFlow-portable.zip` 到可写目录再启动 `PhotoRotator.exe`。便携模式将设置保存在相邻的 Data 目录。不要同时启动两个版本。

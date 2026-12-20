@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='修复桌面总览双击偶尔无响应，多屏预览在双击所在屏幕全屏打开。'
+ [string]$Notes='修复双击全屏与个人评分刷新，低于 60 分退出主动推荐，未保存退出时提醒。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

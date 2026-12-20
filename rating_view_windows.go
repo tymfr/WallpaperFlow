@@ -49,6 +49,18 @@ func (v *viewerRating) reveal(h uintptr) {
 func (v *viewerRating) start(path string) {
 	*v = viewerRating{path: path}
 	v.source, v.ready = ratingSource(path)
+	// Studio can include visual similarity in the score. Retain the number
+	// the user actually opened, without replacing a previous correction.
+	if u := studio; v.ready && u != nil && u.pick >= 0 && u.pick < len(u.cards) {
+		card := u.cards[u.pick]
+		if !card.Rated && card.Item.Path == path && v.source.AI {
+			if _, saved := personalRating(v.source.Digest); !saved {
+				if item, ok := catalogLookup(path); ok && item.Thumb == card.Item.Thumb {
+					v.source.Score, v.source.Original = card.Score, card.Score
+				}
+			}
+		}
+	}
 	v.value = v.source.Score
 }
 func (v *viewerRating) save(h uintptr, reset bool) {
@@ -68,6 +80,8 @@ func (v *viewerRating) save(h uintptr, reset bool) {
 		if reset {
 			v.value = v.source.Original
 			v.notice = tr("已恢复原分")
+		} else if v.value < recommendMinRating {
+			v.notice = tr("个人评分低于 60 分，已退出主动推荐")
 		} else {
 			v.notice = tr("已保存，后续推荐会参考你的评分")
 		}
@@ -112,7 +126,7 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 	case 0x201, 0x203:
 		v.reveal(h)
 		if r.exit.contains(p) {
-			closePhotoViewer()
+			requestViewerExit(h)
 			return true
 		}
 		if r.fit.contains(p) {
@@ -288,7 +302,7 @@ func (v *viewerRating) paint(dc uintptr) {
 	if info == "" {
 		info = tr("拖动或键入评分  ·  回车保存  ·  B 偏好反馈  ·  H 隐藏")
 		if v.changed() {
-			info = tr("未保存 · 回车保存，Esc 放弃并返回")
+			info = tr("未保存 · 按回车或点击保存评分")
 		}
 	}
 	label(dc, rect{x + 18, y + 85, x + 62, y + 109}, "0", smallFont, dim, 1)
@@ -299,10 +313,14 @@ func (v *viewerRating) paint(dc uintptr) {
 func init() {
 	for zh, en := range map[string]string{
 		"铺满屏幕": "Fill", "我的评分": "My score", "保存评分": "Save", "恢复原分": "Reset", "评分已保存": "Saved", "已恢复原分": "Original restored",
-		"已保存，后续推荐会参考你的评分":                      "Saved for future recommendations",
-		"拖动或键入评分  ·  回车保存  ·  B 偏好反馈  ·  H 隐藏": "Drag or type   ·   Enter to save   ·   B feedback   ·   H to hide",
-		"未保存 · 回车保存，Esc 放弃并返回":                 "Unsaved   ·   Enter to save   ·   Esc to discard",
-		"暂时无法评分": "Rating unavailable", "暂无可评分的图库记录": "No indexed photo available for rating",
+		"已保存，后续推荐会参考你的评分":                             "Saved for future recommendations",
+		"拖动或键入评分  ·  回车保存  ·  B 偏好反馈  ·  H 隐藏":        "Drag or type   ·   Enter to save   ·   B feedback   ·   H to hide",
+		"未保存 · 按回车或点击保存评分":                            "Unsaved   ·   Press Enter or click Save",
+		"评分 %d 尚未保存。放弃修改并退出吗？\n选择“否”返回，按回车或点击“保存评分”。": "Rating %d has not been saved. Discard and exit?\nChoose No to return, then press Enter or click Save.",
+		"个人评分低于 60 分，已退出主动推荐":                         "Your rating is below 60. Removed from recommendations.",
+		"评分已更新，返回后重新排序":                               "Rating updated. Results will refresh when you return.",
+		"我的评分 %d  ·  原 AI %d":                         "My score %d  ·  Original AI %d",
+		"暂时无法评分":                                      "Rating unavailable", "暂无可评分的图库记录": "No indexed photo available for rating",
 		"图片已变化，请重新打开": "Photo changed. Open it again.", "保存失败，请重试": "Could not save. Try again.",
 		"我  %d": "Me  %d",
 	} {

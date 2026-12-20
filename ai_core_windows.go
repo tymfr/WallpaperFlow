@@ -41,6 +41,7 @@ type aiResult struct {
 	HasNima                                                                 bool
 }
 type aiCard struct {
+	Original                                                                int
 	Rated                                                                   bool
 	Absolute, Rank, Total, Personal                                         int
 	TopPercent                                                              float64

@@ -199,7 +199,7 @@ func journalCollect(ctx context.Context, req journalRequest) (journalIssue, erro
 		}
 		r := *row
 		c.mu.RUnlock()
-		if vaultHidden(r.Path) || sensitivePending(r.Digest) || feedbackBlocked(r.Digest) || !pathUnder(r.Path, req.dirs) {
+		if vaultHidden(r.Path) || sensitivePending(r.Digest) || skipRecommendation(r.Digest) || !pathUnder(r.Path, req.dirs) {
 			continue
 		}
 		taste := tasteInterest(model, nil, r.Digest, aiInterest(r.AutoTags, preferences))

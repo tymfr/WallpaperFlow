@@ -15,7 +15,7 @@ const pairPalette = pairExplore + 1
 // Called with the catalog read lock held. Keep the weakest color match
 // relevant on the third (or later) display instead of pairing to #1 only.
 func pairGroupScore(mode, slot int, chosen photoSet, c *localCatalog, first, item *catalogRow) int {
-	if item == nil || feedbackBlocked(item.Digest) || sensitivePending(item.Digest) {
+	if item == nil || skipRecommendation(item.Digest) || sensitivePending(item.Digest) {
 		return 0
 	}
 	if mode != pairPalette {

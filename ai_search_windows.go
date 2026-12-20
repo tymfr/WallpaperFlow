@@ -127,6 +127,7 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 	v.Score = aiMix(*m, interest)
 	if rating, ok := personalRating(r.Digest); ok {
 		v.Score = rating.Score
+		v.Original = rating.Original
 		v.Rated = true
 	}
 	v.Absolute = (30*m.Aesthetic + 15*m.Technical + 15*m.Fit + 10*(m.Composition+m.Color+m.Clean) + 45) / 90
@@ -173,6 +174,14 @@ type aiHit struct {
 	rank                 float64
 	preference           int
 	match, fresh, source int
+}
+
+func proactiveQuery(mode string) bool {
+	switch mode {
+	case "daily", "like", "explore", "portrait", "elite", "top1", "top100", "best", "best5", "best20":
+		return true
+	}
+	return false
 }
 
 func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
@@ -250,6 +259,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 	keys := slices.Clone(c.paths)
 	c.mu.RUnlock()
 	var hits []aiHit
+	proactive := proactiveQuery(mode)
 	for _, key := range keys {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -282,6 +292,9 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		score := personalizedScore(r.Digest, aiMix(*r.AI, p))
 		scores[max(0, min(100, score))]++
 		total++
+		if proactive && belowRecommendationFloor(r.Digest) {
+			continue
+		}
 		if mode == "portrait" && !portraitTag(r.AutoTags) && !portraitTag(r.Tags) {
 			continue
 		}
@@ -392,7 +405,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		c.mu.RLock()
 		r := c.rows[hit.key]
-		if r == nil || r.AI == nil || r.Digest != hit.digest || feedbackBlocked(hit.digest) {
+		if r == nil || r.AI == nil || r.Digest != hit.digest || feedbackBlocked(hit.digest) || proactive && belowRecommendationFloor(hit.digest) {
 			c.mu.RUnlock()
 			continue
 		}

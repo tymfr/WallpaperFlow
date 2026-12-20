@@ -79,7 +79,7 @@ func dailyVisible(path string) bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	r := c.rows[catKey(path)]
-	return r == nil || !feedbackBlocked(r.Digest) && !sensitivePending(r.Digest) && !r.Broken
+	return r == nil || !skipRecommendation(r.Digest) && !sensitivePending(r.Digest) && !r.Broken
 }
 
 type dailyPools [4]journalPool
@@ -166,7 +166,7 @@ func dailyPrivateOrder(paths []string) []string {
 	c.mu.RLock()
 	for _, path := range paths {
 		r := c.rows[catKey(path)]
-		if r == nil || r.Broken || r.HealthMark || r.Snooze > now.Unix() || vaultHidden(path) || sensitivePending(r.Digest) || feedbackBlocked(r.Digest) {
+		if r == nil || r.Broken || r.HealthMark || r.Snooze > now.Unix() || vaultHidden(path) || sensitivePending(r.Digest) || skipRecommendation(r.Digest) {
 			continue
 		}
 		personal := dnaMatch(r.Digest, r.AutoTags, tasteInterest(tasteFor(r.AutoTags), nil, r.Digest, aiInterest(r.AutoTags, weights)))

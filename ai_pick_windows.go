@@ -116,6 +116,10 @@ func (r *jobRecord) scorePick(s jobSpec) {
 	}
 	if s.AI == pickPortrait || s.AI == pickPersonal {
 		p.Score = personalizedScore(r.Digest, p.Score)
+		if belowRecommendationFloor(r.Digest) {
+			r.Reason, r.Error = resultReject, "个人评分低于 60 分"
+			return
+		}
 	}
 	if _, rated := personalRating(r.Digest); !rated && (s.AI == pickPortrait || s.AI == pickPersonal) && p.Parts[6] <= 22 {
 		r.Reason = resultReject

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -172,7 +173,25 @@ func archiveCollect(base string, c *localCatalog) (archiveEnvelope, error) {
 	}
 	return archiveSeal(data)
 }
+
+var archiveWriteMu sync.Mutex
+
+func nextArchiveName(now time.Time, names []string) string {
+	const layout = "20060102-150405.000000000"
+	// The Windows clock can return the same tick for two consecutive
+	// backups. Preserve both, including the backup made before a restore.
+	if len(names) > 0 {
+		last, err := time.Parse(layout, strings.TrimSuffix(names[0], ".json"))
+		if err == nil && !now.After(last) {
+			now = last.Add(time.Nanosecond)
+		}
+	}
+	return now.UTC().Format(layout) + ".json"
+}
+
 func archiveWrite(base string, c *localCatalog, keep int, manual bool) (string, error) {
+	archiveWriteMu.Lock()
+	defer archiveWriteMu.Unlock()
 	dir, err := archiveFolder(base, true)
 	if err != nil {
 		return "", err
@@ -187,7 +206,7 @@ func archiveWrite(base string, c *localCatalog, keep int, manual bool) (string, 
 			return names[0], nil
 		}
 	}
-	name := time.Now().UTC().Format("20060102-150405.000000000") + ".json"
+	name := nextArchiveName(time.Now(), names)
 	if err = atomicJSON(filepath.Join(dir, name), a); err != nil {
 		return "", err
 	}

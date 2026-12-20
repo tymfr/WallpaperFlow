@@ -281,6 +281,9 @@ func studioGrade(c aiCard) string {
 	return aiGrade(c.Score)
 }
 func studioRanking(c aiCard) string {
+	if c.Rated {
+		return fmt.Sprintf(tr("我的评分 %d  ·  原 AI %d"), c.Score, c.Original)
+	}
 	if c.Total <= 0 {
 		return studioTags(c.Tags)
 	}

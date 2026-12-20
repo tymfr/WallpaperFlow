@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.0.2", []string{"个人评分低于 60 分时退出主动推荐。", "保存评分后更新工作台，退出前提醒未保存的修改。", "修复短时间连续备份可能重名的问题。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.0.1", []string{"修复总览中双击图片偶尔无响应的问题。", "多屏同览时，在双击所在的屏幕全屏查看。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.0.0", []string{"个人审美 3.0、新增分项反馈和盲测评估。", "私人精选、多屏组合与图库对比。", "虚拟甄选、隐私控制与增量更新。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.8.0", []string{"新增审美 DNA、每日训练与可清除的加密轮廓偏好。", "甄选分组、自然语言相册和图库迁移。", "多屏搭配、单图构图记忆与密码备份。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -89,6 +90,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"个人评分低于 60 分时退出主动推荐。":           "Photos you rate below 60 leave recommendations.",
+		"保存评分后更新工作台，退出前提醒未保存的修改。":       "Refresh ratings on save and confirm before discarding edits.",
+		"修复短时间连续备份可能重名的问题。":             "Prevent successive backups from sharing a name.",
 		"修复总览中双击图片偶尔无响应的问题。":            "Fixed missed double-clicks on photos in the overview.",
 		"多屏同览时，在双击所在的屏幕全屏查看。":           "Open photos full screen on the monitor where you double-click.",
 		"个人审美 3.0、新增分项反馈和盲测评估。":         "Taste 3.0 with targeted feedback and blind evaluation.",

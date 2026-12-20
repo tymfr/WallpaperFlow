@@ -26,7 +26,7 @@ func (b *pickBreakdown) add(r jobRecord) {
 			b.Blur++
 		case strings.Contains(r.Error, "水印"):
 			b.Marks++
-		case strings.Contains(r.Error, "审美") || strings.Contains(r.Error, "屏蔽"):
+		case strings.Contains(r.Error, "审美") || strings.Contains(r.Error, "屏蔽") || strings.Contains(r.Error, "个人评分"):
 			b.Preference++
 		case r.Error == pickQuota:
 			b.Limit++

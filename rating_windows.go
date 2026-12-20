@@ -14,6 +14,19 @@ type photoRating struct {
 	AI, Portrait    bool
 }
 
+const recommendMinRating = 60
+
+// A personal veto applies to recommendations, never to explicit library
+// access. Use the digest so that copies share the same decision.
+func belowRecommendationFloor(digest string) bool {
+	r, ok := personalRating(digest)
+	return ok && r.Score < recommendMinRating
+}
+
+func skipRecommendation(digest string) bool {
+	return feedbackBlocked(digest) || belowRecommendationFloor(digest)
+}
+
 func personalRating(digest string) (photoRating, bool) {
 	if m := activeTaste.Load(); m != nil {
 		r, ok := m.ratings[digest]
@@ -176,8 +189,26 @@ func savePhotoRating(path string, source photoRating, score int, remove bool) er
 		return errors.New(tr("保存失败，请重试"))
 	}
 	c.revision.Add(1)
-	if studio != nil && studio.tab <= adSearch && studio.mode != "" && !studio.editing {
-		studio.query(studio.mode, studio.param)
+	if studio != nil && studio.tab <= adSearch && studio.mode != "" {
+		studio.ratingChanged(source.Digest)
+	}
+	if journal != nil && journal.build == nil {
+		journal.openPage(journal.section)
+	}
+	if belowRecommendationFloor(source.Digest) && (aiPlayingMode() != "" || prefs.Recommend) {
+		// Remove already reserved previews too. The current wallpaper,
+		// manual history and explicit locks stay under the user's control.
+		c.mu.RLock()
+		low := func(p string) bool {
+			row := c.rows[catKey(p)]
+			return row != nil && row.Digest == source.Digest
+		}
+		for _, list := range allLists() {
+			list.trimPending(func(set photoSet) bool { return slices.ContainsFunc(set, low) })
+			list.queue = slices.DeleteFunc(list.queue, low)
+			list.seed = slices.DeleteFunc(list.seed, low)
+		}
+		c.mu.RUnlock()
 	}
 	refreshPanel()
 	return nil

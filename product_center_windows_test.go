@@ -94,6 +94,16 @@ func TestCacheBudgetPreservesSourceAndMetadata(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+func TestBackupSameClockTick(t *testing.T) {
+	now := time.Unix(123, 999999999)
+	first := nextArchiveName(now, nil)
+	second := nextArchiveName(now, []string{first})
+	third := nextArchiveName(now, []string{second, first})
+	if first >= second || second >= third || len(first) != len(third) {
+		t.Fatal("backup name collision")
+	}
+}
+
 func TestScheduledArchiveRoundTrip(t *testing.T) {
 	deskSession(t)
 	if e := current.save(); e != nil {

@@ -362,7 +362,7 @@ func aiPairChoice(mode, slot int, chosen, shown photoSet, paths []string) int {
 			continue
 		}
 		it := c.rows[catKey(p)]
-		if it == nil || it.Broken || feedbackBlocked(it.Digest) {
+		if it == nil || it.Broken || skipRecommendation(it.Digest) {
 			continue
 		}
 		if it.Digest != "" && slices.ContainsFunc(chosen, func(other string) bool {
@@ -400,13 +400,16 @@ func aiRank(mode, path, day string, score, interest, plays int) int {
 func aiOrder(paths []string) []string {
 	mode := aiPlayingMode()
 	c := catalogLive.Load()
-	if mode == "" || c == nil {
+	if c == nil || mode == "" && !prefs.Recommend {
 		return paths
 	}
-	if len(tasteCurrent().Blocked) > 0 {
+	if f := tasteCurrent(); len(f.Blocked) > 0 || len(f.Ratings) > 0 {
 		c.mu.RLock()
-		paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { r := c.rows[catKey(p)]; return r != nil && feedbackBlocked(r.Digest) })
+		paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { r := c.rows[catKey(p)]; return r != nil && skipRecommendation(r.Digest) })
 		c.mu.RUnlock()
+	}
+	if mode == "" {
+		return paths
 	}
 	weights := aiProfile()
 	day := time.Now().Format(time.DateOnly)

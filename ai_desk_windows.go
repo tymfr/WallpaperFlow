@@ -116,6 +116,9 @@ type studioUI struct {
 	cards               []aiCard
 	mode, param, notice string
 	pick                int
+	restorePath         string
+	restoreIndex        int
+	ratingDirty         bool
 	status              aiState
 	ready               [3]bool
 	categories          map[string][]string
@@ -425,6 +428,7 @@ func (u *studioUI) selectCard(index int) {
 }
 func (u *studioUI) setTab(tab uintptr) {
 	u.stopQuery()
+	u.ratingDirty = false
 	u.tab = tab
 	u.editing = false
 	u.notice = ""
@@ -487,6 +491,7 @@ func (u *studioUI) pollSoon() {
 // channel, so even a canceled native inference can't overwrite a newer view.
 func (u *studioUI) query(mode, text string) {
 	u.stopQuery()
+	u.restorePath, u.restoreIndex, u.ratingDirty = "", 0, false
 	u.mode, u.param = mode, text
 	u.cards = nil
 	u.notice = ""
@@ -525,6 +530,43 @@ func (u *studioUI) query(mode, text string) {
 	u.pollSoon()
 	u.redraw()
 }
+
+// Preserve the same photo across a re-sort, or stay near its old position
+// when it no longer qualifies. Do not discard unsaved edits in the tag editor.
+func (u *studioUI) refreshRatings() {
+	path, index := "", u.pick
+	if index >= 0 && index < len(u.cards) {
+		path = u.cards[index].Item.Path
+	}
+	u.query(u.mode, u.param)
+	u.restorePath, u.restoreIndex = path, index
+}
+
+func (u *studioUI) ratingChanged(digest string) {
+	if u.editing && len(u.cards) > 0 {
+		u.ratingDirty = true
+		card := &u.cards[u.pick]
+		if r, ok := ratingSource(card.Item.Path); ok && r.Digest == digest {
+			_, card.Rated = personalRating(digest)
+			card.Score, card.Original = r.Score, r.Original
+			card.Total, card.Selection = 0, ""
+			if card.Rated {
+				card.Personal, card.Preference = r.Score, r.Score
+			} else {
+				card.Personal = aiAffinity(card.Tags)
+				card.Preference = card.Personal
+			}
+			card.Reason = "评分已更新，返回后重新排序"
+		}
+		u.redraw()
+	} else {
+		u.refreshRatings()
+	}
+	if belowRecommendationFloor(digest) {
+		u.notice = tr("个人评分低于 60 分，已退出主动推荐")
+	}
+}
+
 func (u *studioUI) pollResults() {
 	changed := u.thumbs.changed()
 	select {
@@ -534,6 +576,12 @@ func (u *studioUI) pollResults() {
 			u.notice = galleryError(result.err)
 		} else {
 			u.cards = result.cards
+			if u.restorePath != "" && len(u.cards) > 0 {
+				u.pick = slices.IndexFunc(u.cards, func(c aiCard) bool { return c.Item.Path == u.restorePath })
+				if u.pick < 0 {
+					u.pick = min(u.restoreIndex, len(u.cards)-1)
+				}
+			}
 		}
 		u.syncSelection()
 		changed = true
@@ -626,6 +674,9 @@ func (u *studioUI) action(id uintptr) error {
 		if u.editing {
 			u.editing = false
 			u.layout()
+			if u.ratingDirty {
+				u.refreshRatings()
+			}
 			return nil
 		}
 		closeAIDesk()
@@ -696,6 +747,8 @@ func (u *studioUI) action(id uintptr) error {
 		u.editing = !u.editing
 		if u.editing {
 			u.loadTagEditor()
+		} else if u.ratingDirty {
+			u.refreshRatings()
 		}
 		u.layout()
 	case adCorrectSave, adManualSave:

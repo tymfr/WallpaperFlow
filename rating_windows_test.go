@@ -32,7 +32,7 @@ func TestRatingLearning(t *testing.T) {
 	}
 	initial := *a.AI
 	get := func(r *catalogRow) aiCard {
-		cards, e := aiQuery(context.Background(), "like", "")
+		cards, e := aiQuery(context.Background(), "score", "")
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -201,7 +201,24 @@ func TestRatingFullscreen(t *testing.T) {
 	if v.value != 100 {
 		t.Fatal("typing 100")
 	}
+	confirm := confirmRatingDiscard
+	defer func() { confirmRatingDiscard = confirm }()
+	calls := 0
+	confirmRatingDiscard = func(owner uintptr, prompt string) bool {
+		if owner != h || prompt == "" {
+			t.Fatal("wrong prompt")
+		}
+		calls++
+		return calls == 4
+	}
 	key(27)
+	send(h, wmClose, 0, 0)
+	send(h, 0x203, 1, pack(320, 200))
+	if calls != 3 || catViewer.window != h || !v.changed() {
+		t.Fatal("cancel should retain unsaved input", calls)
+	}
+	exit := v.layout().exit
+	send(h, 0x201, 1, pack(exit.Left+4, exit.Top+4))
 	if _, ok = personalRating(a.Digest); ok || catViewer.window != 0 {
 		t.Fatal("escape saved an edit")
 	}
@@ -243,5 +260,56 @@ func TestCoverWithHeadProtection(t *testing.T) {
 	w, h := v.size()
 	if w < 479.99 || h < 269.99 || v.y < -.5 {
 		t.Fatal("viewer framing", v)
+	}
+}
+
+func TestPersonalRatingRecommendationFloor(t *testing.T) {
+	c := ratingFixture(t)
+	a, copyOfA := c.rows[c.paths[0]], c.rows[c.paths[6]]
+	src, ok := ratingSource(a.Path)
+	if !ok || src.Digest != copyOfA.Digest {
+		t.Fatal("fixture")
+	}
+	src.Original = 88
+	src.Score = 88
+	prefs.Recommend = true
+	other := c.rows[c.paths[1]].Path
+	wall = &playlist{queue: []string{copyOfA.Path, other}, pending: photoSet{a.Path}, future: []photoSet{{other}}, shown: photoSet{other}}
+	for _, n := range []int{40, 0, 59, 60, 95} {
+		if e := savePhotoRating(a.Path, src, n, false); e != nil {
+			t.Fatal(e)
+		}
+		tasteStop()
+		tasteStart()
+		want := n >= 60
+		for _, mode := range []string{"daily", "like", "explore", "top100", "search", "score"} {
+			cards, e := aiQuery(context.Background(), mode, "")
+			if e != nil {
+				t.Fatal(e)
+			}
+			got := 0
+			for _, card := range cards {
+				if card.Item.Path != a.Path && card.Item.Path != copyOfA.Path {
+					continue
+				}
+				got++
+				if !card.Rated || card.Score != n || card.Original != 88 || card.Personal != n {
+					t.Fatal("personal score mismatch", mode, n, card.Score, card.Original)
+				}
+			}
+			if (got != 0) != (want || mode == "score" || mode == "search") {
+				t.Fatal("eligibility", mode, n, got)
+			}
+		}
+		paths := []string{a.Path, copyOfA.Path, other}
+		if dailyVisible(a.Path) != want || slices.Contains(aiOrder(paths), a.Path) != want || slices.Contains(dailyPrivateOrder(paths), a.Path) != want {
+			t.Fatal("stale recommendation", n)
+		}
+		if !want && (len(wall.pending) > 0 || len(wall.future) > 0 || slices.Contains(wall.queue, copyOfA.Path) || !allowed(a.Path)) {
+			t.Fatal("queue or explicit access")
+		}
+	}
+	if e := savePhotoRating(a.Path, src, 0, true); e != nil || !dailyVisible(a.Path) {
+		t.Fatal("reset", e)
 	}
 }
