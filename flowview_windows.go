@@ -22,6 +22,7 @@ const (
 var hero = rect{201, 66, 939, 434}
 
 type flowView struct {
+	press                  overviewPress
 	hidden                 bool
 	pair, focus, timing    bool
 	hot                    uintptr
@@ -35,6 +36,7 @@ var flow flowView
 // Only the UI goroutine owns these frames. In-flight decoders publish to
 // their own buffered channels, so dropping a view never blocks a worker.
 func flowDropFrames() {
+	flow.press = overviewPress{}
 	glass.clear()
 	systemPhotos = nil
 	clearVeil()
@@ -66,6 +68,11 @@ func flowWake() {
 	}
 }
 func flowEvent(msg uint32, w, l uintptr) bool {
+	// Commands, WM_CANCELMODE, a title-bar press, right-click or deactivation
+	// end the two-press fallback before another photo can be selected.
+	if msg == wmCommand || msg == 0x1f || msg == 0xa1 || msg == 0x204 || msg == 6 && w&0xffff == 0 {
+		flow.press = overviewPress{}
+	}
 	if msg == immersiveTheme {
 		if appearance.Theme == 3 && immersiveDark() != darkUI {
 			repaintTheme()
@@ -113,27 +120,11 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 		flow.lastMove = time.Now()
 		setDeckHidden(false)
 	}
-	if msg == 0x203 {
+	if msg == 0x201 || msg == 0x203 {
 		p := point{int32(int16(l)), int32(int16(l >> 16))}
-		if path := overviewPhotoAt(p); path != "" {
-			refreshPanel()
-			bounds := catFullScreen()
-			if desk.selected < len(displays.screens) && renderDisplay(displays.screens[desk.selected]).valid() {
-				bounds = displays.screens[desk.selected].bounds
-			}
-			describeError(viewPhotoAt(path, bounds))
-			return true
-		}
-	}
-	if msg == 0x201 && !desk.settings && flow.pair && !flow.focus {
-		x, y := int32(int16(l)), int32(int16(l>>16))
-		for i, r := range flowPanels() {
-			if x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom {
-				desk.selected = flowPanelIndex(i)
-				refreshPanel()
-				return true
-			}
-		}
+		// Use input timestamps, even if painting or decoding delayed dispatch.
+		tick, _, _ := user.NewProc("GetMessageTime").Call()
+		return overviewClick(p, uint32(tick), msg == 0x203, viewPhotoAt)
 	}
 	if msg == 0x100 && w == 27 && flow.focus {
 		flowFocus(false)
@@ -394,6 +385,60 @@ func flowFocusFade() int {
 func flowFocusRing(dc uintptr, r rect) {
 	r = flowInset(r, 3)
 	user.NewProc("DrawFocusRect").Call(dc, uintptr(unsafe.Pointer(&r)))
+}
+
+type overviewPress struct {
+	at   point
+	tick uint32
+	slot int
+	path string
+}
+
+func (first overviewPress) matches(next overviewPress, native bool) bool {
+	if first.path == "" {
+		return native
+	}
+	// A rotation or a change of tile must not turn two different photos
+	// into one gesture, even when Windows recognized a double-click.
+	if first.path != next.path || first.slot != next.slot {
+		return false
+	}
+	if native {
+		return true
+	}
+	interval, _, _ := user.NewProc("GetDoubleClickTime").Call()
+	// Two ordinary presses can be delivered instead of WM_LBUTTONDBLCLK
+	// when the pointer moves a few pixels between clicks on a large photo.
+	within := func(delta int32, metric uintptr) bool {
+		size, _, _ := user.NewProc("GetSystemMetrics").Call(metric)
+		return absMini(delta) <= max(6, int32(size)/2)
+	}
+	return next.tick-first.tick <= uint32(interval) &&
+		within(next.at.X-first.at.X, 36) && within(next.at.Y-first.at.Y, 37)
+}
+
+func overviewClick(p point, tick uint32, native bool, open func(string, rect) error) bool {
+	first, selected := flow.press, desk.selected
+	flow.press = overviewPress{}
+	path := overviewPhotoAt(p)
+	if path == "" {
+		return false
+	}
+	next := overviewPress{p, tick, desk.selected, path}
+	if selected != desk.selected && mainWindow != 0 {
+		user.NewProc("InvalidateRect").Call(mainWindow, 0, 0)
+	}
+	if !first.matches(next, native) {
+		flow.press = next
+		return true
+	}
+	// The tile identifies the photo, not the monitor to cover. Translate
+	// the event position before opening, without following later mouse moves.
+	if ok, _, _ := user.NewProc("ClientToScreen").Call(mainWindow, uintptr(unsafe.Pointer(&p))); ok == 0 {
+		p, _ = cursorPoint()
+	}
+	describeError(open(path, fullScreenAt(p)))
+	return true
 }
 
 func overviewPhotoAt(p point) string {

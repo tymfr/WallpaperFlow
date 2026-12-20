@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='个人审美 3.0、盲测评估、私人精选、虚拟甄选、隐私与多屏体验升级。'
+ [string]$Notes='修复桌面总览双击偶尔无响应，多屏预览在双击所在屏幕全屏打开。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

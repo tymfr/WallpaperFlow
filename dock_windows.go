@@ -336,7 +336,8 @@ func panelHitTest(hwnd, w, l uintptr) uintptr {
 			}
 			return 2
 		}
-		if p.Y >= 0 && p.Y < 78 {
+		// The photo starts above the bottom of the title drag area.
+		if p.Y >= 0 && p.Y < 78 && (desk.settings || !flow.focus && !hero.contains(p)) {
 			return 2
 		}
 	}

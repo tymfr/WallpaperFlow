@@ -78,6 +78,10 @@ func registerCatalogViewer() error {
 }
 func catFullScreen() rect {
 	p, _ := cursorPoint()
+	return fullScreenAt(p)
+}
+
+func fullScreenAt(p point) rect {
 	r := rect{p.X, p.Y, p.X + 1, p.Y + 1}
 	monitor, _, _ := user.NewProc("MonitorFromRect").Call(uintptr(unsafe.Pointer(&r)), 2)
 	var details struct {
