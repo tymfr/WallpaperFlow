@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='修复双击全屏与个人评分刷新，低于 60 分退出主动推荐，未保存退出时提醒。'
+ [string]$Notes='AI 工作台双击全屏修复，支持右侧大图，原图后台载入，改分时保留精选列表。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

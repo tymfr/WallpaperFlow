@@ -10,7 +10,7 @@ type viewerFrame struct {
 }
 
 func (f *viewerFrame) save(reset bool) {
-	if renderer == nil || f.length == 0 {
+	if renderer == nil || f.length == 0 || catViewer.loading != nil {
 		return
 	}
 	if f.index >= len(displays.screens) || displays.screens[f.index] != f.screen {
@@ -67,7 +67,7 @@ func (f *viewerFrame) click(p point) bool {
 	return true
 }
 func (f *viewerFrame) paint(dc uintptr) {
-	if f.length == 0 {
+	if f.length == 0 || catViewer.loading != nil {
 		return
 	}
 	v := catViewer.canvas

@@ -289,10 +289,12 @@ func studioRanking(c aiCard) string {
 	}
 	return fmt.Sprintf(tr("画质 %d  ·  前 %.1f%%  ·  %s 级"), c.Absolute, c.TopPercent, c.Selection)
 }
+
+var studioDetailPhoto = rect{724, 44, 963, 166}
+
 func (u *studioUI) paintDetails(dc uintptr, c aiCard) {
 	label(dc, rect{724, 8, 875, 41}, filepath.Base(c.Item.Path), boldFont, ink, 0x8000)
-	pic := rect{724, 44, 963, 166}
-	u.picture(dc, c, pic)
+	u.picture(dc, c, studioDetailPhoto)
 	box(dc, rect{732, 129, 805, 157}, studioNavy, studioNavy, 12)
 	label(dc, rect{732, 128, 805, 157}, studioScoreText(c), boldFont, studioTeal, 1)
 	label(dc, rect{724, 167, 966, 196}, fmt.Sprintf("%d × %d", c.Item.Width, c.Item.Height), smallFont, muted, 0)

@@ -434,11 +434,15 @@ func overviewClick(p point, tick uint32, native bool, open func(string, rect) er
 	}
 	// The tile identifies the photo, not the monitor to cover. Translate
 	// the event position before opening, without following later mouse moves.
-	if ok, _, _ := user.NewProc("ClientToScreen").Call(mainWindow, uintptr(unsafe.Pointer(&p))); ok == 0 {
+	describeError(open(path, clickScreen(mainWindow, p)))
+	return true
+}
+
+func clickScreen(h uintptr, p point) rect {
+	if ok, _, _ := user.NewProc("ClientToScreen").Call(h, uintptr(unsafe.Pointer(&p))); ok == 0 {
 		p, _ = cursorPoint()
 	}
-	describeError(open(path, fullScreenAt(p)))
-	return true
+	return fullScreenAt(p)
 }
 
 func overviewPhotoAt(p point) string {

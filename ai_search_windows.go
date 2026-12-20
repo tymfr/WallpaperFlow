@@ -124,6 +124,7 @@ func (q aiCriteria) filter(it *catalogRow, fav bool, score, pref int, now time.T
 func aiMakeCard(r *catalogRow, interest int) aiCard {
 	m := r.AI
 	v := aiCard{Item: catItem(r), Aesthetic: m.Aesthetic, Technical: m.Technical, Fit: m.Fit, Composition: m.Composition, Color: m.Color, Clean: m.Clean, Preference: interest, HasNima: m.HasNima}
+	v.digest = r.Digest
 	v.Score = aiMix(*m, interest)
 	if rating, ok := personalRating(r.Digest); ok {
 		v.Score = rating.Score

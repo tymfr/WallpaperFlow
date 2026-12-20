@@ -184,6 +184,10 @@ func subjectMap(p []byte) (out [24 * 24]float64) {
 }
 
 func analyzeSubject(path string, src renderBitmap) subjectAnalysis {
+	if path == "" {
+		a, _ := measureSubject(src)
+		return a
+	}
 	subjectMemo.Lock()
 	defer subjectMemo.Unlock()
 	var key [32]byte
@@ -193,14 +197,19 @@ func analyzeSubject(path string, src renderBitmap) subjectAnalysis {
 			return subjectMemo.last
 		}
 	}
-	p, _ := renderSample(src, src.size.box(), renderSize{96, 96})
-	a := subjectAnalysis{weights: subjectMap(p)}
-	faces, err := detectSubjects(src)
+	a, err := measureSubject(src)
 	if err == nil {
-		a.faces = faces
 		subjectMemo.key, subjectMemo.last = key, a
 	}
 	return a
+}
+
+func measureSubject(src renderBitmap) (subjectAnalysis, error) {
+	p, _ := renderSample(src, src.size.box(), renderSize{96, 96})
+	a := subjectAnalysis{weights: subjectMap(p)}
+	var err error
+	a.faces, err = detectSubjects(src)
+	return a, err
 }
 
 type subjectFrame struct{ from, to renderBox }

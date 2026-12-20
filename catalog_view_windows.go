@@ -24,6 +24,8 @@ var catViewer struct {
 	canvas               catViewport
 	rating               viewerRating
 	frame                viewerFrame
+	loading              *viewerLoad
+	cached               viewerRaster
 	dragging             bool
 	cursor               point
 }
@@ -111,11 +113,15 @@ func viewPhotoAt(path string, bounds rect) error {
 	}
 	aiViewed.path, aiViewed.start = path, time.Now()
 	viewerAutoFrame(path)
+	showPhotoViewer()
+	return nil
+}
+func showPhotoViewer() {
 	catViewer.rating.reveal(catViewer.window)
 	user.NewProc("ShowWindow").Call(catViewer.window, 5)
 	user.NewProc("SetForegroundWindow").Call(catViewer.window)
 	user.NewProc("SetFocus").Call(catViewer.window)
-	return nil
+	user.NewProc("UpdateWindow").Call(catViewer.window)
 }
 func prepareCatalogViewer(path string, bounds rect) error {
 	if privateMode() || vaultLocked() || vaultHidden(path) || !privacyLocalPath(path) {
@@ -136,8 +142,12 @@ func prepareCatalogViewer(path string, bounds rect) error {
 		return err
 	}
 	catViewer.image = img.h
+	return createPhotoWindow(path, bounds, img.size)
+}
+
+func createPhotoWindow(path string, bounds rect, size renderSize) error {
 	v := &catViewer.canvas
-	v.imageW, v.imageH = int32(img.size.w), int32(img.size.h)
+	v.imageW, v.imageH = int32(size.w), int32(size.h)
 	v.reset(bounds.Right-bounds.Left, bounds.Bottom-bounds.Top)
 	hwnd, err := createWindow(0x88, catalogViewerClass, "图片预览", wsPopup, bounds.Left, bounds.Top, v.w, v.h, 0, 0)
 	if err != nil {
@@ -188,6 +198,12 @@ func closePhotoViewer() {
 	}
 }
 func releaseCatalogViewer() {
+	if job := catViewer.loading; job != nil {
+		user.NewProc("KillTimer").Call(catViewer.window, viewerLoadTimer)
+		close(job.stop)
+		catViewer.loading = nil
+	}
+	catViewer.cached = viewerRaster{}
 	if catViewer.dragging || catViewer.rating.sliding {
 		user.NewProc("ReleaseCapture").Call()
 	}
@@ -208,6 +224,16 @@ func releaseCatalogViewer() {
 // is still the size of the monitor, never 32x its width or height.
 func drawCatalogViewer(dc uintptr) error {
 	v := catViewer.canvas
+	if job := catViewer.loading; job != nil {
+		job.paint(dc, v)
+		return nil
+	}
+	if frame := catViewer.cached; frame.view == v && len(frame.pixels) > 0 {
+		box(dc, rect{0, 0, v.w, v.h}, 0x080d10, 0x080d10, 0)
+		_, to := v.clipped()
+		flowBlit(dc, int32(to.x), int32(to.y), int32(to.w), int32(to.h), frame.pixels)
+		return nil
+	}
 	var g uintptr
 	rc, _, _ := gdip.NewProc("GdipCreateFromHDC").Call(dc, uintptr(unsafe.Pointer(&g)))
 	if rc != 0 {
@@ -228,7 +254,7 @@ func paintCatalogViewer(hwnd uintptr) {
 	var ps paintStruct
 	dc, _, _ := user.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	defer user.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-	if dc == 0 || catViewer.image == 0 {
+	if dc == 0 || catViewer.image == 0 && catViewer.loading == nil {
 		return
 	}
 	w, h := uintptr(catViewer.canvas.w), uintptr(catViewer.canvas.h)
@@ -256,6 +282,10 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	v := &catViewer.canvas
 	p := point{int32(int16(l)), int32(int16(l >> 16))}
 	refresh := func() { user.NewProc("InvalidateRect").Call(hwnd, 0, 0) }
+	if hwnd == catViewer.window && msg == wmTimer && w == viewerLoadTimer {
+		pollPhotoViewer(hwnd)
+		return 0
+	}
 	if hwnd == catViewer.window && catViewer.rating.event(hwnd, msg, w, p) {
 		return 0
 	}

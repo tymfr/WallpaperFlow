@@ -124,7 +124,8 @@ type studioUI struct {
 	categories          map[string][]string
 	profile             map[string]int
 	interests           []string
-	lastTap, nextCheck  time.Time
+	press               overviewPress
+	nextCheck           time.Time
 	poll, editing       bool
 	offset, limit       point
 	names               map[string]string
@@ -422,6 +423,9 @@ func (u *studioUI) selectCard(index int) {
 		return
 	}
 	u.pick = min(len(u.cards)-1, max(0, index))
+	if u.incoming != nil {
+		u.restorePath, u.restoreIndex = u.cards[u.pick].Item.Path, u.pick
+	}
 	u.notice = ""
 	u.syncSelection()
 	u.redraw()
@@ -434,7 +438,7 @@ func (u *studioUI) setTab(tab uintptr) {
 	u.notice = ""
 	u.cards = nil
 	u.pick = 0
-	u.lastTap = time.Time{}
+	u.press = overviewPress{}
 	u.mode, u.param = "", ""
 	switch tab {
 	case adPicks:
@@ -490,13 +494,19 @@ func (u *studioUI) pollSoon() {
 // Never re-run search on each keystroke. Every request owns its return
 // channel, so even a canceled native inference can't overwrite a newer view.
 func (u *studioUI) query(mode, text string) {
+	u.startQuery(mode, text, false)
+}
+
+func (u *studioUI) startQuery(mode, text string, keep bool) {
 	u.stopQuery()
 	u.restorePath, u.restoreIndex, u.ratingDirty = "", 0, false
 	u.mode, u.param = mode, text
-	u.cards = nil
+	if !keep {
+		u.cards = nil
+		u.pick = 0
+		u.press = overviewPress{}
+	}
 	u.notice = ""
-	u.pick = 0
-	u.lastTap = time.Time{}
 	u.syncSelection()
 	ch := make(chan studioResult, 1)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -538,7 +548,14 @@ func (u *studioUI) refreshRatings() {
 	if index >= 0 && index < len(u.cards) {
 		path = u.cards[index].Item.Path
 	}
-	u.query(u.mode, u.param)
+	// Re-ranking can scan thousands of images. Keep the remaining picks
+	// interactive, but never leave a vetoed photo in the grid meanwhile.
+	keep := proactiveQuery(u.mode) && len(u.cards) != 0
+	if keep {
+		u.cards = slices.DeleteFunc(u.cards, func(c aiCard) bool { return skipRecommendation(c.digest) })
+		u.pick = max(0, min(index, len(u.cards)-1))
+	}
+	u.startQuery(u.mode, u.param, keep)
 	u.restorePath, u.restoreIndex = path, index
 }
 
@@ -560,6 +577,22 @@ func (u *studioUI) ratingChanged(digest string) {
 		}
 		u.redraw()
 	} else {
+		if proactiveQuery(u.mode) {
+			for i := range u.cards {
+				c := &u.cards[i]
+				if c.digest == digest {
+					if r, ok := personalRating(digest); ok {
+						c.Rated, c.Score, c.Original = true, r.Score, r.Original
+						c.Personal, c.Preference = r.Score, r.Score
+					} else {
+						c.Rated, c.Score = false, c.Original
+						c.Personal = aiAffinity(c.Tags)
+						c.Preference = c.Personal
+					}
+					c.Selection, c.Total = "", 0
+				}
+			}
+		}
 		u.refreshRatings()
 	}
 	if belowRecommendationFloor(digest) {
@@ -569,6 +602,17 @@ func (u *studioUI) ratingChanged(digest string) {
 
 func (u *studioUI) pollResults() {
 	changed := u.thumbs.changed()
+	// Keep the clicked card under the pointer between the two presses.
+	if u.incoming != nil && u.press.path != "" {
+		now, _, _ := kernel.NewProc("GetTickCount").Call()
+		wait, _, _ := user.NewProc("GetDoubleClickTime").Call()
+		if uint32(now)-u.press.tick <= uint32(wait) {
+			if changed {
+				u.redraw()
+			}
+			return
+		}
+	}
 	select {
 	case result := <-u.incoming:
 		u.stopQuery()
@@ -576,6 +620,7 @@ func (u *studioUI) pollResults() {
 			u.notice = galleryError(result.err)
 		} else {
 			u.cards = result.cards
+			u.pick = 0
 			if u.restorePath != "" && len(u.cards) > 0 {
 				u.pick = slices.IndexFunc(u.cards, func(c aiCard) bool { return c.Item.Path == u.restorePath })
 				if u.pick < 0 {
@@ -631,7 +676,7 @@ func aiDeskTick() {
 		return
 	}
 	if finished && !u.editing && u.tab <= adSearch && u.incoming == nil && u.mode != "" {
-		u.query(u.mode, u.param)
+		u.refreshRatings()
 	}
 	u.redraw()
 }
@@ -746,6 +791,10 @@ func (u *studioUI) action(id uintptr) error {
 		}
 		u.editing = !u.editing
 		if u.editing {
+			if u.incoming != nil {
+				u.stopQuery()
+				u.ratingDirty = true
+			}
 			u.loadTagEditor()
 		} else if u.ratingDirty {
 			u.refreshRatings()
@@ -795,7 +844,7 @@ func (u *studioUI) action(id uintptr) error {
 			}
 			u.query("search", u.tagKey(q))
 		} else if len(u.cards) > 0 {
-			return viewPhoto(u.cards[u.pick].Item.Path)
+			return u.openPreview(catFullScreen())
 		}
 	case adPrev:
 		u.selectCard((u.pick/studioPageSize - 1) * studioPageSize)
@@ -820,7 +869,7 @@ func (u *studioUI) action(id uintptr) error {
 			setText(u.controls[adText], "")
 			u.query("similar", path)
 		case adView:
-			return viewPhoto(path)
+			return u.openPreview(catFullScreen())
 		case adMore, adLess, adNeutral, adDislike:
 			level := map[uintptr]int{adMore: 2, adLess: -1, adDislike: -2}[id]
 			if id == adNeutral {
@@ -944,9 +993,15 @@ func (u *studioUI) action(id uintptr) error {
 	return nil
 }
 
-func (u *studioUI) click(p point) error {
-	if u.tab > adSearch || u.editing {
-		return nil
+func (u *studioUI) photoAt(p point) int {
+	if u.tab > adSearch || len(u.cards) == 0 {
+		return -1
+	}
+	if studioDetailPhoto.contains(p) {
+		return u.pick
+	}
+	if u.editing {
+		return -1
 	}
 	for n := range studioPageSize {
 		i := u.pick/studioPageSize*studioPageSize + n
@@ -954,22 +1009,38 @@ func (u *studioUI) click(p point) error {
 			break
 		}
 		if u.tileBounds(n).contains(p) {
-			user.NewProc("SetFocus").Call(u.h)
-			if i == u.pick && time.Since(u.lastTap) < 350*time.Millisecond {
-				u.lastTap = time.Time{}
-				return u.action(adView)
-			}
-			u.lastTap = time.Now()
-			u.selectCard(i)
-			return nil
+			return i
 		}
 	}
+	return -1
+}
+
+func (u *studioUI) click(client point, tick uint32, native bool) error {
+	first := u.press
+	u.press = overviewPress{}
+	p := point{client.X + u.offset.X, client.Y + u.offset.Y}
+	i := u.photoAt(p)
+	if i < 0 {
+		return nil
+	}
+	next := overviewPress{client, tick, i, u.cards[i].Item.Path}
+	user.NewProc("SetFocus").Call(u.h)
+	if i != u.pick {
+		u.selectCard(i)
+	}
+	if first.matches(next, native) {
+		return u.openPreview(clickScreen(u.h, client))
+	}
+	u.press = next
 	return nil
 }
 func studioProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	u := studio
 	if u != nil && h == u.h {
 		var err error
+		if msg == wmCommand || msg == 0x100 || msg == 0x20a || msg == 0x1f || msg == 0x204 || msg == 0x114 || msg == 0x115 || msg == 6 && w&0xffff == 0 {
+			u.press = overviewPress{}
+		}
 		switch msg {
 		case wmDestroy:
 			user.NewProc("KillTimer").Call(h, studioTimer)
@@ -998,8 +1069,9 @@ func studioProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x114, 0x115:
 			u.scroll(msg == 0x115, w)
 			return 0
-		case 0x201:
-			err = u.click(point{int32(int16(l)) + u.offset.X, int32(int16(l>>16)) + u.offset.Y})
+		case 0x201, 0x203:
+			tick, _, _ := user.NewProc("GetMessageTime").Call()
+			err = u.click(point{int32(int16(l)), int32(int16(l >> 16))}, uint32(tick), msg == 0x203)
 		case 0x20a:
 			if u.tab <= adSearch && !u.editing {
 				if int16(w>>16) < 0 && (u.pick/studioPageSize+1)*studioPageSize < len(u.cards) {

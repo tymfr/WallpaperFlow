@@ -338,7 +338,16 @@ func TestAIStudioQueryIntegration(t *testing.T) {
 	}
 	send(view, 0x100, 27, 0)
 	press(adInspect)
+	if len(u.cards) != 11 || u.incoming == nil || u.photoAt(point{200, 140}) != 0 ||
+		slices.ContainsFunc(u.cards, func(c aiCard) bool { return c.Item.Path == target }) {
+		t.Fatal("the grid must stay usable without the vetoed photo during re-ranking")
+	}
+	u.selectCard(2)
+	keepPath := u.cards[2].Item.Path
 	wait(11)
+	if u.cards[u.pick].Item.Path != keepPath {
+		t.Fatal("background refresh lost a newer selection")
+	}
 	if slices.ContainsFunc(u.cards, func(c aiCard) bool { return c.Item.Path == target }) {
 		t.Fatal("low rating still in daily picks")
 	}
