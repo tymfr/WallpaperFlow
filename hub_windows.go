@@ -24,6 +24,8 @@ const (
 )
 
 var hub struct {
+	presets                                                                                        [6]uintptr
+	system, minimal                                                                                uintptr
 	operations, questions, topic, article                                                          uintptr
 	section                                                                                        int
 	backdrop, tint, glow, motion, fixed                                                            uintptr
@@ -83,32 +85,7 @@ func setupHub(h, page uintptr) {
 	hub.notice = hubLabel("", 26, 344, 566, false)
 	switch page {
 	case idAppearance:
-		hubLabel("外观与语言", 26, 24, 550, true)
-		hubLabel("主题", 26, 90, 170, false)
-		hub.theme = formCombo(h, 218, 85, 353, []string{tr("跟随系统"), tr("浅色"), tr("深色"), tr("沉浸 · 跟随壁纸"), tr("极简")}, 0)
-		setSelection(hub.theme, appearance.Theme)
-		if appearance.Minimal {
-			setSelection(hub.theme, 4)
-		}
-		hubLabel("语言", 26, 160, 170, false)
-		hub.language = formCombo(h, 218, 155, 353, []string{"简体中文", "繁體中文", "English"}, 0)
-		setSelection(hub.language, appearance.Language)
-		check := func(name string, x, w int32, on bool) uintptr {
-			c := formControl(h, "BUTTON", tr(name), 0x10003, x, 199, w, 31, 0)
-			setTick(c, on)
-			return c
-		}
-		hub.backdrop = check("壁纸背景", 26, 132, !appearance.NoBackdrop)
-		hub.tint = check("壁纸跟色", 166, 165, !appearance.NoTint)
-		hub.glow = check("背景微光", 338, 112, !appearance.NoGlow)
-		hub.motion = check("界面动效", 465, 134, !appearance.ReduceMotion)
-		hubLabel("固定颜色", 26, 245, 170, false)
-		hub.fixed = formCombo(h, 218, 241, 353, []string{tr("薄荷青"), tr("冰川蓝"), tr("落日金"), tr("紫藤"), tr("玫瑰")}, 0)
-		setSelection(hub.fixed, flowFixedIndex())
-		hubLabel("主题立即生效，语言将在下次启动时应用。", 26, 279, 560, false)
-		hubBtn(hubDaylight, "日出日落与壁纸联动", 26, 310, 255)
-		hubBtn(hubClose, "取消", 310, 387, 124)
-		hubBtn(hubApply, "应用", 446, 387, 144)
+		setupThemePanel(h)
 	case idDisplaySettings:
 		setupDisplayHub()
 	case idHelp:
@@ -144,11 +121,13 @@ func hubSave() error {
 	switch hub.page {
 	case idAppearance:
 		a := appearance
-		a.Theme = selected(hub.theme)
-		a.Minimal = a.Theme == 4
-		if a.Minimal {
-			a.Theme = 1
+		n := selected(hub.theme)
+		if ticked(hub.system) {
+			a.Theme, a.Preset = 0, 0
+		} else {
+			a.choosePreset(n)
 		}
+		a.Minimal = ticked(hub.minimal)
 		a.Language = selected(hub.language)
 		a.NoBackdrop = !ticked(hub.backdrop)
 		a.NoTint = !ticked(hub.tint)
@@ -160,6 +139,7 @@ func hubSave() error {
 		}
 		a.Language = appearance.Language
 		appearance = a
+		glass.clear()
 		repaintTheme()
 	case idDisplaySettings:
 		return saveDisplayHub()
@@ -224,6 +204,9 @@ func finishWelcome() error {
 	return nil
 }
 func hubProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if h == hub.window && hub.page == idAppearance && themePanelEvent(h, msg, w, l) {
+		return 1
+	}
 	if h == hub.window && hub.page == idWelcome {
 		if v, ok := welcomeEvent(h, msg, w, l); ok {
 			return v

@@ -73,6 +73,9 @@ func dailyLocal(spec jobSpec) bool {
 	if e != nil || !info.IsDir() {
 		return false
 	}
+	if spec.Pipeline != nil {
+		return pipelineLocal(spec)
+	}
 	if spec.Virtual {
 		return true
 	}
@@ -171,6 +174,8 @@ func (m *jobsState) dailyTick(now time.Time) {
 func (s jobSpec) seriesLimit() int { return max(1, s.SeriesN) }
 
 func (s jobSpec) rejudge() jobSpec {
+	s.Pipeline = nil
+	s.OnlyKept = false
 	s.Retry, s.Only, s.Approval = "", "", ""
 	s.Auto, s.Daily, s.Full = false, false, false
 	s.Kind, s.Virtual, s.Destination = jobCuration, true, ""

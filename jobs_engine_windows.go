@@ -26,7 +26,10 @@ type jobFile struct {
 	Size, Stamp, Change int64
 }
 type jobRecord struct {
-	AI                                    *pickDetail `json:",omitempty"`
+	ReviewHint                            string          `json:",omitempty"`
+	Verdict                               string          `json:",omitempty"`
+	Assessment                            *pickAssessment `json:",omitempty"`
+	AI                                    *pickDetail     `json:",omitempty"`
 	Source, Target                        jobFile
 	Rules, Digest, Reason, Error, Similar string
 	Quality                               qualityResult
@@ -36,6 +39,7 @@ type jobRecord struct {
 }
 
 const (
+	resultAccepted  = "已入选"
 	resultCopy      = "已复制"
 	resultDuplicate = "已有副本"
 	resultReject    = "未入选"
@@ -117,6 +121,11 @@ func (r jobRecord) current(src jobFile, key string) bool {
 	return err == nil && target.Change != 0 && target == r.Target
 }
 func jobRulesKey(s jobSpec, screens []renderSize) string {
+	if s.Pipeline != nil && s.Approval == "" {
+		s.Pipeline = &pickPipeline{}
+		s.Quality.Minimum = 0
+		s.Quality.Best = false
+	}
 	s.Auto = false
 	s.Daily = false
 	s.SeriesN = 0
@@ -167,7 +176,7 @@ func jobImage(path string, s jobSpec, screens []renderSize, r *jobRecord) error 
 	r.Reason = resultCandidate
 	if s.Kind == jobCuration && s.Approval == "" {
 		switch {
-		case s.AI != pickPortrait && !curationRules[s.Rule].matches(img.size, screens):
+		case s.Pipeline == nil && s.AI != pickPortrait && !curationRules[s.Rule].matches(img.size, screens):
 			r.Reason = resultReject
 			r.Error = "分辨率或比例不符"
 		case s.SkipFlat && flat:
@@ -295,13 +304,19 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 	}
 	r.Digest = hex.EncodeToString([]byte(digest))
 	if e.spec.Approval != "" {
+		if e.spec.Pipeline != nil && !pipelineVisible(*r) {
+			return errors.New("受保护的图片暂不发布")
+		}
 		approved, err := lookupDecision(e.data, e.spec.Approval, "", path)
 		if err != nil {
 			return err
 		}
-		if approved.Reason != resultReview || approved.Digest != r.Digest {
+		if approved.Reason != resultReview || approved.Digest != r.Digest || !e.spec.approves(approved) {
 			return errors.New("预览后文件已变化，请重新分析")
 		}
+		r.Assessment = approved.Assessment
+		r.ReviewHint = approved.ReviewHint
+		r.Verdict = approved.Verdict
 		if approved.AI != nil {
 			r.AI, r.Quality = approved.AI, approved.Quality
 			r.Width, r.Height = approved.Width, approved.Height
@@ -334,7 +349,7 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 	return nil
 }
 func (e *jobEngine) vetoPick(r *jobRecord) bool {
-	if !(e.spec.aiEnabled() || e.spec.Virtual || e.spec.Auto) || !skipRecommendation(r.Digest) {
+	if !(e.spec.Pipeline != nil || e.spec.aiEnabled() || e.spec.Virtual || e.spec.Auto) || !skipRecommendation(r.Digest) {
 		return false
 	}
 	r.Reason, r.Error = resultReject, "已屏蔽推荐"
@@ -356,11 +371,43 @@ func (e *jobEngine) publish(r *jobRecord) error {
 		r.Reason = "已分析"
 		return nil
 	}
+	if e.spec.Pipeline != nil {
+		if !pipelineVisible(*r) {
+			r.Reason, r.Error = resultReject, "已排除或待复核"
+			return nil
+		}
+		if e.spec.Approval == "" && (e.spec.Pipeline.Review || r.ReviewHint != "") {
+			r.Reason = resultReview
+			return nil
+		}
+		if e.spec.Virtual {
+			r.Reason = resultAccepted
+			return nil
+		}
+		if r.Target.Path == "" {
+			// A previously accepted source can now have an independently renamed copy.
+			if len(e.index.pending[r.Source.Size]) != 0 {
+				digest, same, err := e.index.match(e.ctx, r.Source.Path, r.Source.Size)
+				if err != nil {
+					return err
+				}
+				if hex.EncodeToString([]byte(digest)) != r.Digest {
+					return errors.New("甄选后原图有变化")
+				}
+				if same {
+					r.Target, err = jobFileInfo(e.index.seen[digest])
+					if err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
 	if r.Target.Path != "" {
 		r.Reason = resultDuplicate
 		return nil
 	}
-	if e.spec.Quality.Review && e.spec.Approval == "" {
+	if e.spec.Pipeline == nil && e.spec.Quality.Review && e.spec.Approval == "" {
 		r.Reason = resultReview
 		return nil
 	}
@@ -405,6 +452,8 @@ func (e *jobEngine) record(r jobRecord, err error) error {
 	switch r.Reason {
 	case resultDuplicate:
 		e.stats.Duplicate++
+	case resultAccepted:
+		e.stats.Accepted++
 	case resultReview:
 		e.stats.Review++
 	case resultWeak, resultReject:
@@ -436,6 +485,12 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			return nil, err
 		}
 		e.dest = filepath.Join(parent, "甄选")
+		if e.spec.Pipeline != nil {
+			if !pipelineLocal(e.spec) {
+				return nil, errLocalOnly
+			}
+			e.dest = filepath.Clean(e.spec.Destination)
+		}
 		if pathUnder(src, []string{e.dest}) {
 			return nil, errors.New("请从甄选目录以外选图")
 		}
@@ -486,6 +541,9 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			if vaultHidden(path) || !privacyLocalPath(path) || !pathUnder(path, []string{src}) || pathUnder(path, []string{e.dest}) || !photoFile(path) {
 				return
 			}
+			if e.spec.Approval != "" && !e.spec.approves(r) {
+				return
+			}
 			if e.spec.Only != "" && !strings.EqualFold(path, e.spec.Only) {
 				return
 			}
@@ -508,7 +566,10 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			return nil
 		}
 		if d.IsDir() {
-			if e.spec.Virtual && strings.EqualFold(d.Name(), "甄选") || !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+			if e.spec.Pipeline != nil && !strings.EqualFold(src, path) && pathUnder(path, e.w.outputs) {
+				return fs.SkipDir
+			}
+			if (e.spec.Virtual || e.spec.Pipeline != nil) && strings.EqualFold(d.Name(), "甄选") || !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
 				return fs.SkipDir
 			}
 			if destInfo != nil {
@@ -725,7 +786,9 @@ func managedJob(ctx context.Context, w *jobWork, base string, s jobSpec, screens
 		e.excluded[catKey(v)] = true
 	}
 	stats, err := e.run()
-	if err == nil && s.Virtual && stats.Review > 0 {
+	if err == nil && s.Pipeline != nil {
+		w.published, err = pipelineOutputs(ctx, d, w.id, s)
+	} else if err == nil && s.Virtual && stats.Review > 0 {
 		w.virtual, err = virtualPickPaths(ctx, d, w.id)
 	}
 	return stats, err

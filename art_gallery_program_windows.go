@@ -16,6 +16,7 @@ import (
 )
 
 type artOptions struct {
+	Clock, Date                                    bool `json:",omitempty"`
 	Theme, Seconds, Idle                           int
 	Zoom, Dissolve, Film, Info, Saver, Mirror, Fit bool
 	Music                                          string
@@ -36,11 +37,25 @@ func artAudioFile(path string) bool {
 	return (ext == ".wav" || ext == ".mp3") && !strings.ContainsAny(path, "\"\r\n\x00") && privacyLocalPath(path) && !vaultHidden(path)
 }
 
-var artThemes = []string{"摄影主题展 · 自动策展", "本地精选", "我的收藏", "山海之间", "城市几何", "人物与街头", "暮色与星空", "四季流转", "暖光记忆", "冷调诗篇", "黑白与极简"}
+const artRated = 11
+
+var artThemes = []string{"摄影主题展 · 自动策展", "本地精选", "我的收藏", "山海之间", "城市几何", "人物与街头", "暮色与星空", "四季流转", "暖光记忆", "冷调诗篇", "黑白与极简", "个人展 · 我的评分 90+"}
 
 type artShot struct {
-	path, meta  string
-	theme, rank int
+	standalone         bool
+	path, meta, digest string
+	theme, rank        int
+}
+
+func artPermitted(s artShot, theme int) bool {
+	if skipRecommendation(s.digest) || sensitivePending(s.digest) {
+		return false
+	}
+	if theme == artRated && !s.standalone {
+		r, ok := personalRating(s.digest)
+		return ok && r.Score >= 90
+	}
+	return true
 }
 
 func artSubject(row *catalogRow) int {
@@ -99,13 +114,18 @@ func artDescribe(row *catalogRow) string {
 
 type artProgram struct {
 	shots []artShot
-	count [11]int
+	count [artRated + 1]int
+	rated []artShot
 }
 
 func (p artProgram) selectTheme(theme int) []artShot {
-	out := make([]artShot, 0, len(p.shots))
-	for _, s := range p.shots {
-		if theme >= 3 && theme != s.theme || theme == 2 && pathIndex(prefs.Favorites, s.path) < 0 {
+	shots := p.shots
+	if theme == artRated {
+		shots = p.rated
+	}
+	out := make([]artShot, 0, len(shots))
+	for _, s := range shots {
+		if !artPermitted(s, theme) || theme >= 3 && theme != artRated && theme != s.theme || theme == 2 && pathIndex(prefs.Favorites, s.path) < 0 {
 			continue
 		}
 		if allowed(s.path) {
@@ -126,7 +146,9 @@ type artBuilder struct {
 	selected, denied map[string]bool
 	favOnly          bool
 	pools            [11][]artShot
-	stars            []artShot
+	stars, rated     []artShot
+	savedRatings     map[string]photoRating
+	blocked          map[string]bool
 }
 
 func newArtBuilder(dirs []string) *artBuilder {
@@ -149,6 +171,16 @@ func artInsert(list []artShot, shot artShot) []artShot {
 	return list[:min(limit, len(list))]
 }
 func (b *artBuilder) add(row *catalogRow) {
+	if skipRecommendation(row.Digest) || b.blocked[row.Digest] {
+		return
+	}
+	rating, rated := personalRating(row.Digest)
+	if !rated && b.savedRatings != nil {
+		rating, rated = b.savedRatings[row.Digest]
+	}
+	if rated && rating.Score < recommendMinRating {
+		return
+	}
 	k := catKey(row.Path)
 	star := b.selected[k]
 	if row.Path == "" || row.Broken || sensitivePending(row.Digest) || row.Snooze > b.now.Unix() || b.denied[k] || b.favOnly && !star || vaultHidden(row.Path) || !pathUnder(row.Path, b.dirs) {
@@ -161,12 +193,22 @@ func (b *artBuilder) add(row *catalogRow) {
 	if row.AI != nil && row.AI.Version == aiVersion {
 		quality = aiMix(*row.AI, 50)
 	}
+	if rated {
+		quality = rating.Score
+	}
 	rank := quality*10 + journalRandom(k, b.now.Format(time.DateOnly))/5
 	if star {
 		rank += 150
 	}
 	n := artSubject(row)
-	shot := artShot{row.Path, artDescribe(row), n, rank}
+	shot := artShot{path: row.Path, meta: artDescribe(row), digest: row.Digest, theme: n, rank: rank}
+	if rated && rating.Score >= 90 {
+		personal := shot
+		personal.standalone = b.savedRatings != nil
+		personal.rank = rating.Score*100 + journalRandom(k, b.now.Format(time.DateOnly))%100
+		personal.theme = artRated
+		b.rated = artInsert(b.rated, personal)
+	}
 	b.pools[n] = artInsert(b.pools[n], shot)
 	if star {
 		b.stars = artInsert(b.stars, shot)
@@ -190,6 +232,12 @@ func (b *artBuilder) finish() (p artProgram) {
 			}
 		}
 	}
+	for _, s := range b.rated {
+		if privacyLocalPath(s.path) && !vaultHidden(s.path) {
+			p.rated = append(p.rated, s)
+		}
+	}
+	p.count[artRated] = len(p.rated)
 	p.count[0], p.count[1] = len(p.shots), len(p.shots)
 	return p
 }
@@ -223,6 +271,22 @@ func (b *artBuilder) collect(ctx context.Context, c *localCatalog) artProgram {
 // The standalone saver has no catalogue service. Read the metadata of the
 // allowed files with SQLITE_OPEN_READONLY and fall back to filename themes.
 func (b *artBuilder) saverProgram(base string, paths []string) artProgram {
+	if activeTaste.Load() == nil {
+		raw, err := privacyReadFile(filepath.Join(base, "taste.json"))
+		if err == nil {
+			var saved tasteFile
+			if json.Unmarshal(raw, &saved) != nil {
+				return artProgram{}
+			}
+			b.savedRatings = map[string]photoRating{}
+			b.blocked = saved.Blocked
+			for _, r := range saved.Ratings {
+				b.savedRatings[r.Digest] = r
+			}
+		} else if !os.IsNotExist(err) {
+			return artProgram{}
+		}
+	}
 	db := &catDatabase{}
 	defer db.close()
 	file := filepath.Join(base, "catalog.sqlite3")
@@ -250,6 +314,9 @@ func (b *artBuilder) saverProgram(base string, paths []string) artProgram {
 					row = value
 				}
 			}, k)
+		}
+		if row.Digest == "" && (len(b.savedRatings) > 0 || len(b.blocked) > 0) {
+			continue
 		}
 		b.add(&row)
 	}

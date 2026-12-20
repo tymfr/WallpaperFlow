@@ -74,6 +74,7 @@ func TestReleaseCatalogScale(t *testing.T) {
 	releaseCatalogRows(t, 100000)
 }
 
+func TestReleaseCatalogMillion(t *testing.T) { releaseCatalogRows(t, 1000000) }
 func TestReleaseCatalog500k(t *testing.T) {
 	releaseCatalogRows(t, 500000)
 }

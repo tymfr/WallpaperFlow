@@ -57,7 +57,7 @@ func readJSON(name string, value any) error {
 }
 func (pr preferences) save() error { return atomicJSON(dataPath("preferences.json"), pr) }
 func (pr preferences) validate() error {
-	if pr.Brightness < 0 || pr.Brightness > 100 || pr.Opacity < 0 || pr.Opacity > 100 || pr.PlayerSize < 0 || pr.PlayerSize > 200 {
+	if pr.Brightness < 0 || pr.Brightness > 100 || pr.Opacity < 0 || pr.Opacity > 100 || pr.PlayerSize < 0 || pr.PlayerSize > 200 || pr.PlayerLayout < miniClassic || pr.PlayerLayout > miniFloating {
 		return errors.New("配置数值超出范围。")
 	}
 	switch pr.Fit {
@@ -123,6 +123,9 @@ func stateSnapshot() playbackState {
 		if r.Left > -30000 && r.Right > r.Left {
 			if mini.active {
 				s.MiniBounds = r
+				if mini.expanded && mini.floatingAnchor != (rect{}) {
+					s.MiniBounds = mini.floatingAnchor
+				}
 			} else {
 				s.FullBounds = r
 			}
@@ -208,8 +211,9 @@ func (s playbackState) playlists(dirs []string, count int) map[string]*playlist 
 func restoreSession(s playbackState) {
 	mini.last = s.MiniBounds
 	if mini.last.Right != 0 {
-		mini.last.Right = mini.last.Left + scaled(miniW)
-		mini.last.Bottom = mini.last.Top + scaled(miniH)
+		w, h := miniDimensions()
+		mini.last.Right = mini.last.Left + w
+		mini.last.Bottom = mini.last.Top + h
 	}
 	if s.FullBounds.Right > s.FullBounds.Left {
 		r := s.FullBounds
@@ -221,7 +225,7 @@ func restoreSession(s playbackState) {
 		}
 	}
 	restoreMini = s.Mini && !configOnly && !vaultLocked()
-	if s.Docked && s.Edge <= edgeTop && !configOnly && !vaultLocked() {
+	if s.Docked && s.Edge <= edgeBottom && !configOnly && !vaultLocked() {
 		r := s.FullBounds
 		if s.Mini {
 			r = mini.last

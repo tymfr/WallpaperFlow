@@ -7,6 +7,7 @@ param(
  [ValidateRange(100,500)][int]$RequireScale,
  [switch]$Catalog,
  [switch]$Catalog500k,
+ [switch]$CatalogMillion,
  [switch]$SevenDays,
  [switch]$EnforceTargets,
  [string]$ReportDir
@@ -36,7 +37,8 @@ try{
  if($LASTEXITCODE -ne 0){throw 'Release gate compilation failed'}
  $cases=@('TestReleaseResidence')
  $expectedRecords=100000
- if($Catalog500k){$cases=@('TestReleaseCatalog500k')+$cases;$expectedRecords=500000}
+ if($CatalogMillion){$cases=@('TestReleaseCatalogMillion')+$cases;$expectedRecords=1000000}
+ elseif($Catalog500k){$cases=@('TestReleaseCatalog500k')+$cases;$expectedRecords=500000}
  elseif($Catalog){$cases=@('TestReleaseCatalogScale')+$cases}
  $results=@()
  foreach($caseName in $cases){
@@ -55,7 +57,7 @@ try{
  $panel=$results | Where-Object kind -eq 'isolated-panel'
  $sample=$results | Where-Object kind -eq 'residence'
  $scale=$results | Where-Object kind -eq 'sqlite-memory-synthetic'
- if(!$sample -or !$panel -or $sample.seconds -lt $Seconds -or $sample.items -ne $Pictures -or $panel.items -ne $Pictures -or (($Catalog -or $Catalog500k) -and $scale.records -ne $expectedRecords) -or !$sample.dashboardSampleBytes){throw 'Incomplete measurements'}
+ if(!$sample -or !$panel -or $sample.seconds -lt $Seconds -or $sample.items -ne $Pictures -or $panel.items -ne $Pictures -or (($Catalog -or $Catalog500k -or $CatalogMillion) -and $scale.records -ne $expectedRecords) -or !$sample.dashboardSampleBytes){throw 'Incomplete measurements'}
  $summary=[ordered]@{
   scope="Isolated native test app, local temporary SQLite, two simulated monitors, $Pictures synthetic PNGs, no live wallpaper writes or global hooks"
   pictures=$Pictures

@@ -38,16 +38,34 @@ func clearSubjectMemo() {
 }
 
 func detectSubjects(src renderBitmap) ([]subjectBox, error) {
+	faces, err := detectSubjectPoints(src, nil, false)
+	out := make([]subjectBox, len(faces))
+	for i, f := range faces {
+		out[i] = f.subjectBox
+	}
+	return out, err
+}
+
+type facePoints struct {
+	subjectBox
+	confidence float64
+	points     [5][2]float64
+}
+
+func detectSubjectPoints(src renderBitmap, s *clipSession, landmarks bool) ([]facePoints, error) {
 	const side = 640
 	const area = side * side
-	if fmt.Sprintf("%x", sha256.Sum256(subjectYuNet)) != "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4" {
-		return nil, fmt.Errorf("YuNet 模型校验失败。")
+	var err error
+	if s == nil {
+		if fmt.Sprintf("%x", sha256.Sum256(subjectYuNet)) != "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4" {
+			return nil, fmt.Errorf("YuNet 模型校验失败。")
+		}
+		s, err = openOrtGraph("", subjectYuNet)
+		if err != nil {
+			return nil, err
+		}
+		defer s.close()
 	}
-	s, err := openOrtGraph("", subjectYuNet)
-	if err != nil {
-		return nil, err
-	}
-	defer s.close()
 	// Keep the aspect ratio. YuNet consumes BGR float pixels without
 	// normalization; padding on the right/bottom is black.
 	_, to := renderLayout(src.size, renderSize{side, side}, "fit")
@@ -65,9 +83,16 @@ func detectSubjects(src renderBitmap) ([]subjectBox, error) {
 	}
 	var names []string
 	var buffers [][]float32
-	for k, prefix := range []string{"cls", "obj", "bbox"} {
+	prefixes := []string{"cls", "obj", "bbox"}
+	if landmarks {
+		prefixes = append(prefixes, "kps")
+	}
+	for k, prefix := range prefixes {
 		for _, stride := range []int{8, 16, 32} {
 			count := area / (stride * stride)
+			if k == 3 {
+				count *= 10
+			}
 			if k == 2 {
 				count *= 4
 			}
@@ -79,11 +104,7 @@ func detectSubjects(src renderBitmap) ([]subjectBox, error) {
 	if err != nil {
 		return nil, err
 	}
-	type candidate struct {
-		subjectBox
-		confidence float64
-	}
-	var boxes []candidate
+	var boxes []facePoints
 	for k, stride := range []int{8, 16, 32} {
 		columns := side / stride
 		for i, cls := range buffers[k] {
@@ -103,10 +124,17 @@ func detectSubjects(src renderBitmap) ([]subjectBox, error) {
 				continue
 			}
 			left, top := max(0, cx-w/2), max(0, cy-h/2)
-			boxes = append(boxes, candidate{subjectBox{left, top, min(1, cx+w/2) - left, min(1, cy+h/2) - top}, score})
+			face := facePoints{subjectBox: subjectBox{left, top, min(1, cx+w/2) - left, min(1, cy+h/2) - top}, confidence: score}
+			if landmarks {
+				for j := range face.points {
+					p := buffers[9+k][i*10+j*2:]
+					face.points[j] = [2]float64{(float64(i%columns) + float64(p[0])) * sx * float64(src.size.w), (float64(i/columns) + float64(p[1])) * sy * float64(src.size.h)}
+				}
+			}
+			boxes = append(boxes, face)
 		}
 	}
-	slices.SortFunc(boxes, func(a, b candidate) int {
+	slices.SortFunc(boxes, func(a, b facePoints) int {
 		if a.confidence > b.confidence {
 			return -1
 		}
@@ -115,18 +143,18 @@ func detectSubjects(src renderBitmap) ([]subjectBox, error) {
 		}
 		return 0
 	})
-	var result []subjectBox
+	var result []facePoints
 	for _, b := range boxes {
 		dup := false
 		for _, r := range result {
-			inter := b.intersection(r)
+			inter := b.intersection(r.subjectBox)
 			if inter > .3*(b.w*b.h+r.w*r.h-inter) {
 				dup = true
 				break
 			}
 		}
 		if !dup {
-			result = append(result, b.subjectBox)
+			result = append(result, b)
 		}
 		if len(result) == 24 {
 			break

@@ -17,6 +17,10 @@ const (
 	idSpot        = 13951
 	idTaste5      = 13952
 	idOrganizer   = 13953
+	idPeople      = 13954
+	idModel6      = 13955
+	idPickRules6  = 13956
+	idPickReview6 = 13957
 )
 
 type navItem struct {
@@ -27,8 +31,8 @@ type navItem struct {
 var navGroups = [][]navItem{
 	{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
 	{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
-	{{idLibrary, "我的图库"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
-	{{idAIStudio, "AI 工作台"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
+	{{idLibrary, "我的图库"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
+	{{idAIStudio, "AI 工作台"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
 	{{idProductCenter, "资源中心"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -72,11 +76,17 @@ func layoutHome() {
 	width := hero.Right - hero.Left
 	for i := range flowQueueSize {
 		a, b := int32(i)*(width+12)/flowQueueSize, int32(i+1)*(width+12)/flowQueueSize
-		moveHome(idFlowTile+uintptr(i), hero.Left+a, 478, b-a-12, 68)
+		moveHome(idFlowTile+uintptr(i), hero.Left+a, 528, b-a-12, 72)
 	}
 	for i, id := range []uintptr{idDisplaySettings, idMedia, idAppearance, idOptions, idAdvanced, idSafe} {
 		a, b := int32(i)*(width+12)/6, int32(i+1)*(width+12)/6
-		moveHome(id, hero.Left+a, 554, b-a-12, 38)
+		moveHome(id, hero.Left+a, 606, b-a-12, 38)
+	}
+	for _, id := range []uintptr{idJournalCover, idPairNext} {
+		moveHome(id, 702, 490, 105, 32)
+	}
+	for _, id := range []uintptr{idFlowLibrary, idPairSettings} {
+		moveHome(id, 815, 490, 122, 32)
 	}
 	layoutTransport()
 }
@@ -84,10 +94,10 @@ func layoutTransport() {
 	dx := (hero.Left - 201) / 2
 	for i, id := range []uintptr{idFlowLock, idPrev, idStart, idNext, idPeek} {
 		if id == idStart {
-			moveHome(id, 542+dx, 361, 54, 54)
+			moveHome(id, 542+dx, 403, 54, 54)
 			continue
 		}
-		moveHome(id, []int32{445, 491, 0, 607, 653}[i]+dx, 366, 40, 44)
+		moveHome(id, []int32{445, 491, 0, 607, 653}[i]+dx, 408, 40, 44)
 	}
 }
 func layoutPairActions() {
@@ -170,6 +180,14 @@ func saveHome(a appearanceSettings) error {
 }
 func navCommand(id uintptr) (bool, error) {
 	switch id {
+	case idPeople:
+		return true, openPeople(false)
+	case idModel6:
+		return true, openTaste6()
+	case idPickRules6:
+		return true, openPickRules()
+	case idPickReview6:
+		return true, openPickReview()
 	case idSpot:
 		return true, openSpot()
 	case idTaste5:

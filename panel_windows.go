@@ -565,7 +565,9 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	if mini.active {
 		switch msg {
 		case 0x7b, 0xa5: // WM_CONTEXTMENU, WM_NCRBUTTONUP
-			showPanel()
+			hideMiniPreview()
+			describeError(miniMenu(false))
+			refreshPanel()
 			return 0
 		case 0x100:
 			if w == 27 {
@@ -613,6 +615,7 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x84: // WM_NCHITTEST
 		return panelHitTest(hwnd, w, l)
 	case 0x216: // WM_MOVING
+		mini.floatingAnchor = rect{}
 		dock.moving = true
 		return 1
 	case 0x232: // WM_EXITSIZEMOVE

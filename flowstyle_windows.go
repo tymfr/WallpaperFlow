@@ -76,6 +76,9 @@ func flowAccent() uintptr {
 	if glass.visible() && !mini.active && glass.tone != 0 {
 		return glass.tone
 	}
+	if appearance.Preset > 0 && appearance.Theme != 3 && appearance.Theme != 0 {
+		return visualPreset().Accent
+	}
 	path := wallpaperImage(desk.selected)
 	if path != "" {
 		for _, c := range desk.previews {
@@ -99,6 +102,9 @@ func flowInk() uintptr {
 	return flowMix(c, 0xf9fbff, 38)
 }
 func flowRail() uintptr {
+	if appearance.Preset > 0 {
+		return visualPreset().Rail
+	}
 	if darkUI {
 		return rail
 	}

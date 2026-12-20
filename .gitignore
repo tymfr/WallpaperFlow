@@ -62,3 +62,4 @@ Desktop.ini
 *.wfbak
 !/internal/art/style.bin
 *.wfdiff
+!/internal/art/sface.bin

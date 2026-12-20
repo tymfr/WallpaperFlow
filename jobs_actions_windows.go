@@ -57,6 +57,10 @@ func jobsAction(action uintptr) error {
 	switch action {
 	case 2:
 		send(jobsUI.window, wmClose, 0, 0)
+	case jPickRules:
+		return openPickRules()
+	case jPickReview:
+		return openPickReview()
 	case jQueue:
 		jobPage(0)
 	case jNew:
@@ -97,7 +101,7 @@ func jobsAction(action uintptr) error {
 		} else {
 			spec.Retry = ""
 		}
-		if spec.Kind == jobCuration {
+		if spec.Kind == jobCuration && spec.Pipeline == nil {
 			spec.Destination = curatedDir(current.Directories)
 		}
 		return jobAdd(spec)
@@ -261,6 +265,9 @@ func jobsAction(action uintptr) error {
 	case jModelPick:
 		return openGalleryAI()
 	case jSavePick:
+		if j != nil && j.Spec.Pipeline != nil && j.Spec.Approval == "" {
+			return errors.New("请在 AI 审核台选择保留并确认发布。")
+		}
 		if j == nil || j.Finished.IsZero() {
 			return errors.New("请选择已结束的任务。")
 		}
@@ -323,6 +330,21 @@ func jobsAction(action uintptr) error {
 	case jApprove, jApproveAll:
 		if j == nil || j.Finished.IsZero() {
 			return errors.New("请等待甄选任务结束再复核。")
+		}
+		if j.Spec.Pipeline != nil {
+			only := ""
+			if action == jApprove {
+				r, ok := selectedRecord()
+				if !ok || r.Reason != resultReview {
+					return errors.New("请选择待复核图片。")
+				}
+				only = r.Source.Path
+			}
+			id := j.ID
+			if !jobsConfirm(publishPrompt(j, only != "", false)) {
+				return nil
+			}
+			return approvePick(jobs.find(id), only)
 		}
 		spec := j.Spec
 		spec.Virtual = false

@@ -297,7 +297,7 @@ func layoutMonitors() {
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
-	for _, h := range []uintptr{journalWindow(), productCenterWindow(), spotWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
+	for _, h := range []uintptr{journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}
@@ -423,10 +423,10 @@ func drawDeskControl(d drawItem) bool {
 		glassButtonBase(d, flowRail())
 		if active || flowHot(d) {
 			fill = glassSurface(d, fill, 187)
-			box(dc, r, fill, fill, 10)
+			box(dc, r, fill, fill, 15)
 		}
 		if active {
-			box(dc, rect{0, 6, 4, r.Bottom - 6}, flowInk(), flowInk(), 2)
+			box(dc, rect{0, 12, 3, r.Bottom - 12}, flowInk(), flowInk(), 2)
 		}
 		if appearance.CompactRail {
 			label(dc, r, link.icon, desk.symbol, fg, 1)
@@ -457,6 +457,7 @@ func paintDashboard(dc uintptr) {
 		paintRotationSettings(dc)
 	} else {
 		paintOverview(dc)
+		return
 	}
 	note := status
 	if note == "" {

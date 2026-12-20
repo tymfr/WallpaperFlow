@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"strings"
 	"time"
 	"unsafe"
 )
@@ -46,9 +47,7 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 		c.protected = photo.protected
 		c.tone = flowSample(p)
 		c.mist = photo.mist
-		if tile {
-			flowShade(p, int(w), int(h), true)
-		}
+
 		c.pixels = p
 		if c.old != nil {
 			c.since = time.Now()
@@ -58,6 +57,10 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 	default:
 		flowWake()
 	}
+}
+func transitionAmount(ms int) int {
+	t := float64(min(320, max(0, ms))) / 320
+	return int(256 * t * t * (3 - 2*t))
 }
 func flowFrame(c *deskPreview) []byte {
 	if privateMode() {
@@ -75,9 +78,7 @@ func flowFrame(c *deskPreview) []byte {
 		c.blend = nil
 		return c.pixels
 	}
-	for i, a := range c.old {
-		c.blend[i] = byte((int(a)*(320-span) + int(c.pixels[i])*span) / 320)
-	}
+	renderMix(c.blend, c.old, c.pixels, transitionAmount(span))
 	flowWake()
 	return c.blend
 }
@@ -101,11 +102,11 @@ func flowPhoto(dc uintptr, r rect, c *deskPreview, rad int32, tile bool) {
 	if len(p) > 0 {
 		flowRound(dc, r, rad, func() {
 			flowBlit(dc, r.Left, r.Top, c.w, c.h, p)
-			if !tile && !flow.focus && !flow.hidden {
+			if tile && flow.hot != 0 && childID(flow.hot) >= idFlowTile && childID(flow.hot) < idFlowTile+flowQueueSize && c == &flow.queue[childID(flow.hot)-idFlowTile] {
 				rows := min(int32(144), c.h)
 				if c.shaded == nil || len(c.old) > 0 {
 					c.shaded = append(c.shaded[:0], p[(c.h-rows)*c.w*4:]...)
-					flowShade(c.shaded, int(c.w), int(rows), false)
+					flowShade(c.shaded, int(c.w), int(rows), true)
 				}
 				flowBlit(dc, r.Left, r.Bottom-rows, c.w, rows, c.shaded)
 				if len(c.old) > 0 {
@@ -256,25 +257,25 @@ func paintOverview(dc uintptr) {
 		}
 	}
 	if !flow.hidden {
-		deck := rect{434 + dx, 355, 705 + dx, 421}
-		box(dc, deck, deckColor(), flowMix(deckColor(), flowAccent(), 78), 33)
-		if glass.visible() && !productLowEffects() {
+		deck := rect{left + 16, 395, hero.Right - 16, 465}
+		box(dc, deck, deckColor(), flowMix(deckColor(), 0xfefefe, 55), 25)
+		if !productLowEffects() {
 			deck = flowInset(deck, 1)
 			w, h := deck.Right-deck.Left, deck.Bottom-deck.Top
 			p := make([]byte, w*h*4)
 			deckSurface(p, deck)
-			flowRound(dc, deck, 32, func() { flowBlit(dc, deck.Left, deck.Top, w, h, p) })
+			flowRound(dc, deck, 24, func() { flowBlit(dc, deck.Left, deck.Top, w, h, p) })
 		}
 		if p := flowPath(desk.selected); p != "" {
-			label(dc, rect{left + 21, 354, 427 + dx, 392}, flowCaption(p), desk.title, white, 0x8000)
+			label(dc, rect{left + 37, 400, 431 + dx, 434}, flowCaption(p), desk.title, white, 0x8000)
 			dir := albumPlayingName()
 			if dir == "" {
 				dir = filepath.Base(filepath.Dir(p))
 			}
 			if desk.selected < len(displays.screens) {
 				b := displays.screens[desk.selected].bounds
-				label(dc, rect{left + 22, 391, 301 + dx, 419}, dir, smallFont, 0xe1e9f5, 0x8000)
-				label(dc, rect{307 + dx, 391, 433 + dx, 419}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{left + 38, 432, 306 + dx, 457}, dir, smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{308 + dx, 432, 441 + dx, 457}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
 			}
 		}
 		timer, remaining := flowProgress()
@@ -284,25 +285,49 @@ func paintOverview(dc uintptr) {
 			timer = "—"
 			remaining = 0
 		}
-		label(dc, rect{705, 357, 866, 390}, timer, desk.number, white, 2)
-		label(dc, rect{705, 387, 866, 415}, caption, smallFont, 0xe1e9f5, 2)
-		flowRing(dc, 879, 369, remaining)
+		label(dc, rect{705, 400, 852, 435}, timer, desk.number, white, 2)
+		label(dc, rect{705, 432, 852, 458}, caption, smallFont, 0xe1e9f5, 2)
+		flowRing(dc, 868, 414, remaining)
 		if remaining > 0 {
 			width := int(919 - left - 20)
-			studioBar(dc, rect{left + 20, 425, 919, 428}, int((1-remaining)*float64(width)), width, 0x405265, flowAccent())
+			studioBar(dc, rect{left + 20, 474, 919, 477}, int((1-remaining)*float64(width)), width, 0x405265, flowAccent())
 		}
 	}
-	label(dc, rect{left + 1, 439, left + 90, 473}, tr("接下来"), boldFont, ink, 0)
+	label(dc, rect{left + 1, 489, left + 90, 523}, tr("接下来"), boldFont, ink, 0)
+	if note := homeNotice(); note != "" {
+		label(dc, rect{left + 89, 490, 696, 523}, note, smallFont, glassText(), 0x8000)
+		return
+	}
 	if len(panels) > 1 {
-		label(dc, rect{left + 91, 440, 690, 473}, pairCaption(), smallFont, flowInk(), 0x8000)
+		label(dc, rect{left + 91, 490, 690, 523}, pairCaption(), smallFont, flowInk(), 0x8000)
 		return
 	}
 	if !privateMode() {
 		total, curated := catalogStats()
 		info := fmt.Sprintf("%s %d   ·   %s %d   ·   %s %d   ·   %s %d", tr("今日已欣赏"), playedToday(time.Now()), tr("图库"), total, tr("收藏"), len(prefs.Favorites), tr("已甄选"), curated)
-		label(dc, rect{left + 89, 440, 696, 473}, info, smallFont, glassText(), 0x8000)
+		label(dc, rect{left + 89, 490, 696, 523}, info, smallFont, glassText(), 0x8000)
 	}
 }
+func homeNotice() string {
+	switch {
+	case privateMode() && safetyError != nil:
+		return tr("未能设置安全壁纸，请勿共享屏幕，正在重试。")
+	case privateMode():
+		return tr("安全模式 · 已暂停轮换并隐藏预览")
+	case loadWarning != "":
+		return loadWarning
+	case keysProblem != nil:
+		return tr("快捷键未启用，请打开高级设置。")
+	case flow.hot != 0 && (flowIconOnly(childID(flow.hot)) || appearance.CompactRail):
+		return editText(flow.hot)
+	case status != "" && !strings.HasPrefix(status, tr("当前壁纸   /   ")) && !strings.HasPrefix(status, desktopLabel()) && status != tr("已暂停，当前壁纸会保留。"):
+		return status
+	case jobs.worker != nil || jobs.waiting > 0:
+		return jobsSummary()
+	}
+	return ""
+}
+
 func flowControlRect(h uintptr) rect {
 	r := windowBounds(h)
 	user.NewProc("MapWindowPoints").Call(0, mainWindow, uintptr(unsafe.Pointer(&r)), 2)

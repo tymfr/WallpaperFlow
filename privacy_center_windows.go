@@ -48,6 +48,7 @@ const (
 	pvSamples
 	pvRatings
 	pvOnlyTaste
+	pvPeople
 )
 
 type privacyUI struct {
@@ -109,10 +110,11 @@ func setupPrivacy(h uintptr) {
 	}
 	btn(2, "关闭", 619, 497, 121)
 	btn(pvOffline, "一键离线", 542, 127, 164)
-	btn(pvCheck, "隐私检查", 46, 371, 145)
-	btn(pvVault, "应用锁与私人空间", 201, 371, 192)
-	btn(pvSensitive, "敏感图片检查", 403, 371, 161)
-	btn(pvLock, "立即保护", 574, 371, 142)
+	btn(pvCheck, "隐私检查", 39, 371, 113)
+	btn(pvPeople, "人物相册", 158, 371, 129)
+	btn(pvVault, "应用锁与私人空间", 293, 371, 166)
+	btn(pvSensitive, "敏感图片检查", 465, 371, 133)
+	btn(pvLock, "立即保护", 604, 371, 118)
 	u.controls[pvMode] = formCombo(h, 46, 128, 238, privacyModes, pvMode)
 	u.controls[pvDays] = formCombo(h, 417, 245, 159, []string{"1 天", "7 天", "30 天"}, pvDays)
 	for i, s := range []string{"模型下载", "版本检查与更新", "允许后台检查"} {
@@ -146,7 +148,7 @@ func (u *privacyUI) refresh() {
 	}
 	p := networkPolicy()
 	for id, h := range u.controls {
-		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && (id > pvTransfer && id <= pvBack || id == pvOnlyTaste) || u.page == pvNetwork && id == pvPin || u.page == pvData && (id == pvSamples || id == pvRatings)
+		show := id == pvPeople && u.page == pvOverview || id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && (id > pvTransfer && id <= pvBack || id == pvOnlyTaste) || u.page == pvNetwork && id == pvPin || u.page == pvData && (id == pvSamples || id == pvRatings)
 		deskShow(h, show)
 		if id >= pvOverview && id <= pvData {
 			user.NewProc("InvalidateRect").Call(h, 0, 0)
@@ -190,6 +192,8 @@ func (u *privacyUI) action(id uintptr) error {
 		clear(vaultEntry(u.controls[pvRepeat]))
 	}
 	switch id {
+	case pvPeople:
+		return openPeople(true)
 	case pvSamples:
 		return openTasteLab()
 	case pvRatings:
@@ -417,6 +421,9 @@ func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		switch msg {
 		case wmDestroy:
 			privacyView = nil
+			if peopleView != nil {
+				peopleView.permissions(false)
+			}
 			return 0
 		case wmPaint:
 			var ps paintStruct

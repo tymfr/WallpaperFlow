@@ -19,7 +19,7 @@ const (
 	flowTimer = 7753
 )
 
-var hero = rect{201, 66, 939, 434}
+var hero = rect{201, 66, 939, 484}
 
 type flowView struct {
 	press                  overviewPress
@@ -242,9 +242,9 @@ func flowCommand(id uintptr) (bool, error) {
 		next := appearance
 		next.Minimal = false
 		if darkUI {
-			next.Theme = 1
+			next.choosePreset(1)
 		} else {
-			next.Theme = 2
+			next.choosePreset(0)
 		}
 		// Preserve a pending language change until the next launch.
 		var saved appearanceSettings
@@ -254,7 +254,8 @@ func flowCommand(id uintptr) (bool, error) {
 		if err := atomicJSON(dataPath("appearance.json"), next); err != nil {
 			return true, err
 		}
-		appearance.Theme = next.Theme
+		appearance.Theme, appearance.Preset = next.Theme, next.Preset
+		glass.clear()
 		appearance.Minimal = false
 		repaintTheme()
 	case idFlowPair:

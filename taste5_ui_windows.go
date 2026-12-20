@@ -27,6 +27,7 @@ const (
 )
 
 type taste5UI struct {
+	breakdown string
 	reviewWindow
 	img                     labImage
 	explain                 bool
@@ -76,7 +77,7 @@ func openTaste5(path string) error {
 	if path != "" {
 		owner = catViewer.window
 	}
-	h, e := createCentered(0, taste5Class, "拾景 · 个人审美 5.0", 916, 576, 0x02c80000, owner)
+	h, e := createCentered(0, taste5Class, "拾景 · 个人审美 6.0", 916, 576, 0x02c80000, owner)
 	if e != nil {
 		return e
 	}
@@ -202,6 +203,18 @@ func (u *taste5UI) details() {
 	if _, rated := personalRating(img.digest); rated {
 		u.reasonLine = fmt.Sprintf("采用个人评分  ·  相似图分项 %+d  ·  %s", adjust+split, why)
 	}
+	u.breakdown = ""
+	if img.marks != nil {
+		s := taste6Score(img.digest, img.tags, *img.marks, dnaMatch(img.digest, img.tags, interest))
+		person := "—"
+		if s.HasPortrait {
+			person = fmt.Sprint(s.Portrait)
+		}
+		if s.Trained {
+			u.reasonLine = taste6Reason(s)
+		}
+		u.breakdown = fmt.Sprintf("综合 %d    ·    个人 %d    ·    人像风格 %s    ·    美感 %d    ·    技术 %d    ·    适配 %d", s.Total, s.Personal, person, s.Quality, s.Technical, s.Fit)
+	}
 }
 func (u *taste5UI) poll() {
 	select {
@@ -322,9 +335,12 @@ func (u *taste5UI) paint(dc uintptr) {
 	if privateMode() || vaultLocked() || vaultHidden(u.img.path) {
 		return
 	}
-	label(dc, rect{24, 10, 376, 62}, "个人审美 5.0   ·   "+taste5Name(), desk.title, ink, 0x8000)
+	label(dc, rect{24, 10, 376, 62}, "个人审美 6.0   ·   "+taste5Name(), desk.title, ink, 0x8000)
 	if u.explain {
 		u.paintExplanation(dc)
+		if u.notice == "" {
+			label(dc, rect{26, 533, 890, 567}, u.breakdown, smallFont, teal, 0x8000)
+		}
 	} else {
 		u.paintProfile(dc)
 	}

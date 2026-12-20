@@ -36,6 +36,7 @@ var product productState
 func productStart() {
 	productPressureReset()
 	privacyStart(appBase)
+	peopleStart(appBase)
 	p := defaultPolicy
 	if readJSON("resources.json", &p) != nil || !p.valid() {
 		p = defaultPolicy
@@ -82,6 +83,7 @@ func productPrivate() {
 	if product.stopInspect != nil {
 		product.stopInspect()
 	}
+	peoplePrivate()
 	closePrivacyCenter()
 	closeArtGallery()
 	closeSensitive()
@@ -99,6 +101,7 @@ func productPrivate() {
 	}
 }
 func productStop() {
+	peopleStop()
 	privacyStop()
 	productPrivate()
 	if product.cancel != nil {
@@ -238,6 +241,7 @@ func productTick() {
 	}
 	now := time.Now()
 	productPressureTick(now)
+	peopleTick(now)
 	select {
 	case r := <-product.sizing:
 		product.sizing = nil

@@ -14,23 +14,42 @@ func flowIconOnly(id uintptr) bool {
 	return false
 }
 
-func deckColor() uintptr { return flowMix(0x091222, flowAccent(), 27) }
+func deckColor() uintptr { return flowMix(visualPreset().Deck, flowAccent(), 16) }
 
 // Sample the same low-resolution, already blurred wallpaper as the rail.
 // Parent and child HWNDs use a common origin, including across screen seams.
 func deckSurface(p []byte, r rect) {
 	base := deckColor()
-	glow := glass.visible() && !productLowEffects()
+	frost := !productLowEffects() && !privateMode() && !appearance.Minimal
+	areas := flowPanels()
 	for y := r.Top; y < r.Bottom; y++ {
 		for x := r.Left; x < r.Right; x++ {
 			i := 4 * ((y-r.Top)*(r.Right-r.Left) + x - r.Left)
-			c := base
-			if glow && x >= 0 && y >= 0 && x < panelW && y < panelH {
-				j := 4 * ((y/5)*glassWidth + x/5)
-				q := glass.frame[j : j+3]
-				c = flowMix(base, uintptr(q[0])|uintptr(q[1])<<8|uintptr(q[2])<<16, 34)
+			color := base
+			if frost {
+				// Nine samples of the same softly blurred image underneath
+				// each control. Keep parent and button coordinates aligned.
+				for j, area := range areas {
+					mist := desk.previews[j].mist
+					if len(mist) != glassBytes || x < area.Left || x >= area.Right {
+						continue
+					}
+					u := (x - area.Left) * glassWidth / (area.Right - area.Left)
+					v := (y - area.Top) * glassHeight / (area.Bottom - area.Top)
+					var b, g, red uintptr
+					for _, dy := range []int32{-2, 0, 2} {
+						for _, dx := range []int32{-2, 0, 2} {
+							k := 4 * (min(int32(glassHeight-1), max(0, v+dy))*glassWidth + min(int32(glassWidth-1), max(0, u+dx)))
+							b += uintptr(mist[k])
+							g += uintptr(mist[k+1])
+							red += uintptr(mist[k+2])
+						}
+					}
+					color = flowMix(base, (red/9)<<16|(g/9)<<8|b/9, 72)
+					break
+				}
 			}
-			p[i], p[i+1], p[i+2] = byte(c), byte(c>>8), byte(c>>16)
+			p[i], p[i+1], p[i+2] = byte(color), byte(color>>8), byte(color>>16)
 		}
 	}
 }
@@ -213,7 +232,7 @@ func drawFlowButton(d drawItem) bool {
 		if !hot || !immersiveHover(dc, r, c, flow.hover) {
 			flowPhoto(dc, r, c, 11, true)
 		}
-		if path != "" && !c.failed && len(c.pixels) > 0 {
+		if hot && path != "" && !c.failed && len(c.pixels) > 0 {
 			label(dc, rect{9, r.Bottom - 29, r.Right - 9, r.Bottom - 3}, flowCaption(path), smallFont, white, 0x8000)
 		}
 		if hot && path != "" {
@@ -233,16 +252,14 @@ func drawFlowButton(d drawItem) bool {
 		glassButtonBase(d, bg)
 		if selected || hot {
 			fill = glassSurface(d, fill, 194)
-			box(dc, r, fill, fill, 10)
+			box(dc, r, fill, fill, 18)
 		}
 		if id != idFlowPair {
 			label(dc, rect{3, 0, 32, r.Bottom}, "\ue7f4", desk.symbol, fg, 1)
 			r.Left += 27
 		}
 		label(dc, r, editText(d.Window), smallFont, fg, 1)
-		if selected {
-			box(dc, rect{r.Left + 12, r.Bottom - 4, r.Right - 12, r.Bottom - 2}, fg, fg, 1)
-		}
+
 	case id == idMini || id == idHide || id == idFlowTheme:
 		glyph := "\ue706"
 		if !darkUI {
@@ -286,12 +303,12 @@ func drawFlowButton(d drawItem) bool {
 			edge = flowInk()
 			fg = edge
 		}
-		if id != idFlowLibrary || hot {
+		if hot || id == idSafe || id == idFlowAdd {
 			weight := uintptr(68)
 			if hot || id == idSafe {
 				weight = 204
 			}
-			box(dc, r, glassSurface(d, fill, weight), edge, 10)
+			box(dc, r, glassSurface(d, fill, weight), edge, 18)
 		}
 		label(dc, r, s, smallFont, fg, 1)
 	default:

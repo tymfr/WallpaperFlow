@@ -61,6 +61,8 @@ const (
 	jDailyLoad
 	jDailyClear
 	jRejudge
+	jPickRules
+	jPickReview
 )
 
 var jobView struct {
@@ -141,7 +143,9 @@ func setupJobs(h uintptr) {
 	btn(jDetails, "查看报告", 284, 16, 115)
 	jobView.notice = label("", 415, 23, 343)
 	page = 0
-	head("后台队列与历史", 22, 72, 289)
+	head("后台队列与历史", 22, 72, 158)
+	btn(jPickRules, "甄选规则", 188, 64, 124)
+	btn(jPickReview, "AI 审核台", 322, 64, 131)
 	label("资源使用", 474, 72, 80)
 	jobView.speed = combo(jSpeed, []string{"标准", "均衡 · 24 MB/s", "节能 · 6 MB/s"}, 564, 68, 192)
 	setSelection(jobView.speed, jobs.Limit)
@@ -212,7 +216,7 @@ func setupJobs(h uintptr) {
 	btn(jRun, "加入任务队列", 565, 520, 191)
 	page = 2
 	jobView.heading = head("", 22, 70, 734)
-	jobView.filter = combo(jFilter, []string{"全部", resultReview, resultFailure, resultCopy, resultDuplicate, resultReject, resultWeak, "已分析"}, 22, 106, 191)
+	jobView.filter = combo(jFilter, []string{"全部", resultReview, resultFailure, resultCopy, resultDuplicate, resultReject, resultWeak, "已分析", resultAccepted}, 22, 106, 191)
 	btn(jPrevious, "上一页", 225, 101, 106)
 	btn(jNext, "下一页", 341, 101, 106)
 	jobView.pageLabel = label("", 460, 110, 167)
@@ -222,7 +226,7 @@ func setupJobs(h uintptr) {
 	btn(jPreview, "全屏预览", 22, 512, 107)
 	btn(jInclude, "补选", 137, 512, 77)
 	btn(jExclude, "去选", 222, 512, 77)
-	btn(jApprove, "复制所选", 307, 512, 115)
+	btn(jApprove, "通过所选", 307, 512, 115)
 	btn(jApproveAll, "通过全部待复核", 430, 512, 162)
 	btn(jSavePick, "保存虚拟相册", 600, 512, 156)
 	jobView.breakdown = label("", 22, 558, 734)
@@ -419,7 +423,7 @@ func showJobReport() error {
 	args := []string{j.ID}
 	if i := selected(jobView.filter); i > 0 {
 		where += " AND reason=?"
-		args = append(args, []string{"", resultReview, resultFailure, resultCopy, resultDuplicate, resultReject, resultWeak, "已分析"}[i])
+		args = append(args, []string{"", resultReview, resultFailure, resultCopy, resultDuplicate, resultReject, resultWeak, "已分析", resultAccepted}[i])
 	}
 	count := 0
 	if err = d.query("SELECT COUNT(*) FROM reports"+where, func(v string) { count, _ = strconv.Atoi(v) }, args...); err != nil {
@@ -476,6 +480,12 @@ func jobReportDetail() {
 		return
 	}
 	lines := []string{r.Source.Path, tr(r.Reason) + "  " + localizedJobMessage(r.Error) + "  " + localizedJobNotes(r.Quality.Notes)}
+	if r.ReviewHint != "" {
+		lines = append(lines, r.ReviewHint)
+	}
+	if r.Verdict != "" {
+		lines = append(lines, "审核 · "+r.Verdict)
+	}
 	if r.AI != nil {
 		lines = append(lines, r.AI.explanation()...)
 	} else if r.Width > 0 {
@@ -494,12 +504,13 @@ func jobReportDetail() {
 	lines = append(lines, "SHA-256  "+r.Digest)
 	setText(jobView.detail, strings.Join(lines, "\r\n"))
 }
-func exportJob(j *diskJob) error {
+func exportJob(j *diskJob) error { return exportJobFrom(jobsUI.window, j) }
+func exportJobFrom(owner uintptr, j *diskJob) error {
 	if j.Finished.IsZero() {
 		return errors.New("请等待任务结束再导出完整报告。")
 	}
 	id := j.ID
-	path, err := chooseLocalFile(jobsUI.window, "export", "")
+	path, err := chooseLocalFile(owner, "export", "")
 	if err != nil || path == "" {
 		return err
 	}
@@ -508,6 +519,9 @@ func exportJob(j *diskJob) error {
 	}
 	if privateMode() {
 		return nil
+	}
+	if !privacyLocalPath(path) || vaultLocked() {
+		return errLocalOnly
 	}
 	if strings.EqualFold(filepath.Dir(path), jobs.base) {
 		return errors.New("请将报告保存到程序数据目录之外。")

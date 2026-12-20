@@ -33,9 +33,12 @@ var pickWeights = [7]int{30, 15, 15, 10, 10, 10, 10}
 
 func (s jobSpec) aiEnabled() bool { return s.AI != pickOff && s.Approval == "" }
 func (s jobSpec) pickRanked() bool {
-	return s.Approval == "" && (s.Virtual || s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
+	return s.Approval == "" && (s.Pipeline != nil || s.Virtual || s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
 }
 func (s jobSpec) title() string {
+	if s.Pipeline != nil {
+		return "规则 · " + s.Pipeline.Name
+	}
 	if s.Daily {
 		return tr("每日甄选")
 	}
@@ -100,6 +103,10 @@ func (r *jobRecord) scorePick(s jobSpec) {
 			return
 		}
 		p.Score = 0
+		return
+	}
+	if s.Pipeline != nil {
+		r.evaluatePipeline(s)
 		return
 	}
 	if s.AI == pickPortrait && (portraitRisk(r.Source.Path, p.Tags) || strings.Contains(r.Quality.Notes, "水印")) {
@@ -221,7 +228,7 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 		}
 		e.ai = a
 	}
-	e.ai.checkHead = e.spec.AI == pickPortrait || e.spec.Selectivity > 0
+	e.ai.checkHead = e.spec.Pipeline != nil || e.spec.AI == pickPortrait || e.spec.Selectivity > 0
 	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal || e.spec.Selectivity > 0
 	a, err := e.ai.analyze(r.Source.Path, r.Digest, r.Quality)
 	if err != nil {
@@ -238,6 +245,9 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 	a.Preference = dnaMatch(r.Digest, a.Tags, a.Preference)
 	r.setPickResult(a, e.spec)
 	r.AI.Reference = sim + 1
+	if e.spec.Pipeline != nil && sim >= 0 && !skipRecommendation(r.Digest) {
+		r.evaluatePipeline(e.spec)
+	}
 	return nil
 }
 
@@ -375,7 +385,7 @@ func (e *jobEngine) selectAI() error {
 			}
 		}
 		switch {
-		case e.spec.Virtual && virtualSeen[r.Digest]:
+		case (e.spec.Virtual || e.spec.Pipeline != nil) && virtualSeen[r.Digest]:
 			r.Reason = resultDuplicate
 		case chosen >= limit:
 			r.Reason, r.Error = resultReject, pickQuota
@@ -392,7 +402,7 @@ func (e *jobEngine) selectAI() error {
 					seriesCount[leader]++
 					groups.exact[r.Digest] = r.Source.Path
 				}
-				if e.spec.Virtual {
+				if e.spec.Virtual || e.spec.Pipeline != nil {
 					virtualSeen[r.Digest] = true
 				}
 				chosen++
@@ -473,7 +483,7 @@ func pickAlbumPaths(ctx context.Context, base, id string) ([]string, error) {
 	var paths []string
 	seen := map[string]bool{}
 	var invalid error
-	err = d.query("SELECT record FROM reports WHERE job=? AND reason IN (?,?,?,?) ORDER BY score DESC,path", func(row string) {
+	err = d.query("SELECT record FROM reports WHERE job=? AND reason IN (?,?,?,?,?) ORDER BY score DESC,path", func(row string) {
 		if ctx.Err() != nil || invalid != nil {
 			return
 		}
@@ -490,7 +500,7 @@ func pickAlbumPaths(ctx context.Context, base, id string) ([]string, error) {
 		}
 		seen[catKey(path)] = true
 		paths = append(paths, path)
-	}, id, resultCopy, resultDuplicate, resultReview, "已分析")
+	}, id, resultCopy, resultDuplicate, resultReview, "已分析", resultAccepted)
 	if err = errors.Join(ctx.Err(), err, invalid); err != nil {
 		return nil, err
 	}

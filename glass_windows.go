@@ -16,6 +16,7 @@ const (
 )
 
 type glassKey struct {
+	preset     int
 	file       string
 	dark, glow bool
 	fixed      int
@@ -78,8 +79,11 @@ func (g *wallpaperGlass) update(c *deskPreview, now time.Time) {
 		}
 		return
 	}
-	key := glassKey{file: c.file, dark: darkUI, glow: !appearance.NoGlow, fixed: -1}
+	key := glassKey{preset: appearance.Preset, file: c.file, dark: darkUI, glow: !appearance.NoGlow, fixed: -1}
 	tone := c.tone
+	if appearance.Preset > 0 && appearance.Theme != 3 {
+		tone = flowMix(visualPreset().Accent, tone, 60)
+	}
 	if appearance.NoTint {
 		key.fixed = flowFixedIndex()
 		tone = flowColors[key.fixed]
@@ -111,7 +115,7 @@ func (g *wallpaperGlass) update(c *deskPreview, now time.Time) {
 		g.from = nil
 		return
 	}
-	amount := max(0, int(elapsed*256/(320*time.Millisecond)))
+	amount := min(255, transitionAmount(int(elapsed.Milliseconds())))
 	renderMix(g.frame, g.from, g.to, amount)
 	g.tone = flowMix(g.oldTone, g.newTone, uintptr(amount))
 	flowWake()
@@ -123,6 +127,7 @@ func glassMaterial(src []byte, tone uintptr, dark, glow bool) []byte {
 	if len(src) != glassBytes {
 		return nil
 	}
+	palette := visualPreset()
 	p := make([]byte, glassBytes)
 	for y := range glassHeight {
 		for x := range glassWidth {
@@ -152,6 +157,14 @@ func glassMaterial(src []byte, tone uintptr, dark, glow bool) []byte {
 						v = (v*65 + 255*35) / 100
 					}
 					v -= (255 - a) * light / 360
+				}
+				if appearance.Preset > 0 {
+					target := palette.Canvas
+					if rail {
+						target = palette.Rail
+					}
+					a := palette.frost
+					v = (v*(255-a) + int(target>>(8*k)&255)*a) / 255
 				}
 				p[i+k] = byte(min(255, max(0, v)))
 			}
@@ -183,6 +196,9 @@ func glassBase(dc uintptr) {
 	box(dc, rect{railWidth() - 1, 0, railWidth(), panelH}, edge, edge, 0)
 }
 func glassLine() uintptr {
+	if appearance.Preset > 0 {
+		return visualPreset().Border
+	}
 	if !glass.visible() {
 		return 0xdce6ea
 	}

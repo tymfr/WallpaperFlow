@@ -10,6 +10,9 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.9.0", []string{"人物相册默认关闭，开启后按人脸分组，姓名辅助命名。", "智能甄选支持多套计划、自动筛选和人工审核。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"2.8.0", []string{"六种外观、悬浮迷你播放器和个人高分展览。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"2.7.0", []string{"个人审美 6.0 支持权重、留测、样本和回滚。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.6.1", []string{"修复重复图片并发写入加密缩略图时偶发的索引失败。", "含个人审美 5.0、私人精选、智能整理和本机迁移。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.6.0", []string{"仅迁移审美档案，保留本机目录和授权。", "游戏和会议期间降低后台负载，新增异常启动恢复和离线帮助。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.5.0", []string{"智能整理支持虚拟分类、深度查重、画质诊断和整理阶段。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -98,6 +101,10 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"六种外观、悬浮迷你播放器和个人高分展览。":          "Six looks, floating controls and an exhibition of your top ratings.",
+		"个人审美 6.0 支持权重、留测、样本和回滚。":       "Taste 6.0 adds custom weights, holdout testing, samples and rollback.",
+		"人物相册默认关闭，开启后按人脸分组，姓名辅助命名。":     "Opt in to group faces locally, with metadata as a naming hint.",
+		"智能甄选支持多套计划、自动筛选和人工审核。":         "Schedule multiple curation rules and review results.",
 		"修复重复图片并发写入加密缩略图时偶发的索引失败。":      "Prevent intermittent thumbnail indexing failures with duplicate photos.",
 		"含个人审美 5.0、私人精选、智能整理和本机迁移。":     "Includes Taste 5.0, private picks, smart organization and local transfer.",
 		"智能整理支持虚拟分类、深度查重、画质诊断和整理阶段。":    "Organize by category and stage, review duplicate candidates and check quality.",

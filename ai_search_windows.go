@@ -125,23 +125,28 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 	m := r.AI
 	v := aiCard{Item: catItem(r), Aesthetic: m.Aesthetic, Technical: m.Technical, Fit: m.Fit, Composition: m.Composition, Color: m.Color, Clean: m.Clean, Preference: interest, HasNima: m.HasNima}
 	v.digest = r.Digest
-	v.Score = aiMix(*m, interest)
+	prediction := taste6Score(r.Digest, r.AutoTags, *m, interest)
+	v.Score = prediction.Total
+	v.Preference = prediction.Personal
 	if rating, ok := personalRating(r.Digest); ok {
 		v.Score = rating.Score
 		v.Original = rating.Original
 		v.Rated = true
 	}
 	v.Absolute = (30*m.Aesthetic + 15*m.Technical + 15*m.Fit + 10*(m.Composition+m.Color+m.Clean) + 45) / 90
-	v.Personal = interest
+	v.Personal = prediction.Personal
 	v.Tags = slices.Clone(r.AutoTags)
 	var reasons []string
+	if prediction.Trained && !prediction.Rated {
+		reasons = append(reasons, taste6Reason(prediction))
+	}
 	if reason := feedbackExplain(r); reason != "" {
 		reasons = append(reasons, reason)
 	}
 	if _, why := dnaAdjustment(r.Digest, r.AutoTags); why != "" {
 		reasons = append(reasons, why)
 	}
-	if interest >= 68 {
+	if prediction.Personal >= 68 {
 		reasons = append(reasons, "贴合审美训练")
 	}
 	if m.Aesthetic >= 75 {
@@ -150,7 +155,7 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 	if m.Fit >= 86 {
 		reasons = append(reasons, "适合当前屏幕")
 	}
-	if interest > 55 && interest < 68 {
+	if prediction.Personal > 55 && prediction.Personal < 68 {
 		reasons = append(reasons, "接近你的喜好")
 	}
 	if m.Technical < 50 {
@@ -290,7 +295,10 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 			}
 		}
 		p = dnaMatch(r.Digest, r.AutoTags, p)
-		score := personalizedScore(r.Digest, aiMix(*r.AI, p))
+		basePreference := p
+		prediction := taste6Score(r.Digest, r.AutoTags, *r.AI, p)
+		score := prediction.Total
+		p = prediction.Personal
 		scores[max(0, min(100, score))]++
 		total++
 		if proactive && belowRecommendationFloor(r.Digest) {
@@ -312,7 +320,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 			}
 		}
 		var similarity float64
-		rank := float64(aiRank(mode, r.Path, day, score, p, r.Plays))
+		rank := float64(prediction.rank(mode, r.Path, day, r.Plays))
 		if mode == "portrait" {
 			rank = float64(p*6 + score*3 + min(1, max(0, int(r.AI.People)-1))*10)
 		}
@@ -358,7 +366,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		if q.liked {
 			rank += float64(p) * 2
 		}
-		hits = append(hits, aiHit{match: portraitMatch(r.AutoTags, weights, p), fresh: portraitNovel(r.Plays, score, p), key: key, preference: p, digest: r.Digest, hash: r.DHash, rank: rank, similarity: similarity})
+		hits = append(hits, aiHit{match: portraitMatch(r.AutoTags, weights, p), fresh: portraitNovel(r.Plays, score, p), key: key, preference: basePreference, digest: r.Digest, hash: r.DHash, rank: rank, similarity: similarity})
 	}
 	slices.SortStableFunc(hits, func(a, b aiHit) int {
 		if a.rank > b.rank {
@@ -420,7 +428,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		if mode == "elite" && !tasteTop(card.Rank, total, 1) || mode == "best5" && !tasteTop(card.Rank, total, 5) || mode == "best20" && !tasteTop(card.Rank, total, 20) {
 			continue
 		}
-		if mode == "like" && hit.preference > 55 {
+		if mode == "like" && card.Personal > 55 {
 			if taste != nil && taste.votes[hit.digest] > 0 {
 				card.Reason = "你曾选中过这张图 · " + card.Reason
 			}

@@ -108,8 +108,8 @@ func (u *sceneForm) paintArt(dc uintptr) {
 	label(dc, rect{40, 283, 381, 320}, tr("空闲填 0 关闭自动播放"), smallFont, muted, 0)
 	label(dc, rect{40, 332, 219, 367}, tr("每张秒数"), font, ink, 0)
 	label(dc, rect{40, 383, 219, 415}, tr("空闲分钟"), font, ink, 0)
-	box(dc, rect{448, 257, 772, 258}, studioLine, studioLine, 0)
-	label(dc, rect{449, 271, 766, 310}, u.musicName(), font, ink, 0x8000)
+	box(dc, rect{448, 282, 772, 283}, studioLine, studioLine, 0)
+	label(dc, rect{449, 288, 766, 323}, u.musicName(), font, ink, 0x8000)
 	if !flowMotion() || sceneEconomyActive() {
 		studioWrap(dc, rect{448, 379, 779, 460}, tr("轻量模式已关闭推进和淡入淡出。多屏仍同步切换。"), muted)
 	} else {
@@ -121,6 +121,9 @@ func (u *sceneForm) paintArt(dc uintptr) {
 }
 
 func init() {
+	english["时钟 · T"] = "Clock · T"
+	english["日期 · D"] = "Date · D"
+	english["个人展 · 我的评分 90+"] = "Personal show · My scores 90+"
 	for zh, en := range map[string]string{
 		"正在检查会议保护": "Checking presentation privacy",
 		"智能场景":     "Scenes", "艺术画廊": "Art gallery", "隐私中心": "Privacy", "沿用原有规则": "Existing rules", "按时间自动切换": "Time of day", "专注工作": "Focus", "午休自然": "Nature break", "晚间深色": "After dark", "周末探索": "Weekend discovery", "停止轮换与 AI": "Pause rotation and AI", "商务安全": "Presentation privacy", "外接投影": "Projection", "可能正在共享屏幕": "Possible screen sharing", "视频会议": "Video call", "全屏游戏": "Full-screen game",

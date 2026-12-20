@@ -32,6 +32,7 @@ type tasteAnswer struct {
 	Choice      int
 }
 type tasteFile struct {
+	Six         *taste6Prefs         `json:",omitempty"`
 	Profile     string               `json:",omitempty"`
 	ProfileKey  string               `json:",omitempty"`
 	Profiles    map[string]tasteFile `json:",omitempty"`
@@ -121,7 +122,7 @@ func tasteStart() {
 	activeTaste.Store(nil)
 	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || !taste5Valid(f) || f.Profile == "" && !f.Stable && len(f.Reasons)+len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days)+len(f.TagBoost)+len(f.Trend) == 0 {
+	if readJSON("taste.json", &f) != nil || !taste5Valid(f) || f.Six == nil && f.Profile == "" && !f.Stable && len(f.Reasons)+len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days)+len(f.TagBoost)+len(f.Trend) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {

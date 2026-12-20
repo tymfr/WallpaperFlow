@@ -9,6 +9,7 @@ import (
 )
 
 type appearanceSettings struct {
+	Preset                       int `json:",omitempty"`
 	Theme                        int
 	Language                     int
 	Welcomed                     bool
@@ -21,11 +22,14 @@ type appearanceSettings struct {
 
 var appearance appearanceSettings
 var darkUI bool
-var nightBrush uintptr
+var nightBrush, nightColor uintptr
 
 func loadAppearance() {
 	var a appearanceSettings
 	if readJSON("appearance.json", &a) == nil && a.Theme >= 0 && a.Theme <= 3 && a.Language >= 0 && a.Language < 3 {
+		if a.Preset < 0 || a.Preset > len(visualPresets) || a.Preset > 0 && a.Theme != visualPresets[a.Preset-1].mode {
+			a.Preset = 0
+		}
 		appearance = a
 	}
 	updateTheme()
@@ -43,13 +47,37 @@ func updateTheme() {
 			darkUI = e == nil && n == 0
 		}
 	}
-	if darkUI && nightBrush == 0 {
-		nightBrush, _, _ = gdi.NewProc("CreateSolidBrush").Call(rgb(white))
+	if color := rgb(white); color != nightColor || nightBrush == 0 {
+		if brush, _, _ := gdi.NewProc("CreateSolidBrush").Call(color); brush != 0 {
+			if nightBrush != 0 {
+				gdi.NewProc("DeleteObject").Call(nightBrush)
+			}
+			nightBrush, nightColor = brush, color
+		}
 	}
 }
 func themeColor(c uintptr) uintptr {
 	if c == teal && daylight.Accent && !privateMode() {
 		return flowInk()
+	}
+	if appearance.Preset > 0 {
+		p := visualPreset()
+		switch c {
+		case bg:
+			return p.Canvas
+		case white:
+			return p.Surface
+		case ink:
+			return p.Ink
+		case muted:
+			return p.Muted
+		case teal:
+			return p.Focus
+		case pale, 0xd3e7e5:
+			return flowMix(p.Surface, p.Focus, 41)
+		case 0xcfdde1, 0xdce6ea, 0xc4d4db, 0xe6edef, 0xe2e9eb:
+			return p.Border
+		}
 	}
 	if !darkUI {
 		return c
@@ -90,6 +118,8 @@ func themeFrame(h uintptr) {
 	}
 	fn := syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmSetWindowAttribute")
 	fn.Call(h, 20, uintptr(unsafe.Pointer(&mode)), 4)
+	rounded := uint32(2)
+	fn.Call(h, 33, uintptr(unsafe.Pointer(&rounded)), 4)
 }
 func repaintTheme() {
 	updateTheme()
@@ -106,7 +136,7 @@ func themedProc(fn func(uintptr, uint32, uintptr, uintptr) uintptr) func(uintptr
 		if msg == 6 || msg == 0x18 || (msg == 3 && len(veil.pixels) != 0) {
 			redrawBehindPopup()
 		}
-		if darkUI && nightBrush != 0 {
+		if (darkUI || appearance.Preset > 0) && nightBrush != 0 {
 			switch msg {
 			case 0x14:
 				var r rect

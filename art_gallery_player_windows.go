@@ -30,6 +30,7 @@ type artScreen struct {
 	previous, blend []byte
 }
 type artPlayer struct {
+	clockMinute                         int64
 	opts                                artOptions
 	screens                             []artScreen
 	shots                               []artShot
@@ -76,7 +77,7 @@ func artFilm(p []byte) {
 	}
 }
 func artDecode(s artShot, size renderSize, o artOptions) artFrame {
-	if !size.valid() || vaultHidden(s.path) || !privacyLocalPath(s.path) {
+	if !size.valid() || !artPermitted(s, o.Theme) || vaultHidden(s.path) || !privacyLocalPath(s.path) {
 		return artFrame{}
 	}
 	img, e := renderOpen(s.path, true)
@@ -176,7 +177,7 @@ func (u *artPlayer) accept(frames []artFrame, now time.Time) bool {
 		return false
 	}
 	for i, n := range frames {
-		if len(n.pixels) == 0 || vaultHidden(n.shot.path) || !allowed(n.shot.path) {
+		if len(n.pixels) == 0 || !artPermitted(n.shot, u.opts.Theme) || vaultHidden(n.shot.path) || !allowed(n.shot.path) {
 			return false
 		}
 		screen := &u.screens[i]
@@ -209,7 +210,7 @@ func (u *artPlayer) update(now time.Time) bool {
 			return false
 		}
 		for _, f := range u.screens {
-			if f.shot.path != "" && (!allowed(f.shot.path) || vaultHidden(f.shot.path)) {
+			if f.shot.path != "" && (!allowed(f.shot.path) || vaultHidden(f.shot.path) || !artPermitted(f.shot, u.opts.Theme)) {
 				return false
 			}
 		}
@@ -220,6 +221,10 @@ func (u *artPlayer) update(now time.Time) bool {
 		}
 	}
 	changed := false
+	if minute := now.Unix() / 60; (u.opts.Clock || u.opts.Date) && u.clockMinute != minute {
+		u.clockMinute = minute
+		changed = true
+	}
 	if u.task != nil {
 		select {
 		case frames := <-u.task:
@@ -328,6 +333,24 @@ func (u *artPlayer) paint(h uintptr, f *artScreen) {
 			}
 			label(dc, rect{x + offset, y + offset, r.Right - 18, y + 39 + offset}, name, headingFont, fg, 0x8000)
 			label(dc, rect{x + offset, y + 39 + offset, r.Right - 18, y + 65 + offset}, f.shot.meta, font, fg, 0x8000)
+		}
+	}
+	if (u.opts.Clock || u.opts.Date) && r.Right > 260 && r.Bottom > 180 {
+		now := time.Now()
+		x, y := r.Right/25, r.Bottom/18
+		for _, offset := range []int32{2, 0} {
+			color := uintptr(0xfafafa)
+			if offset != 0 {
+				color = 0x11161b
+			}
+			line := y + offset
+			if u.opts.Clock {
+				label(dc, rect{x + offset, line, x + 182 + offset, line + 40}, now.Format("15:04"), headingFont, color, 0)
+				line += 40
+			}
+			if u.opts.Date {
+				label(dc, rect{x + offset, line, x + 185 + offset, line + 28}, now.Format("2006 · 01 · 02"), boldFont, color, 0)
+			}
 		}
 	}
 	if !u.pause.IsZero() {
@@ -459,6 +482,12 @@ func artProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				u.togglePause(time.Now())
 			case msg == 0x100 && w == 37 || msg == 0x20a && int16(w>>16) > 0:
 				u.next(-1)
+			case msg == 0x100 && w == 'T':
+				u.opts.Clock = !u.opts.Clock
+				u.refresh()
+			case msg == 0x100 && w == 'D':
+				u.opts.Date = !u.opts.Date
+				u.refresh()
 			case msg == 0x100 && w == 'I':
 				u.opts.Info = !u.opts.Info
 				u.refresh()

@@ -23,6 +23,9 @@ var miniExtra = miniFeatures{size: 100, opacity: 100, fraction: -1}
 
 func scaled(n int) int32 { return int32((n*miniExtra.size + 50) / 100) }
 func miniKeyBounds(k playerButton) rect {
+	if prefs.PlayerLayout != miniClassic {
+		return miniBounds(k)
+	}
 	x, y, s := scaled(int(k.left)), scaled(9), scaled(miniSize)
 	return rect{x, y, x + s, y + s}
 }
@@ -43,14 +46,27 @@ func configureMini(size, opacity int, light bool) {
 	if mainWindow == 0 || !mini.active {
 		return
 	}
+	miniResize()
+}
+
+func miniResize() {
+	setHotPlayerButton(0)
 	syncMiniSkin()
 	hideMiniPreview()
 	r := windowBounds(mainWindow)
 	if dock.tab != 0 {
 		r = dock.panel
 	}
+	if miniCollapsed() && mini.floatingAnchor != (rect{}) {
+		r = mini.floatingAnchor
+		mini.floatingAnchor = rect{}
+	}
 	center := point{(r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2}
-	r.Right, r.Bottom = r.Left+scaled(miniW), r.Top+scaled(miniH)
+	w, h := miniDimensions()
+	if prefs.PlayerLayout == miniFloating {
+		r.Left, r.Top = center.X-w/2, center.Y-h/2
+	}
+	r.Right, r.Bottom = r.Left+w, r.Top+h
 	if work, ok := monitorWork(center); ok {
 		r = fitWindow(r, work)
 		if dock.tab != 0 {
@@ -75,8 +91,12 @@ func configureMini(size, opacity int, light bool) {
 func applyMiniFrame() {
 	var region uintptr
 	if mini.active {
-		w, h := uintptr(scaled(miniW)), uintptr(scaled(miniH))
-		region, _, _ = gdi.NewProc("CreateRoundRectRgn").Call(0, 0, w+1, h+1, h, h)
+		w, h := miniDimensions()
+		radius := h
+		if prefs.PlayerLayout != miniClassic && !miniCollapsed() {
+			radius = scaled(36)
+		}
+		region, _, _ = gdi.NewProc("CreateRoundRectRgn").Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(radius), uintptr(radius))
 	}
 	if ok, _, _ := user.NewProc("SetWindowRgn").Call(mainWindow, region, 1); ok == 0 && region != 0 {
 		gdi.NewProc("DeleteObject").Call(region)
@@ -98,6 +118,10 @@ func applyMiniFrame() {
 }
 
 func miniProgressTrack() rect {
+	if prefs.PlayerLayout != miniClassic {
+		w, h := miniDimensions()
+		return rect{scaled(21), h - scaled(9), w - scaled(21), h - scaled(6)}
+	}
 	return rect{scaled(33), scaled(60), scaled(miniW - 33), scaled(62)}
 }
 
@@ -202,7 +226,28 @@ func miniEvent(msg uint32, w, l uintptr) bool {
 	case wmCommand:
 		hideMiniPreview()
 		miniExtra.lastPress = time.Time{}
+		if w>>16 != 0 {
+			return false
+		}
+		switch w & 0xffff {
+		case miniFavorite:
+			if p := miniPhoto(); p != "" {
+				describeError(markFavorite(p))
+				refreshPanel()
+			}
+			return true
+		case miniRate:
+			if miniPhoto() != "" {
+				describeError(miniMenu(true))
+				refreshPanel()
+			}
+			return true
+		}
 	case wmTimer:
+		if w == miniMouseTimer {
+			miniPoll()
+			return true
+		}
 		if w == miniHoverTimer {
 			checkMiniPreview()
 		}

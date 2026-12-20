@@ -29,15 +29,19 @@ var playerKeys = []playerButton{
 }
 
 var mini struct {
-	active         bool
-	full, last     rect
-	style          uintptr
-	normalControls map[uintptr]rect
-	hot            uintptr
-	tooltip        uintptr
-	tips           map[uintptr]*uint16
-	skin           art.PlayerSkin
-	pixels         map[playerDrawing][]uint32
+	expanded, popup bool
+	floatingAnchor  rect
+	changeAt        time.Time
+	actions         [2]uintptr
+	active          bool
+	full, last      rect
+	style           uintptr
+	normalControls  map[uintptr]rect
+	hot             uintptr
+	tooltip         uintptr
+	tips            map[uintptr]*uint16
+	skin            art.PlayerSkin
+	pixels          map[playerDrawing][]uint32
 }
 
 func windowBounds(h uintptr) rect {
@@ -54,6 +58,13 @@ func fitWindow(r, work rect) rect {
 }
 
 func playerKey(id uintptr) (playerButton, bool) {
+	if mini.active && prefs.PlayerLayout != miniClassic {
+		for _, k := range miniActions {
+			if k.id == id {
+				return k, true
+			}
+		}
+	}
 	for _, k := range playerKeys {
 		if k.id == id {
 			return k, true
@@ -82,7 +93,7 @@ func placeControls() {
 	for child, r := range mini.normalControls {
 		if mini.active {
 			k, ok := playerKey(childID(child))
-			if !ok {
+			if !ok || miniCollapsed() {
 				user.NewProc("ShowWindow").Call(child, 0)
 				continue
 			}
@@ -90,6 +101,7 @@ func placeControls() {
 		}
 		user.NewProc("SetWindowPos").Call(child, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), 4|swpNoActivate|swpShow)
 	}
+	miniActionControls()
 }
 
 func setMiniMode(active bool) {
@@ -114,7 +126,8 @@ func setMiniMode(active bool) {
 	}
 	if active {
 		r = mini.last
-		w, h := scaled(miniW), scaled(miniH)
+		mini.expanded = false
+		w, h := miniDimensions()
 		if r.Right > r.Left {
 			saved := point{r.Left, r.Top}
 			if savedWork, ok := monitorWork(saved); ok && savedWork.contains(saved) {
@@ -131,6 +144,9 @@ func setMiniMode(active bool) {
 		r.Right, r.Bottom = r.Left+w, r.Top+h
 	} else {
 		mini.last = r
+		if mini.expanded && mini.floatingAnchor != (rect{}) {
+			mini.last = mini.floatingAnchor
+		}
 		r = mini.full
 		if !work.contains(point{(r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2}) {
 			w, h := r.Right-r.Left, r.Bottom-r.Top
@@ -158,6 +174,9 @@ func applyPlayerLayout(active bool, r rect) {
 	}
 	user.NewProc("ShowWindow").Call(mainWindow, 0)
 	mini.active = active
+	mini.expanded = false
+	mini.floatingAnchor = rect{}
+	mini.changeAt = time.Time{}
 	mini.hot = 0
 	style, order := mini.style&^wsVisible, notTopMost
 	if active {
@@ -272,6 +291,10 @@ func syncMiniSkin() {
 
 func drawPlayer(dc uintptr, k playerButton, state uint32, hot bool) {
 	syncMiniSkin()
+	if prefs.PlayerLayout != miniClassic {
+		paintMiniModern(dc, k, state, hot)
+		return
+	}
 	icon := k.icon
 	if icon == art.Pause && !rotating() {
 		icon = art.Play

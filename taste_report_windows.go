@@ -30,12 +30,14 @@ type tasteSnapshot struct {
 
 func clearRatingsAndTrend() error {
 	f := tasteCurrent()
+	f.Six = nil
 	f.Ratings = nil
 	f.Trend = nil
 	f.Reasons = nil
 	f.Audit = preferenceAudit{}
 	profiles := map[string]tasteFile{}
 	for name, p := range f.Profiles {
+		p.Six = nil
 		p.Ratings = nil
 		p.Trend = nil
 		p.Reasons = nil

@@ -32,6 +32,12 @@ func privacyResetOnStart(base string) error {
 			}
 		}
 	}
+	if err := peopleClear(base); err != nil {
+		return err
+	}
+	if err := removePrivateFile(filepath.Join(base, peoplePolicy)); err != nil {
+		return err
+	}
 	return os.Remove(marker)
 }
 func removePrivateFile(path string) error {

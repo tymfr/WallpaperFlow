@@ -58,6 +58,7 @@ func taste5Change(name string, create bool) error {
 		target = tasteFile{Profile: name, ProfileKey: fmt.Sprintf("%016x", rand.Uint64())}
 	}
 	closeTasteLab()
+	closeTaste6()
 	closeReport()
 	closeDNA()
 	if h := tasteWindow(); h != 0 {

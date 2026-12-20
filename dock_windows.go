@@ -36,6 +36,7 @@ const (
 	edgeRight edgeSide = iota
 	edgeLeft
 	edgeTop
+	edgeBottom
 )
 
 var dock edgeDock
@@ -62,6 +63,9 @@ func placeAtEdge(win, work rect, side edgeSide) (rect, bool) {
 	}
 	fit := fitWindow(win, work)
 	switch side {
+	case edgeBottom:
+		fit.Bottom = work.Bottom
+		fit.Top = fit.Bottom - h
 	case edgeTop:
 		fit.Top = work.Top
 		fit.Bottom = fit.Top + h
@@ -89,6 +93,7 @@ func snapEdge(win, work rect, p point) (rect, edgeSide, bool) {
 		{edgeRight, work.Right - win.Right, work.Right - p.X},
 		{edgeLeft, win.Left - work.Left, p.X - work.Left},
 		{edgeTop, win.Top - work.Top, p.Y - work.Top},
+		{edgeBottom, work.Bottom - win.Bottom, work.Bottom - p.Y},
 	} {
 		if c.gap <= edgeSnap && c.distance < nearest {
 			nearest, side = c.distance, c.side
@@ -103,9 +108,12 @@ func snapEdge(win, work rect, p point) (rect, edgeSide, bool) {
 
 func (d *edgeDock) tabRect() rect {
 	r := d.panel
-	if d.side == edgeTop {
+	if d.side == edgeTop || d.side == edgeBottom {
 		width := min(int32(edgeHeight), r.Right-r.Left)
 		x := r.Left + (r.Right-r.Left-width)/2
+		if d.side == edgeBottom {
+			return rect{x, r.Bottom - edgeWidth, x + width, r.Bottom}
+		}
 		return rect{x, r.Top, x + width, r.Top + edgeWidth}
 	}
 	height := min(int32(edgeHeight), r.Bottom-r.Top)
@@ -126,6 +134,8 @@ func (d *edgeDock) overEdge(p point) bool {
 		return false
 	}
 	switch d.side {
+	case edgeBottom:
+		return p.Y >= d.panel.Bottom-3
 	case edgeTop:
 		return p.Y < d.panel.Top+3
 	case edgeLeft:
@@ -150,7 +160,7 @@ func (d *edgeDock) shouldToggle(p point, now time.Time) bool {
 			// The pointer may already be at the screen edge on release.
 			// Moving along the edge to the handle should still work.
 			delta := p.Y - d.drop.Y
-			if d.side == edgeTop {
+			if d.side == edgeTop || d.side == edgeBottom {
 				delta = p.X - d.drop.X
 			}
 			if delta >= -6 && delta <= 6 {
@@ -300,7 +310,7 @@ func (d *edgeDock) reposition() {
 }
 
 func (d *edgeDock) tick() {
-	if d.tab == 0 || d.moving {
+	if d.tab == 0 || d.moving || mini.popup {
 		return
 	}
 	if !d.folded {
@@ -329,6 +339,16 @@ func panelHitTest(hwnd, w, l uintptr) uintptr {
 		p := point{int32(int16(l)), int32(int16(l >> 16))}
 		user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&p)))
 		if mini.active {
+			if miniCollapsed() {
+				return 2
+			}
+			if prefs.PlayerLayout != miniClassic {
+				for _, key := range miniActions {
+					if miniKeyBounds(key).contains(p) {
+						return 1
+					}
+				}
+			}
 			for _, key := range playerKeys {
 				if miniKeyBounds(key).contains(p) {
 					return 1

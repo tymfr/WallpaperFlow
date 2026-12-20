@@ -436,8 +436,10 @@ func aiOrder(paths []string) []string {
 		}
 		p := tasteInterest(tasteFor(r.AutoTags), nil, r.Digest, aiInterest(r.AutoTags, weights))
 		p = dnaMatch(r.Digest, r.AutoTags, p)
-		score := personalizedScore(r.Digest, aiMix(*r.AI, p))
-		rank = append(rank, ranked{path, aiRank(mode, path, day, score, p, r.Plays), portraitMatch(r.AutoTags, weights, p), portraitNovel(r.Plays, score, p)})
+		prediction := taste6Score(r.Digest, r.AutoTags, *r.AI, p)
+		score := prediction.Total
+		p = prediction.Personal
+		rank = append(rank, ranked{path, prediction.rank(mode, path, day, r.Plays), portraitMatch(r.AutoTags, weights, p), portraitNovel(r.Plays, score, p)})
 	}
 	c.mu.RUnlock()
 	if len(rank) < max(2, screenCount()) || customDisplays() {

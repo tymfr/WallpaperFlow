@@ -74,3 +74,7 @@ go test -race -count=1 -shuffle=on -timeout 8m ./...
 ## 2.3 至 2.6 回归
 
 使用 `go test -count=1 -timeout 5m -run '^Test(Taste5|Visual24|Spotlight|Organizer|Pressure|TransferOnly|OfflineGuide|ExitUpgrade)' .` 验证多档案切换、盲测、新查看器、私密筛选、查重样本、跨设备恢复和压力策略。配合完整 go test、竞态检测、隔离 MSI 生命周期与本机检查。连续驻留使用 `.\release-check.ps1 -SevenDays`，需测试进程持续运行七天。
+
+## 2.7 至 2.9 回归
+
+执行 `go test -count=1 -timeout 5m -run '^Test(People|Taste6|RuleReview|Pipeline|Visual28|MiniModes)' .`。可设置 WF_CROP_FIXTURE 指向公开的 astronaut.png 测试图，额外验证本机检测、对齐、压缩与裁剪变体、无姓名聚类、手动改名、缓存和拆分。严禁把私人测试素材放入发行包。用 `.\release-check.ps1 -Seconds 40 -Pictures 500 -CatalogMillion -EnforceTargets` 测试 100 万条合成元数据与短时驻留，不等同于百万张照片推理实测。

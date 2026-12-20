@@ -72,7 +72,7 @@ func register(name string, proc func(uintptr, uint32, uintptr, uintptr) uintptr,
 	cursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32512)
 	icon := appIcon(32)
 	w := windowClass{Proc: syscall.NewCallback(proc), Instance: instance, Name: n, Cursor: cursor, Icon: icon, Background: background}
-	if name == panelClass || name == studioClass || name == spotClass {
+	if name == panelClass || name == studioClass || name == spotClass || name == peopleClass {
 		w.Style |= 0x8 // CS_DBLCLKS on both photo surfaces.
 	}
 	ok, _, err := user.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&w)))

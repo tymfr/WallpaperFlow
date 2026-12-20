@@ -44,6 +44,8 @@ const (
 	aPlay
 	aInstall
 	aRebuild
+	aClock
+	aDate
 )
 
 type sceneForm struct {
@@ -136,8 +138,10 @@ func setupSceneForm(h uintptr, art bool) *sceneForm {
 		u.check(aFilm, "胶片质感", 621, 168, 149, o.Film)
 		u.check(aFit, "保留全图", 449, 213, 150, o.Fit)
 		u.check(aMirror, "各屏同图", 621, 213, 149, o.Mirror)
-		u.button(aMusic, "选择音乐", 449, 322, 145)
-		u.button(aClear, "关闭音乐", 616, 322, 146)
+		u.check(aClock, "时钟 · T", 449, 248, 150, o.Clock)
+		u.check(aDate, "日期 · D", 621, 248, 149, o.Date)
+		u.button(aMusic, "选择音乐", 449, 329, 145)
+		u.button(aClear, "关闭音乐", 616, 329, 146)
 		u.button(aInstall, "设置屏保", 306, 490, 146)
 		u.button(aSave, "保存设置", 468, 490, 146)
 		u.button(aPlay, "全屏播放", 630, 490, 162)
@@ -263,6 +267,7 @@ func (u *sceneForm) smartPolicy() (scenePolicy, error) {
 }
 func (u *sceneForm) options() (artOptions, error) {
 	o := artOptions{Theme: selected(u.controls[aTheme]), Seconds: u.number(aSeconds), Idle: u.number(aIdle), Music: u.music}
+	o.Clock, o.Date = ticked(u.controls[aClock]), ticked(u.controls[aDate])
 	o.Zoom, o.Dissolve = ticked(u.controls[aZoom]), ticked(u.controls[aFade])
 	o.Film, o.Info = ticked(u.controls[aFilm]), ticked(u.controls[aInfo])
 	o.Fit, o.Mirror, o.Saver = ticked(u.controls[aFit]), ticked(u.controls[aMirror]), ticked(u.controls[aSaver])

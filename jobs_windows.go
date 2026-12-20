@@ -24,13 +24,15 @@ const (
 )
 
 type jobSpec struct {
-	Daily                 bool `json:",omitempty"`
-	SeriesN               int  `json:",omitempty"`
-	Virtual               bool `json:",omitempty"`
-	MaxPicks              int  `json:",omitempty"`
-	Selectivity           int  `json:",omitempty"`
-	Series                bool `json:",omitempty"`
-	AI                    int  `json:",omitempty"` // Zero retains the classic rules and its cache key.
+	Pipeline              *pickPipeline `json:",omitempty"`
+	OnlyKept              bool          `json:",omitempty"`
+	Daily                 bool          `json:",omitempty"`
+	SeriesN               int           `json:",omitempty"`
+	Virtual               bool          `json:",omitempty"`
+	MaxPicks              int           `json:",omitempty"`
+	Selectivity           int           `json:",omitempty"`
+	Series                bool          `json:",omitempty"`
+	AI                    int           `json:",omitempty"` // Zero retains the classic rules and its cache key.
 	Source, Destination   string
 	Rule                  int
 	SkipFlat, Full        bool
@@ -40,6 +42,7 @@ type jobSpec struct {
 	Auto                  bool
 }
 type jobStats struct {
+	Accepted                                                             int           `json:",omitempty"`
 	Breakdown                                                            pickBreakdown `json:",omitempty"`
 	Scanned, Total, Skipped, Copied, Duplicate, Rejected, Failed, Review int
 	Message                                                              string
@@ -55,6 +58,7 @@ type jobTemplate struct {
 	Spec jobSpec
 }
 type taskBook struct {
+	Rules     []pickRule     `json:",omitempty"`
 	Daily     *dailyPickPlan `json:",omitempty"`
 	List      []diskJob
 	Defaults  jobSpec
@@ -63,17 +67,19 @@ type taskBook struct {
 	Limit     int
 }
 type jobWork struct {
-	virtual []string
-	sample  string
-	cancel  context.CancelFunc
-	done    chan struct{}
-	update  chan jobStats
-	id      string
-	want    string
-	start   time.Time
-	limit   atomic.Int32
-	stats   jobStats
-	err     error
+	outputs   []string
+	published []pickOutput
+	virtual   []string
+	sample    string
+	cancel    context.CancelFunc
+	done      chan struct{}
+	update    chan jobStats
+	id        string
+	want      string
+	start     time.Time
+	limit     atomic.Int32
+	stats     jobStats
+	err       error
 }
 type jobsState struct {
 	taskBook
@@ -86,6 +92,7 @@ type jobsState struct {
 	dirty       []time.Time
 	nextPoll    time.Time
 	nextDaily   time.Time
+	nextRule    time.Time
 	revision    uint64
 	waiting     int
 }
@@ -107,6 +114,9 @@ func jobsSummary() string {
 	}
 	if len(jobs.Watches) > 0 {
 		return fmt.Sprintf(tr("监听 %d 个目录"), len(jobs.Watches))
+	}
+	if len(jobs.Rules) > 0 {
+		return fmt.Sprintf("甄选规则 · %d", len(jobs.Rules))
 	}
 	if jobs.Daily != nil {
 		return tr("每日甄选") + " · " + jobs.Daily.At
@@ -150,6 +160,12 @@ func (s jobSpec) validate() error {
 	}
 	if s.AI < 0 || s.AI >= len(pickModes) || !filepath.IsAbs(s.Source) || s.Rule < 0 || s.Rule >= len(curationRules) || !s.Quality.valid() || strings.ContainsRune(s.Source, 0) {
 		return errors.New("请核对来源目录、甄选档位和评分权重。")
+	}
+	if s.OnlyKept && s.Approval == "" {
+		return errors.New("请先选择待审核任务")
+	}
+	if s.Pipeline != nil {
+		return s.validatePipeline()
 	}
 	switch s.Kind {
 	case jobCuration:
@@ -276,6 +292,8 @@ func jobsStart() {
 	}
 }
 func jobsStop() {
+	closePickReview()
+	closePickRules()
 	if !jobs.live {
 		return
 	}
@@ -296,6 +314,8 @@ func jobsStop() {
 	jobs.live = false
 }
 func jobsPrivate() {
+	closePickReview()
+	closePickRules()
 	if jobs.maintenance != nil {
 		jobs.maintenance.cancel()
 	}
@@ -329,7 +349,9 @@ func (m *jobsState) finish(w *jobWork) {
 		j.Finished = time.Now()
 	}
 	m.notice = fmt.Sprintf("%s%s，新增 %d，待复核 %d，失败 %d", j.Spec.Kind, j.State, j.Stats.Copied, j.Stats.Review, j.Stats.Failed)
-	if j.Spec.Virtual && w.want == "" && w.err == nil && len(w.virtual) > 0 && !(j.Spec.Auto && !j.Spec.Daily && j.Stats.Skipped == j.Stats.Scanned) {
+	if j.Spec.Pipeline != nil && w.want == "" && w.err == nil {
+		m.finishPipeline(j, w)
+	} else if j.Spec.Virtual && w.want == "" && w.err == nil && len(w.virtual) > 0 && !(j.Spec.Auto && !j.Spec.Daily && j.Stats.Skipped == j.Stats.Scanned) {
 		if err := saveVirtualPicks(j, w.virtual); err != nil {
 			m.notice = "名单已保留，可在明细中重试保存相册。" + err.Error()
 			j.Stats.Message = m.notice
@@ -394,7 +416,7 @@ func (m *jobsState) dispatch() {
 		if j.State != jobQueued {
 			continue
 		}
-		if j.Spec.Daily && !dailyLocal(j.Spec) {
+		if (j.Spec.Daily || j.Spec.Pipeline != nil) && !dailyLocal(j.Spec) {
 			j.State = jobPaused
 			j.Stats.Message = "请检查本机来源目录和甄选目标。"
 			m.notice = j.Stats.Message
@@ -409,6 +431,11 @@ func (m *jobsState) dispatch() {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		w := &jobWork{sample: portraitRoot(), id: j.ID, cancel: cancel, start: time.Now(), done: make(chan struct{}), update: make(chan jobStats, 1)}
+		for _, rule := range m.Rules {
+			if !rule.Spec.Virtual && rule.Spec.Destination != "" {
+				w.outputs = append(w.outputs, rule.Spec.Destination)
+			}
+		}
 		w.limit.Store(int32(m.Limit))
 		m.worker = w
 		spec, base := j.Spec, m.base
@@ -445,6 +472,7 @@ func jobsTick() {
 	}
 	if !privateMode() && !vaultLocked() {
 		now := time.Now()
+		jobs.ruleTick(now)
 		jobs.dailyTick(now)
 		jobs.watchTick(now)
 		if jobs.waiting > 0 {

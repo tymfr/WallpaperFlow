@@ -40,7 +40,7 @@ func labLookup(path, digest string) (labImage, bool) {
 	if !labEligible(r) || digest != "" && r.Digest != digest {
 		return labImage{}, false
 	}
-	return labImage{tastePhoto: tastePhoto{r.Path, r.Thumb, r.Digest}, hash: r.DHash, tags: slices.Clone(r.AutoTags)}, true
+	return labImage{tastePhoto: tastePhoto{r.Path, r.Thumb, r.Digest}, hash: r.DHash, tags: slices.Clone(r.AutoTags), marks: r.AI}, true
 }
 func labSamples(axis int, blind bool) []labImage {
 	c := catalogLive.Load()
@@ -57,6 +57,9 @@ func labSamples(axis int, blind bool) []labImage {
 	f := tasteCurrent()
 	seen := map[string]bool{}
 	if blind {
+		for d := range taste6Options(f).Samples {
+			seen[d] = true
+		}
 		for d := range f.Reasons {
 			seen[d] = true
 		}
@@ -203,7 +206,8 @@ func holdBlind(rows []labImage) {
 		}
 		interest := tasteInterest(tasteFor(it.tags), db, it.digest, aiInterest(it.tags, profile))
 		interest = dnaMatch(it.digest, it.tags, interest)
-		rows[i].score = aiRank("like", it.path, "", aiMix(*it.marks, interest), interest, 0)
+		prediction := taste6Score(it.digest, it.tags, *it.marks, interest)
+		rows[i].score = prediction.rank("like", it.path, "", 0)
 		rows[i].baseline = aiRank("like", it.path, "", aiMix(*it.marks, 50), 50, 0)
 	}
 }

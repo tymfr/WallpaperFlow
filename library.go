@@ -17,6 +17,7 @@ type preferences struct {
 	Safety                                   bool
 	SafeImage                                string
 	PlayerSize, Opacity                      int
+	PlayerLayout                             int `json:",omitempty"`
 	Light                                    bool
 }
 

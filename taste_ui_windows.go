@@ -125,6 +125,7 @@ func tasteWindow() uintptr {
 	return 0
 }
 func closeTaste() {
+	closeTaste6()
 	closeTaste5()
 	closeReport()
 	closeTasteLab()
