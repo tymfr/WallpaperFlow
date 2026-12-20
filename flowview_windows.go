@@ -19,7 +19,7 @@ const (
 	flowTimer = 7753
 )
 
-var hero = rect{201, 66, 939, 484}
+var hero = rect{201, 106, 939, 484}
 
 type flowView struct {
 	press                  overviewPress
@@ -60,6 +60,8 @@ func flowClearLabels() {
 		setText(c, tr("等待壁纸"))
 	}
 	setText(controlID(idPickStar), tr("收藏此屏"))
+	flowSetCaption(idRotationSource, tr("轮换来源"))
+	flowSetCaption(idSourceAction, tr("已隐藏"))
 }
 func flowWake() {
 	if !flow.timing && mainWindow != 0 && !mini.active {
@@ -164,7 +166,7 @@ func flowFocus(on bool) {
 		deskShow(controlID(id), !on)
 	}
 	h := controlID(idFlowFocus)
-	x, y := uintptr(882), uintptr(81)
+	x, y := uintptr(882), uintptr(hero.Top+15)
 	if on {
 		for _, c := range desk.overview {
 			if c != h {
@@ -284,6 +286,7 @@ func flowSetCaption(id uintptr, value string) {
 	}
 }
 func flowPrepare() {
+	sourceCaptions()
 	paths := flowUpcoming()
 	for i := range flow.labels {
 		path := ""

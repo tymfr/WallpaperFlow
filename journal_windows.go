@@ -108,7 +108,7 @@ func setupJournal(h uintptr) {
 	btn(jOriginal, "看原图", 376, 520, 110, 37)
 	btn(jUse, "设为壁纸", 496, 520, 122, 37)
 	btn(jSave, "保存相册", 628, 520, 126, 37)
-	btn(jStart, "一键轮换", 764, 520, 136, 37)
+	btn(jStart, "只轮换本栏", 764, 520, 136, 37)
 	if e := readJSON(journalArchiveFile, &u.book); e != nil {
 		u.book = journalBook{}
 	}
@@ -407,7 +407,7 @@ func (u *journalUI) action(id uintptr) error {
 		}
 		u.info = tr("已保存为虚拟相册。")
 		if id == jStart {
-			u.info = tr("已保存并开始轮换。")
+			u.info = fmt.Sprintf(tr("已设为轮换相册（%d 张），可在桌面总览切回目录。"), len(u.paths))
 		}
 	}
 	return nil

@@ -212,6 +212,8 @@ func drawFlowButton(d drawItem) bool {
 		defer flowFocusRing(dc, r)
 	}
 	switch {
+	case id == idRotationSource || id == idSourceAction:
+		drawSourceButton(d)
 	case id == idJournalCover:
 		glassButtonBase(d, bg)
 		fill := flowWash()

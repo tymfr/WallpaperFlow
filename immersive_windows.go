@@ -65,7 +65,7 @@ func immersiveTools(on bool) {
 	for i, item := range []struct {
 		id      uintptr
 		x, y, h int32
-	}{{idPrev, 491, 366, 44}, {idNext, 607, 366, 44}, {idPickStar, 836, 81, 40}} {
+	}{{idPrev, 491, 366, 44}, {idNext, 607, 366, 44}, {idPickStar, 836, hero.Top + 15, 40}} {
 		if on {
 			item.x, item.y, item.h = 756+48*int32(i), 20, 40
 		}

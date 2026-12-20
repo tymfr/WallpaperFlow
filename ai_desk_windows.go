@@ -699,7 +699,7 @@ func (u *studioUI) saveAlbum(play bool) error {
 	}
 	u.notice = fmt.Sprintf(tr("已保存 %d 张图片到虚拟相册，原图位置未变。"), len(paths))
 	if play {
-		u.notice = tr("已保存并开始轮换。")
+		u.notice = fmt.Sprintf(tr("已设为轮换相册（%d 张），可在桌面总览切回目录。"), len(paths))
 	}
 	return nil
 }

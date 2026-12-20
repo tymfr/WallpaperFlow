@@ -74,6 +74,8 @@ func layoutHome() {
 	}
 	flowSetCaption(idRailToggle, tr(title))
 	width := hero.Right - hero.Left
+	moveHome(idRotationSource, hero.Left, 59, width-137, 37)
+	moveHome(idSourceAction, hero.Right-127, 59, 127, 37)
 	for i := range flowQueueSize {
 		a, b := int32(i)*(width+12)/flowQueueSize, int32(i+1)*(width+12)/flowQueueSize
 		moveHome(idFlowTile+uintptr(i), hero.Left+a, 528, b-a-12, 72)
@@ -154,6 +156,9 @@ func navPopup(button uintptr, items []navItem, checked map[uintptr]bool) uintptr
 		if item.id == 0 {
 			flags = 0x800
 		}
+		if item.id == sourceMenuInfo {
+			flags = 3
+		}
 		if checked[item.id] {
 			flags |= 8
 		}
@@ -180,6 +185,8 @@ func saveHome(a appearanceSettings) error {
 }
 func navCommand(id uintptr) (bool, error) {
 	switch id {
+	case idRotationSource, idSourceAction:
+		return true, sourceCommand(id)
 	case idPeople:
 		return true, openPeople(false)
 	case idModel6:

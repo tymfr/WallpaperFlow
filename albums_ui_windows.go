@@ -122,8 +122,8 @@ func setupAlbums(h uintptr) {
 	albumButton(h, alToggle, "加入相册", 375, 389, 132)
 	albumButton(h, alView, "浏览图片", 518, 389, 136)
 	u.playback = albumText(h, albumPlaybackStatus(), 22, 451, 332, true)
-	albumButton(h, alAll, "恢复全部", 375, 446, 132)
-	albumButton(h, alPlay, "轮换相册", 518, 446, 136)
+	albumButton(h, alAll, "切回目录", 375, 446, 132)
+	albumButton(h, alPlay, "只轮换此相册", 518, 446, 136)
 	initial := 0
 	for i, a := range u.data.Albums {
 		if a.Name == u.data.Playing {

@@ -174,6 +174,8 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 		desk.overview = append(desk.overview, child)
 		return child
 	}
+	home(idRotationSource, "轮换来源", 201, 59, 601, 37)
+	home(idSourceAction, "管理目录", 812, 59, 127, 37)
 	home(idFlowAdd, "添加照片", 685, 14, 112, 38)
 	home(idFlowTheme, "切换明暗主题", 805, 14, 38, 38)
 	home(idFlowLock, "锁定此屏", 445, 366, 40, 44)
@@ -181,8 +183,8 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	startBtn = home(idStart, "开始轮换", 542, 361, 54, 54)
 	nextBtn = home(idNext, "下一张", 607, 366, 40, 44)
 	home(idPeek, "预览下一张", 653, 366, 40, 44)
-	home(idPickStar, "收藏此屏", 836, 81, 40, 40)
-	home(idFlowFocus, "沉浸查看", 882, 81, 40, 40)
+	home(idPickStar, "收藏此屏", 836, hero.Top+15, 40, 40)
+	home(idFlowFocus, "沉浸查看", 882, hero.Top+15, 40, 40)
 	home(idJournalCover, "今日画报", 702, 440, 105, 32)
 	home(idFlowLibrary, "查看图库", 815, 440, 122, 32)
 	home(idPairNext, "只换此屏", 702, 440, 105, 32)
@@ -450,8 +452,9 @@ func paintDashboard(dc uintptr) {
 		title := tr("轮换设置")
 		label(dc, rect{211, 15, 511, 53}, title, desk.title, ink, 0)
 		description := desktopLabel()
-		if name := albumPlayingName(); name != "" && !privateMode() {
-			description += "   ·   " + name
+		if !privateMode() && !vaultLocked() {
+			src := currentSource(flowSlot())
+			description += "   ·   " + src.kind + " · " + src.name
 		}
 		label(dc, rect{213, 50, 680, 76}, description, smallFont, glassText(), 0x8000)
 		paintRotationSettings(dc)

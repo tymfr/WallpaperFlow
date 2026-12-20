@@ -166,7 +166,32 @@ func (p *playlist) cleanLocks(count int) {
 	}
 }
 
-func (p *playlist) selectSet(count int, keep map[int]string) (photoSet, error) {
+// On a round boundary, prefer images not already in the visible preview.
+// Never discard a candidate: short albums and per-display feeds need them.
+func deferPreviewRepeats(paths []string, previews []flowStep) {
+	if len(previews) == 0 || len(paths) < 2 {
+		return
+	}
+	seen := make(map[string]bool)
+	for _, step := range previews {
+		for _, path := range step.paths {
+			seen[path] = true
+		}
+	}
+	var tail []string
+	n := 0
+	for _, path := range paths {
+		if seen[path] {
+			tail = append(tail, path)
+			continue
+		}
+		paths[n] = path
+		n++
+	}
+	copy(paths[n:], tail)
+}
+
+func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowStep) (photoSet, error) {
 	if count < 1 {
 		return nil, errors.New("没有显示器。")
 	}
@@ -181,11 +206,15 @@ func (p *playlist) selectSet(count int, keep map[int]string) (photoSet, error) {
 	if !slices.Contains(chosen, "") {
 		return chosen, nil
 	}
+	refilling := len(p.queue) == 0
 	if err := p.ensureQueue(); err != nil {
 		return nil, err
 	}
 	if services && prefs.Adaptive && len(free) > 0 {
 		p.queue = renderOrder(p.queue, p.shown, free)
+	}
+	if refilling {
+		deferPreviewRepeats(p.queue, previews)
 	}
 	rescanned := false
 	for slot := range chosen {
@@ -226,6 +255,7 @@ func (p *playlist) selectSet(count int, keep map[int]string) (photoSet, error) {
 			if err != nil {
 				return nil, err
 			}
+			deferPreviewRepeats(paths, previews)
 			p.queue = paths
 			rescanned = true
 			best, score = -1, -1

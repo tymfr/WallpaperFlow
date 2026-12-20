@@ -43,6 +43,7 @@ func albumPlaybackStart() {
 	setPlaybackAlbum(a)
 }
 func albumPlaybackStop() {
+	sourceCounts = nil
 	playbackAlbum.source = album{}
 	playbackAlbum.matches = nil
 	playbackAlbum.day = 0
@@ -215,12 +216,18 @@ func albumPlaylistChanged(a album, advance bool) error {
 	for _, p := range allLists() {
 		p.pending = nil
 		p.future = nil
+		p.seed = nil
 		p.forward = nil
 		p.queue = nil
 	}
 	known = nil
 	catalogVersion = 0
 	if services {
+		// Reuse the active index so changing a ten-photo album back to a large
+		// directory need not walk that directory while painting the next queue.
+		if catalogReady && catalogRevision() != 0 {
+			syncPlaybackCatalog(true)
+		}
 		if advance && rotating() && len(plan.Dirs) == 0 {
 			if err := navigate(false); err != nil {
 				return err
@@ -272,6 +279,9 @@ func (book *albumBook) play(index int) error {
 		return err
 	}
 	*book = next
+	if albumsUI.window != 0 && book != &albumsUI.data {
+		albumsUI.data.Playing = name
+	}
 	return albumPlaylistChanged(next.playingAlbum(), index >= 0)
 }
 
@@ -279,8 +289,11 @@ func albumPlaybackStatus() string {
 	switch {
 	case privateMode():
 		return tr("安全模式")
+	case len(plan.Dirs) > 0 && playbackAlbum.source.Name == "":
+		return tr("轮换来源") + " · " + tr("场景目录")
 	case playbackAlbum.source.Name == "":
-		return tr("当前轮换 · 全部图片")
+		src := currentSource(flowSlot())
+		return src.kind + " · " + src.name
 	case len(plan.Dirs) > 0:
 		return tr("场景目录优先 · ") + playbackAlbum.source.Name
 	case playbackAlbum.fallback:

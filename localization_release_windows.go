@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.9.1", []string{"总览显示轮换来源和匹配张数，支持从相册一键切回目录。", "切换来源时刷新各桌面预告，减少跨轮次重复。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.9.0", []string{"人物相册默认关闭，开启后按人脸分组，姓名辅助命名。", "智能甄选支持多套计划、自动筛选和人工审核。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.8.0", []string{"六种外观、悬浮迷你播放器和个人高分展览。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.7.0", []string{"个人审美 6.0 支持权重、留测、样本和回滚。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -101,6 +102,8 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"总览显示轮换来源和匹配张数，支持从相册一键切回目录。":    "Overview shows the source and match count. Switch back to folders in one click.",
+		"切换来源时刷新各桌面预告，减少跨轮次重复。":         "Changing sources refreshes every desktop’s queue. Fewer repeats between rounds.",
 		"六种外观、悬浮迷你播放器和个人高分展览。":          "Six looks, floating controls and an exhibition of your top ratings.",
 		"个人审美 6.0 支持权重、留测、样本和回滚。":       "Taste 6.0 adds custom weights, holdout testing, samples and rollback.",
 		"人物相册默认关闭，开启后按人脸分组，姓名辅助命名。":     "Opt in to group faces locally, with metadata as a naming hint.",

@@ -249,11 +249,12 @@ func paintOverview(dc uintptr) {
 		state = tr("安全模式")
 	}
 	if len(panels) == 1 {
-		box(dc, rect{left + 17, 83, left + 128, 116}, 0x102335, 0x334959, 17)
-		box(dc, rect{left + 30, 97, left + 37, 104}, flowAccent(), flowAccent(), 4)
-		label(dc, rect{left + 43, 83, left + 120, 116}, state, smallFont, white, 1)
+		y := hero.Top + 17
+		box(dc, rect{left + 17, y, left + 128, y + 33}, 0x102335, 0x334959, 17)
+		box(dc, rect{left + 30, y + 14, left + 37, y + 21}, flowAccent(), flowAccent(), 4)
+		label(dc, rect{left + 43, y, left + 120, y + 33}, state, smallFont, white, 1)
 		if p := flowPath(desk.selected); p != "" {
-			immersiveBadge(dc, p, left+136, 83)
+			immersiveBadge(dc, p, left+136, y)
 		}
 	}
 	if !flow.hidden {
@@ -268,10 +269,7 @@ func paintOverview(dc uintptr) {
 		}
 		if p := flowPath(desk.selected); p != "" {
 			label(dc, rect{left + 37, 400, 431 + dx, 434}, flowCaption(p), desk.title, white, 0x8000)
-			dir := albumPlayingName()
-			if dir == "" {
-				dir = filepath.Base(filepath.Dir(p))
-			}
+			dir := filepath.Base(filepath.Dir(p))
 			if desk.selected < len(displays.screens) {
 				b := displays.screens[desk.selected].bounds
 				label(dc, rect{left + 38, 432, 306 + dx, 457}, dir, smallFont, 0xe1e9f5, 0x8000)

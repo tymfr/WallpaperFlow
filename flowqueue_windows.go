@@ -44,7 +44,7 @@ func (p *playlist) flowSteps(count int) []flowStep {
 			trial := *p
 			trial.shown, trial.last = prev, prev[0]
 			var err error
-			group, err = trial.selectSet(count, p.locks)
+			group, err = trial.selectSet(count, p.locks, steps...)
 			p.queue = trial.queue
 			if err != nil {
 				return steps

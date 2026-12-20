@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增本机人物相册、审美模型 6.0、六套主题、智能甄选规则和审核台。人物归类默认关闭。'
+ [string]$Notes='总览新增轮换来源和匹配张数，支持一键切回目录，减少跨轮次预告重复。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -55,7 +55,7 @@ try {
  $docs=@(
   'README.md','release.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
-  'panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
+  'rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
   'curation.png','albums.png','duplicates.png','jobs.png','jobs-new.png','media.png'
  )
  $files=@('PhotoRotator.exe','PhotoRotator.scr')

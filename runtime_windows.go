@@ -110,7 +110,7 @@ func syncControls() {
 			user.NewProc("EnableWindow").Call(h, f)
 		}
 	}
-	for _, id := range []uintptr{idPeek, idLibrary, idAlbums, idHistory, idFavorites, idDedup, idJobs, idPickStar, idCurate, idPreview, idDifferent, idIndependent, idBrowse, idRemove, idSave, idOptions, idFolders, idStart, idFlowLock, idFlowFocus, idFlowAdd, idFlowLibrary, idAIStudio} {
+	for _, id := range []uintptr{idRotationSource, idSourceAction, idPeek, idLibrary, idAlbums, idHistory, idFavorites, idDedup, idJobs, idPickStar, idCurate, idPreview, idDifferent, idIndependent, idBrowse, idRemove, idSave, idOptions, idFolders, idStart, idFlowLock, idFlowFocus, idFlowAdd, idFlowLibrary, idAIStudio} {
 		enabled(id, !privateMode() && !(id == idStart && plan.Paused))
 	}
 	updateNavigation()
@@ -191,6 +191,7 @@ func updatePlan(next AutomationPlan) {
 }
 
 func rescan() {
+	sourceCounts = nil
 	known = nil
 	catalogVersion = 0
 	if catalogReady {
@@ -288,7 +289,8 @@ func mustSkip(path string) bool {
 	_, err := os.Stat(path)
 	return os.IsNotExist(err)
 }
-func syncCatalog() {
+func syncCatalog() { syncPlaybackCatalog(false) }
+func syncPlaybackCatalog(sourceChanged bool) {
 	if !catalogReady {
 		return
 	}
@@ -308,6 +310,7 @@ func syncCatalog() {
 	if len(latest) == 0 && len(items) > 0 && !slices.ContainsFunc(items, func(item playRef) bool { return pathUnder(item.Path, dirs) }) {
 		return
 	}
+	countSourceFiles(items, latest)
 	for _, p := range allLists() {
 		if len(latest) >= len(p.seed) {
 			p.seed = nil
@@ -327,7 +330,7 @@ func syncCatalog() {
 				members[v] = true
 			}
 		}
-		if known == nil {
+		if known == nil && !sourceChanged {
 			for _, set := range p.history {
 				for _, v := range set {
 					members[v] = true
@@ -343,6 +346,9 @@ func syncCatalog() {
 		removed := func(set photoSet) bool { return slices.ContainsFunc(set, missing) }
 		p.trimPending(removed)
 		p.queue = slices.DeleteFunc(p.queue, missing)
+		if sourceChanged {
+			shuffle(p.queue, p.last)
+		}
 		p.queue = sceneOrder(aiOrder(catalogOrder(p.queue, prefs.Recommend)))
 		p.history = slices.DeleteFunc(p.history, removed)
 		p.forward = slices.DeleteFunc(p.forward, removed)
