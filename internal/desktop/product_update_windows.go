@@ -108,6 +108,24 @@ func checkGithub(ctx context.Context, client *http.Client, dir, current string, 
 	if err != nil || !result.Newer {
 		return result, err
 	}
+	// Validate the signed inventory before accepting even a cached installer.
+	if !release.Older(result.Version, "4.5.0") {
+		var sums, sig bytes.Buffer
+		base := ghAssets + "v" + result.Version + "/SHA256SUMS.txt"
+		if _, err = githubRead(probe, client, base, &sums, 4096); err != nil {
+			return githubVersion{}, err
+		}
+		if _, err = githubRead(probe, client, base+".sig", &sig, 128); err != nil {
+			return githubVersion{}, err
+		}
+		hashes, e := release.Inventory(sums.Bytes(), sig.Bytes())
+		if e != nil || !strings.EqualFold(hashes[result.File], result.SHA256) {
+			return githubVersion{}, release.ErrSignature
+		}
+		if result.deltaName != "" && !strings.EqualFold(hashes[result.deltaName], result.deltaHash) {
+			result.deltaName = ""
+		}
+	}
 	path := filepath.Join(dir, result.File)
 	if safeFolder(dir) == nil && release.VerifyFile(path, result.SHA256) == nil {
 		result.Path = path

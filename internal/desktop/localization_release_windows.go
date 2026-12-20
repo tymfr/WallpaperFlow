@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"4.5.0", []string{"私人审美与摄影导师，提供探索和复拍建议。", "新增影像资产、离线图库与个性化桌面空间。", "GitHub 更新增加发布清单签名验证。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"3.9.0", []string{"在轮换管理中查看覆盖进度，调整选图策略。", "全屏按 M 欣赏照片与拍摄参数，支持极光玻璃主题。", "新增视觉中心和专业选片，按组比较并复核作品。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"3.5.0", []string{"新增摄影研习室，查看构图、光影、器材和 EXIF。", "对比收藏与图库，生成每日练习、复拍建议和摄影笔记。", "支持本地摄影问答和可选的离线视觉模型。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.9.1", []string{"总览显示轮换来源和匹配张数，支持从相册一键切回目录。", "切换来源时刷新各桌面预告，减少跨轮次重复。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -104,6 +105,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"私人审美与摄影导师，提供探索和复拍建议。":      "Explore personal taste and recreate a shot with Photo Mentor.",
+		"新增影像资产、离线图库与个性化桌面空间。":      "Manage assets, offline libraries and personalized desktop spaces.",
+		"GitHub 更新增加发布清单签名验证。":      "GitHub updates verify signed release inventories.",
 		"在轮换管理中查看覆盖进度，调整选图策略。":      "Review coverage and change how wallpapers are picked.",
 		"全屏按 M 欣赏照片与拍摄参数，支持极光玻璃主题。": "Press M in fullscreen for a photo and EXIF view. New Aurora theme.",
 		"新增视觉中心和专业选片，按组比较并复核作品。":    "Explore Vision Center and compare groups in the culling studio.",

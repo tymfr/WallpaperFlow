@@ -15,8 +15,10 @@ type Device struct {
 	GPUs                         []Adapter
 }
 type Adapter struct {
-	Name      string
-	Dedicated uint64
+	Name       string
+	Dedicated  uint64
+	LocalUsage uint64
+	UsageKnown bool
 }
 
 const (

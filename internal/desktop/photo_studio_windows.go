@@ -80,6 +80,7 @@ type studyShot struct {
 	pending <-chan *studyImage
 }
 type studyUI struct {
+	mentor                  mentorPanel
 	h, tab                  uintptr
 	controls                map[uintptr]uintptr
 	pages                   map[uintptr]uintptr
@@ -186,7 +187,12 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 		u.controls[id] = formCombo(h, x, y, w, opts, id)
 		u.pages[id] = tab
 	}
-	combo(psPick, 0, 203, 21, 357, nil)
+	combo(psPick, 0, 203, 21, 218, nil)
+	btn(psMentor, 0, "我也想拍  T", 429, 16, 131)
+	for i, title := range []string{"复拍方案", "现场与后期", "作业点评", "选择作业", "保存到笔记"} {
+		btn(psRetake+uintptr(i), psMentor, title, 30+int32(i)*136, 115, 127)
+	}
+	combo(psGenre, psMentor, 713, 119, 211, []string{"人像与主体", "风光与静物"})
 	btn(psPrev, 0, "‹", 569, 16, 38)
 	btn(psNext, 0, "›", 611, 16, 38)
 	btn(psOpen, 0, "选择照片", 659, 16, 112)
@@ -246,6 +252,9 @@ func (u *studyUI) refresh() {
 }
 func (u *studyUI) page(tab uintptr) {
 	u.tab = tab
+	if tab == psMentor {
+		u.mentor.reload()
+	}
 	u.dragging = false
 	for id, p := range u.pages {
 		if p != 0 {
@@ -287,6 +296,8 @@ func (u *studyUI) load(path string) {
 	u.lesson = 0
 	u.shot = studyShot{path: path}
 	u.other = studyShot{}
+	u.mentor.page = psRetake
+	u.chooseGenre(path)
 	u.insight = 0
 	u.portrait = nil
 	u.lighting = ""
@@ -486,6 +497,8 @@ func (u *studyUI) action(id uintptr) error {
 		u.waiting = 0
 	}
 	switch {
+	case id >= psMentor && id <= psGenre:
+		return u.mentorAction(id)
 	case id == psDailyToggle:
 		s := lessonWall
 		s.Enabled = !s.Enabled
@@ -719,6 +732,9 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 		case 0x100:
 			switch w {
+			case 'T':
+				u.perform(psMentor)
+				return 0
 			case 27:
 				u.perform(2)
 				return 0

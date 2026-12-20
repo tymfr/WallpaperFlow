@@ -27,11 +27,17 @@ const (
 	idRotationHub = 14761 + iota
 	idVisionHub
 	idCullHub
+	idSpaces
+	idMyTaste
+	idPhotoMentor
+	idAssets
+	idOffline
+	idWorkbench
 )
 
 var homeShortcuts = [...]deskLink{
 	{idRotationHub, "轮换管理", "\ue895"}, {idVisionHub, "视觉中心", "\ue721"}, {idCullHub, "专业选片", "\ue8b3"},
-	{idDisplaySettings, "显示器设置", ""}, {idAppearance, "外观与语言", ""}, {idSafe, "安全壁纸", ""},
+	{idDisplaySettings, "显示器设置", ""}, {idSpaces, "桌面空间", ""}, {idSafe, "安全壁纸", ""},
 }
 
 type navItem struct {
@@ -40,12 +46,12 @@ type navItem struct {
 }
 
 var navGroups = [][]navItem{
-	{{idOverview, "桌面总览"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
-	{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
-	{{idLibrary, "我的图库"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
+	{{idOverview, "桌面总览"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
+	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
+	{{idLibrary, "我的图库"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
 	{{idAIStudio, "AI 工作台"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "作品解析"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
-	{{idProductCenter, "资源中心"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
+	{{idPhotoStudio, "作品解析"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
+	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
 
@@ -198,6 +204,20 @@ func saveHome(a appearanceSettings) error {
 }
 func navCommand(id uintptr) (bool, error) {
 	switch id {
+	case idSpaces, idMyTaste, idPhotoMentor, idAssets, idOffline, idWorkbench:
+		if privateMode() || vaultLocked() {
+			return true, nil
+		}
+		switch id {
+		case idMyTaste:
+			return true, openTastePortrait()
+		case idPhotoMentor:
+			return true, openPhotoMentor()
+		case idAssets:
+			return true, openAssetCenter()
+		default:
+			return true, openSpaces(id)
+		}
 	case idRotationHub, idVisionHub, idCullHub:
 		if privateMode() || vaultLocked() {
 			return true, nil

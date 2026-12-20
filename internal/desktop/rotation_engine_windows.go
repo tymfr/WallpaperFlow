@@ -7,12 +7,14 @@ import (
 	"slices"
 	"time"
 
+	"photo-rotator/internal/preference"
 	"photo-rotator/internal/rotation"
 )
 
 type rotationRounds map[int]rotation.Seen
 
 type rotationPool struct {
+	profile *preference.Axis
 	cfg     rotation.Config
 	count   int
 	entries map[string]rotation.Item
@@ -95,7 +97,7 @@ func rotationPathID(key string) string {
 	return "p:" + hex.EncodeToString(h[:])
 }
 
-func rotationItems(paths []string, cfg rotation.Config, now int64) map[string]rotation.Item {
+func rotationItems(paths []string, cfg rotation.Config, now int64, signals map[string]int) map[string]rotation.Item {
 	entries := make(map[string]rotation.Item, len(paths))
 	recommend := cfg.Mode >= rotation.Quality || prefs.Recommend
 	var weights map[string]int
@@ -129,6 +131,11 @@ func rotationItems(paths []string, cfg rotation.Config, now int64) map[string]ro
 					s := taste6Score(r.Digest, r.AutoTags, *r.AI, it.Affinity)
 					it.Quality, it.Affinity = s.Total, s.Personal
 				}
+				if cfg.Mode == rotation.Aesthetic {
+					bias := signals[r.Digest]
+					it.Affinity = min(100, max(0, it.Affinity+bias))
+					it.Discovery = it.Quality - 2*bias
+				}
 			}
 		}
 		if it.ID == "" {
@@ -141,13 +148,24 @@ func rotationItems(paths []string, cfg rotation.Config, now int64) map[string]ro
 
 func (p *playlist) rotationDeck() *rotationPool {
 	cfg := prefs.Rotation
-	if d := p.deck; d != nil && cfg == d.cfg && d.count == len(p.queue) {
+	// Re-rank only unreserved choices after the worker publishes new evidence.
+	var profile *preference.Axis
+	var signals map[string]int
+	if cfg.Mode == rotation.Aesthetic {
+		photoLibraryResume()
+		report := photoLibraryReport()
+		if report.Signals != nil && len(report.Axes) > 0 {
+			profile = &report.Axes[0]
+			signals = report.Signals
+		}
+	}
+	if d := p.deck; d != nil && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
 		return d
 	}
 	now := time.Now().Unix()
 	paths := availablePaths(p.queue)
-	entries := rotationItems(paths, cfg, now)
-	d := &rotationPool{cfg, len(p.queue), entries, map[int]*rotation.Deck{}}
+	entries := rotationItems(paths, cfg, now, signals)
+	d := &rotationPool{profile: profile, cfg: cfg, count: len(p.queue), entries: entries, decks: map[int]*rotation.Deck{}}
 	if p.rounds == nil {
 		p.rounds = rotationRounds{}
 	}
@@ -262,7 +280,7 @@ func (p *playlist) chooseRotation(chosen photoSet, previews []flowStep) (photoSe
 			return nil, fmt.Errorf("显示器 %d 的轮换来源已更改。", slot+1)
 		}
 		limit := 1
-		if prefs.Adaptive || aiPairMode() != 0 || displayPolicy.Mode != 0 || sceneRuntime.mode != 0 {
+		if prefs.Adaptive || aiPairMode() != 0 || displayPolicy.Mode != 0 || sceneRuntime.mode != 0 || spaceMood != 0 {
 			limit = 96
 		}
 		picks := v.Candidates(pool.cfg, time.Now().Unix(), occupied, previous, series, limit)

@@ -297,7 +297,7 @@ func drawFlowButton(d drawItem) bool {
 		r.Left += 29
 		r.Right -= 5
 		label(dc, r, editText(d.Window), smallFont, tint, 1|0x8000)
-	case id == idPairSettings || id == idPairNext || id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idAppearance || id == idAdvanced || id == idSafe:
+	case id == idPairSettings || id == idPairNext || id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idAppearance || id == idSpaces || id == idAdvanced || id == idSafe:
 		glassButtonBase(d, bg)
 		fill, edge, fg := uintptr(bg), glassLine(), glassText()
 		s := editText(d.Window)

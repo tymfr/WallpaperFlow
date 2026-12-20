@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"photo-rotator/internal/photolab"
+	"photo-rotator/internal/preference"
 )
 
 type photoSample struct {
@@ -24,6 +25,9 @@ type photoMember struct {
 	added                       int64
 }
 type photoReport struct {
+	Axes         []preference.Axis
+	Signals      map[string]int
+	Eligible     int
 	Count, Liked int
 	Stats        []photoStat
 	Examples     []string
@@ -227,17 +231,9 @@ func (s photoSample) labels(m photoMember, n *photoNumeric) [13]string {
 	return [13]string{comp, s.Light, s.Tone, m.theme, n.text(0, e.Focal), n.text(1, e.Aperture), e.Camera, e.Lens, n.text(2, float64(e.ISO)), n.text(3, e.Shutter), m.framing, m.environment, m.style}
 }
 func (l *photoService) makeReport() {
-	out := photoReport{examples: map[[2]string][]string{}}
-	type bucket struct {
-		photoStat
-		paths []string
-	}
+	out := photoReport{examples: map[[2]string][]string{}, Eligible: len(l.rows)}
+	survey := preference.New(len(photoGroups), time.Now())
 	var numbers photoNumeric
-	counts := make([]map[string]*bucket, len(photoGroups))
-	for i := range counts {
-		counts[i] = map[string]*bucket{}
-	}
-	totals := make([]photoStat, len(photoGroups))
 	months := map[int]photoStat{}
 	for _, m := range l.rows {
 		if l.ctx.Err() != nil {
@@ -264,38 +260,37 @@ func (l *photoService) makeReport() {
 			}
 			months[month] = v
 		}
-		for i, label := range row.labels(m, &numbers) {
-			if label == "" {
+		for i, name := range row.labels(m, &numbers) {
+			if name == "" {
 				continue
 			}
-			s := counts[i][label]
-			if s == nil {
-				s = &bucket{photoStat: photoStat{Group: photoGroups[i], Name: label}}
-				counts[i][label] = s
-			}
-			s.Count++
-			totals[i].Count++
-			if m.liked {
-				s.Liked++
-				totals[i].Liked++
-			}
-			if len(s.paths) < 12 {
-				s.paths = append(s.paths, m.path)
+			survey.Observe(i, name, m.liked, m.added)
+			k := [2]string{photoGroups[i], name}
+			if len(out.examples[k]) < 12 {
+				out.examples[k] = append(out.examples[k], m.path)
 			}
 		}
 	}
 	for i, group := range photoGroups {
-		items := make([]photoStat, 0, len(counts[i]))
-		for _, s := range counts[i] {
-			s.Total = totals[i].Count
-			s.LikedTotal = totals[i].Liked
-			items = append(items, s.photoStat)
-			out.examples[[2]string{group, s.Name}] = s.paths
+		a := survey.Axis(i)
+		out.Axes = append(out.Axes, a)
+		for _, e := range a.Entries {
+			out.Stats = append(out.Stats, photoStat{Group: group, Name: e.Name, Count: e.N.All, Liked: e.N.Likes, Total: e.Total.All, LikedTotal: e.Total.Likes})
 		}
-		slices.SortFunc(items, func(a, b photoStat) int {
-			return cmp.Or(cmp.Compare(b.Liked, a.Liked), cmp.Compare(b.Count, a.Count), cmp.Compare(a.Name, b.Name))
-		})
-		out.Stats = append(out.Stats, items...)
+	}
+	if out.Liked >= 3 && out.Count-out.Liked >= 3 {
+		out.Signals = make(map[string]int, out.Count)
+		for _, m := range l.rows {
+			if l.ctx.Err() != nil {
+				return
+			}
+			row, ok := l.summaries[m.digest]
+			if !ok || vaultHidden(m.path) || sensitivePending(m.digest) {
+				continue
+			}
+			labels := row.labels(m, &numbers)
+			out.Signals[m.digest] = survey.Signal(labels[:], []int{0, 1, 2, 3, 10, 11, 12})
+		}
 	}
 	for month, stats := range months {
 		out.Trend = append(out.Trend, fmt.Sprintf("%04d-%02d 入库 · 喜欢 %d / %d 张 · %.0f%%", month/100, month%100, stats.Liked, stats.Count, float64(stats.Liked)*100/float64(stats.Count)))

@@ -12,7 +12,7 @@ import (
 const rotationClass = "WallpaperFlowRotation"
 
 var rotationRegistered bool
-var rotationModes = []string{"随机不重复", "全库随机", "AI 精选", "私人推荐", "探索发现", "混合推荐"}
+var rotationModes = []string{"随机不重复", "全库随机", "AI 精选", "私人推荐", "探索发现", "混合推荐", "审美探索"}
 var cooldown = []int{0, 7, 30, 90}
 var dashboardRotation struct {
 	h, source, progress, reason, mode, days, note uintptr
@@ -100,7 +100,7 @@ func openRotationDashboard(owner uintptr) error {
 func rotationRatioState() {
 	u := &dashboardRotation
 	on := uintptr(0)
-	if selected(u.mode) == int(rotation.Mix-1) {
+	if selected(u.mode) == int(rotation.Mix-1) || selected(u.mode) == int(rotation.Aesthetic-1) {
 		on = 1
 	}
 	for _, h := range u.ratio {
@@ -174,7 +174,7 @@ func refreshRotation() {
 		setText(u.progress, fmt.Sprintf(tr("%s  ·  覆盖 %.1f%%  ·  近期 %d 张  ·  %s"), tr(rotationModes[pool.cfg.Mode-1]), float64(len(u.photos[2]))*100/float64(max(1, n)), recent, eta)+"\r\n"+hint)
 		reason := tr("当前图片不在有效来源内或仍在索引。")
 		if it, ok := pool.entries[u.path]; ok {
-			reason = []string{"按内容去重，每轮展示一次", "从全部候选随机抽取", "优先综合质量高的图片", "优先个人匹配度高的图片", "优先从未展示或最久未展示的图片", "按偏好、探索和入库时间交替选择"}[pool.cfg.Mode-1]
+			reason = []string{"按内容去重，每轮展示一次", "从全部候选随机抽取", "优先综合质量高的图片", "优先个人匹配度高的图片", "优先从未展示或最久未展示的图片", "按偏好、探索和入库时间交替选择", "依据喜欢与图库的分布差异，交替展示偏好、探索和新增作品"}[pool.cfg.Mode-1]
 			reason = tr(reason)
 			if pool.cfg.Mode >= rotation.Quality {
 				if it.AI {

@@ -104,6 +104,9 @@ func runPanel(mode string) error {
 	if err := prepareProfile(base); err != nil {
 		return err
 	}
+	if err := applyIndexRestore(base); err != nil {
+		loadWarning = err.Error()
+	}
 	if err := applyScheduledRestore(base); err != nil {
 		loadWarning = err.Error()
 	}

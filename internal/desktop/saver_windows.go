@@ -50,6 +50,15 @@ func releaseImage() {
 }
 
 func loadImage(path string) error {
+	if assetFormat(path) {
+		b, err := renderOpen(path, true)
+		if err != nil {
+			return err
+		}
+		releaseImage()
+		saver.image, saver.width, saver.height = b.h, uint32(b.size.w), uint32(b.size.h)
+		return nil
+	}
 	var img uintptr
 	status, _, _ := gdip.NewProc("GdipLoadImageFromFile").Call(uintptr(unsafe.Pointer(wide(path))), uintptr(unsafe.Pointer(&img)))
 	if status != 0 {

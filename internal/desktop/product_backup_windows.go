@@ -15,7 +15,7 @@ import (
 )
 
 // Never include live job queues, arbitrary user files, model weights or images.
-var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json", "dna.json", "frame-memory.json"}
+var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json", "dna.json", "frame-memory.json", spaceFile, photoNotebookFile, lessonWallFile, cullBookFile, "asset-marks.json"}
 
 const archiveMax = 64 << 20
 
@@ -80,6 +80,8 @@ func archiveValid(name string, b []byte) bool {
 		return validConfig(name, b)
 	}
 	switch name {
+	case spaceFile:
+		return validateSpaces(b)
 	case "resources.json":
 		var p productPolicy
 		return json.Unmarshal(b, &p) == nil && p.valid()
@@ -316,7 +318,8 @@ func applyScheduledRestore(base string) error {
 	for _, name := range archiveFiles {
 		path := filepath.Join(base, name)
 		b := a.Payload.Files[name]
-		if onlyTaste && b == nil {
+		// Older archives did not collect photography notes, culling history or asset ratings.
+		if b == nil && (onlyTaste || name == photoNotebookFile || name == lessonWallFile || name == cullBookFile || name == "asset-marks.json") {
 			continue
 		}
 		old, err := privacyReadFile(path)

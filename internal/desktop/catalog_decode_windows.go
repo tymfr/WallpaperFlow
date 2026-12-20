@@ -152,6 +152,9 @@ func catBuild(dir string, entry catFile) (catalogRow, error) {
 	if err != nil {
 		r.Broken = true
 		r.Category = "无法读取"
+		if assetFormat(entry.path) {
+			r.Category = "无法读取 · 请检查文件或 Windows 解码扩展"
+		}
 		return r, nil
 	}
 	r.Width, r.Height = w, h

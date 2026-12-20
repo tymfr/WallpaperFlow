@@ -314,7 +314,7 @@ func (u *productUI) paint(dc uintptr) {
 		if release.Pinned() {
 			text("GitHub Releases  ·  SHA-256", 44, 123, 650, smallFont, muted)
 		} else {
-			text("此版本未签名，安装时需手动确认。", 44, 123, 650, smallFont, muted)
+			text("GitHub · ECDSA + SHA-256  /  Windows · "+tr("此版本未签名，安装时需手动确认。"), 44, 123, 650, smallFont, muted)
 		}
 		card(256, 459)
 		text(product.updateNote, 44, 267, 658, font, teal)

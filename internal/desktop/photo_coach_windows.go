@@ -302,6 +302,11 @@ func (u *coachUI) save(remove bool) error {
 		return errors.New("器材库未保存，请检查本机加密与磁盘空间")
 	}
 	u.gear = next
+	if photoStudio != nil && photoStudio.tab == psMentor {
+		photoStudio.mentor.gear = next
+		photoStudio.mentor.unreadable = false
+		photoStudio.refresh()
+	}
 	u.reload(index)
 	if !remove {
 		u.show(1)

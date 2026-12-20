@@ -18,6 +18,7 @@ const (
 	Personal
 	Explore
 	Mix
+	Aesthetic
 )
 
 type Config struct {
@@ -28,7 +29,7 @@ type Config struct {
 
 func Default() Config { return Config{Mode: Once, Ratio: [3]int{60, 25, 15}} }
 func (c Config) Valid() bool {
-	if c.Mode < Once || c.Mode > Mix || !slices.Contains([]int{0, 7, 30, 90}, c.Days) {
+	if c.Mode < Once || c.Mode > Aesthetic || !slices.Contains([]int{0, 7, 30, 90}, c.Days) {
 		return false
 	}
 	sum := 0
@@ -42,10 +43,10 @@ func (c Config) Valid() bool {
 }
 
 type Item struct {
-	ID, Path, Series  string
-	Quality, Affinity int
-	Last, Added       int64
-	AI                bool
+	ID, Path, Series             string
+	Quality, Affinity, Discovery int
+	Last, Added                  int64
+	AI                           bool
 }
 type Deck struct {
 	Items []Item
@@ -77,8 +78,8 @@ func Build(items []Item, cfg Config, now int64) *Deck {
 		order = func(a, b Item) int { return b.Affinity - a.Affinity }
 	case Explore:
 		order = func(a, b Item) int { return cmp.Compare(a.Last, b.Last) }
-	case Mix:
-		d.Items = blend(d.Items, cfg.Ratio)
+	case Mix, Aesthetic:
+		d.Items = blend(d.Items, cfg.Ratio, cfg.Mode == Aesthetic)
 	}
 	if cfg.Mode >= Quality && cfg.Mode <= Explore {
 		slices.SortStableFunc(d.Items, order)
@@ -100,7 +101,7 @@ func Build(items []Item, cfg Config, now int64) *Deck {
 
 // Smooth weighted round robin over three rankings. Overlapping winners consume
 // one slot, then the next ranking advances past already scheduled identities.
-func blend(items []Item, ratio [3]int) []Item {
+func blend(items []Item, ratio [3]int, portrait bool) []Item {
 	var order [3][]int
 	for i := range order {
 		for j := range items {
@@ -111,6 +112,9 @@ func blend(items []Item, ratio [3]int) []Item {
 			case 0:
 				return items[b].Affinity - items[a].Affinity
 			case 1:
+				if portrait && items[a].Discovery != items[b].Discovery {
+					return cmp.Compare(items[b].Discovery, items[a].Discovery)
+				}
 				return cmp.Compare(items[a].Last, items[b].Last)
 			}
 			return cmp.Compare(items[b].Added, items[a].Added)

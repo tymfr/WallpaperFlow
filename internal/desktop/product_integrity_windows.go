@@ -76,10 +76,6 @@ func maintenanceDB(path string, create bool) (*catDatabase, error) {
 }
 
 func databaseCopy(ctx context.Context, src *catDatabase, path, tag string) error {
-	begin, step, finish := catSQL.NewProc("sqlite3_backup_init"), catSQL.NewProc("sqlite3_backup_step"), catSQL.NewProc("sqlite3_backup_finish")
-	if begin.Find() != nil || step.Find() != nil || finish.Find() != nil {
-		return errPrivateData
-	}
 	root := filepath.Join(filepath.Dir(path), "IndexRecovery")
 	if !privacyLocalPath(root) {
 		return errLocalOnly
@@ -100,21 +96,8 @@ func databaseCopy(ctx context.Context, src *catDatabase, path, tag string) error
 		return e
 	}
 	defer d.close()
-	main, _ := windows.BytePtrFromString("main")
-	b, _, _ := begin.Call(d.handle, uintptr(unsafe.Pointer(main)), src.handle, uintptr(unsafe.Pointer(main)))
-	if b == 0 {
-		return errPrivateData
-	}
-	var rc uintptr
-	for ctx.Err() == nil {
-		rc, _, _ = step.Call(b, 128)
-		if rc != 0 {
-			break
-		}
-	}
-	ok, _, _ := finish.Call(b)
-	if rc != 101 || ok != 0 {
-		return errPrivateData
+	if e = backupInto(ctx, src, d); e != nil {
+		return e
 	}
 	// Verify the protected snapshot on a new handle after the backup commits.
 	d.close()
@@ -355,4 +338,28 @@ func featureRepairQueue(d *catDatabase) map[string]bool {
 		return nil
 	})
 	return todo
+}
+
+func backupInto(ctx context.Context, src, d *catDatabase) error {
+	begin, step, finish := catSQL.NewProc("sqlite3_backup_init"), catSQL.NewProc("sqlite3_backup_step"), catSQL.NewProc("sqlite3_backup_finish")
+	if begin.Find() != nil || step.Find() != nil || finish.Find() != nil {
+		return errPrivateData
+	}
+	main, _ := windows.BytePtrFromString("main")
+	b, _, _ := begin.Call(d.handle, uintptr(unsafe.Pointer(main)), src.handle, uintptr(unsafe.Pointer(main)))
+	if b == 0 {
+		return errPrivateData
+	}
+	var rc uintptr
+	for ctx.Err() == nil {
+		rc, _, _ = step.Call(b, 128)
+		if rc != 0 {
+			break
+		}
+	}
+	ok, _, _ := finish.Call(b)
+	if rc != 101 || ok != 0 {
+		return errPrivateData
+	}
+	return nil
 }

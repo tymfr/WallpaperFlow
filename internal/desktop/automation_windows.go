@@ -29,6 +29,7 @@ type ruleEngine struct {
 var autoEngine ruleEngine
 
 func automationInit(base string) error {
+	loadSpaces(base)
 	path := filepath.Join(base, "rules.json")
 	r := defaultRules()
 	data, err := privacyReadFile(path)
@@ -55,7 +56,7 @@ func automationPoll(screenCount int) AutomationPlan {
 	r := e.rules
 	now := time.Now()
 	f := ruleInputs{Now: now, Screens: screenCount}
-	if r.PauseBattery || r.Smart.Battery {
+	if r.PauseBattery || r.Smart.Battery || spaceSettings.For(displays.desktop.id).OnBattery {
 		var state struct {
 			Line, Flags, Percent, Saver byte
 			Remaining, Maximum          uint32

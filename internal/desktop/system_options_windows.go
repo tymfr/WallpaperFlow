@@ -99,6 +99,9 @@ func makeFileChoice(kind, initial string) (fileChoice, error) {
 			choice.title = "选择私密图片"
 		}
 		choice.filter = tr("图片文件 (*.jpg, *.jpeg, *.png, *.bmp)") + "\x00*.jpg;*.jpeg;*.png;*.bmp\x00\x00"
+		if kind == "study" {
+			choice.filter = tr("图片文件与相机原片") + "\x00*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.avif;*.heic;*.heif;*.cr3;*.arw;*.dng;*.nef\x00\x00"
+		}
 	case "import", "export":
 		choice.filter = tr("JSON 设置文件 (*.json)") + "\x00*.json\x00\x00"
 		choice.ext = "json"

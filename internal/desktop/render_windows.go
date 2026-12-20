@@ -250,7 +250,7 @@ func (s *renderService) prepare(j renderJob, preloading bool) (photoSet, error) 
 	if len(screens) == 0 {
 		screens = []monitor{{}}
 	}
-	if j.opt.direct() {
+	if j.opt.direct() && !slices.ContainsFunc(j.paths, assetFormat) {
 		// Keep native mirroring as one path unless a screen has a saved crop.
 		custom := false
 		for i, m := range screens {
@@ -301,7 +301,7 @@ func (s *renderService) prepareMonitor(path string, m monitor, opt RenderOptions
 	if f := s.frames.lookup(path, m.id); f.Mode != "" && size.valid() {
 		return s.prepareFile(path, size, opt, f)
 	}
-	if opt.direct() {
+	if opt.direct() && !assetFormat(path) {
 		return path, nil
 	}
 	if opt.Mode == "portrait-blur" {
@@ -311,7 +311,7 @@ func (s *renderService) prepareMonitor(path string, m monitor, opt RenderOptions
 		}
 		horizontal := image.size.w >= image.size.h
 		image.close()
-		if horizontal {
+		if horizontal && !assetFormat(path) {
 			return path, nil
 		}
 	}

@@ -42,12 +42,20 @@ func collectPhotos(dirs []string) ([]string, error) {
 	return uniquePaths(files), nil
 }
 
+func assetFormat(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".cr3", ".nef", ".arw", ".dng", ".heif", ".heic", ".avif", ".webp":
+		return true
+	}
+	return false
+}
+
 func photoFile(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".jpg", ".jpeg", ".png", ".bmp":
 		return true
 	}
-	return false
+	return assetFormat(path)
 }
 
 func scanPhotos(dir string) ([]string, error) {
@@ -78,7 +86,7 @@ func scanPhotos(dir string) ([]string, error) {
 		return nil, err
 	}
 	if len(files) == 0 {
-		return nil, fmt.Errorf("目录中没有 JPG、JPEG、PNG 或 BMP 图片：%s", dir)
+		return nil, fmt.Errorf("目录中没有支持的图片：%s", dir)
 	}
 	return files, nil
 }

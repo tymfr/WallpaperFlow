@@ -117,13 +117,13 @@ func (v *viewerRating) paintFocus(dc uintptr) bool {
 }
 
 func focusTools(w, h int32) []viewerTool {
-	width := min(int32(146), (w-72)/3)
-	items := []viewerTool{{action: viewFavorite, text: tr("收藏")}, {action: viewExplain, text: tr("推荐解释")}, {action: viewStudy, text: tr("摄影  P")}}
+	width := min(int32(146), (w-72)/4)
+	items := []viewerTool{{action: viewFavorite, text: tr("收藏")}, {action: viewExplain, text: tr("推荐解释")}, {action: viewStudy, text: tr("摄影  P")}, {action: viewMentor, text: tr("复拍  T")}}
 	if pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
 		items[0].text = tr("已收藏")
 	}
 	for i := range items {
-		x := (w-3*width)/2 + int32(i)*width
+		x := (w-4*width)/2 + int32(i)*width
 		items[i].box = rect{x + 4, h - 71, x + width - 4, h - 36}
 	}
 	return items

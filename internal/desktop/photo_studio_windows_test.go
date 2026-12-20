@@ -202,6 +202,59 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	u.other = studyShot{path: photos[2]}
 	wait(&u.other)
 	capture("07-compare")
+	cmd(psMentor)
+	if u.tab != psMentor || u.mentor.page != psRetake || !u.planRetake().Example {
+		t.Fatal("mentor entry")
+	}
+	capture("14-retake")
+	setSelection(u.controls[psGenre], 1)
+	send(h, wmCommand, psGenre|1<<16, u.controls[psGenre])
+	if !u.planRetake().Scenic {
+		t.Fatal("unchanged subject type")
+	}
+	cmd(psField)
+	capture("15-field")
+	old := u.book.Items[key].Text
+	cmd(psRemember)
+	base := u.book.Items[key].Text
+	if !strings.HasPrefix(base, old) || !strings.Contains(base, "复拍方案") {
+		t.Fatal("missing plan")
+	}
+	cmd(psFeedback)
+	capture("16-feedback")
+	cmd(psRemember)
+	cmd(psRemember)
+	restored, err := readStudies()
+	if err != nil || strings.Count(restored.Items[key].Text, "作业点评") != 1 || !strings.HasPrefix(restored.Items[key].Text, base) {
+		t.Fatal("missing or duplicate review", err)
+	}
+	if u.book.Skills[lesson] != 1 {
+		t.Fatal("repeated completion")
+	}
+	savedOther := u.other
+	u.other = u.shot
+	if u.mentorNote() == nil {
+		t.Fatal("accepted same file")
+	}
+	u.other = savedOther
+	previousLanguage := appearance.Language
+	appearance.Language = 2
+	if !strings.Contains(u.retake()[1], "Auto ISO") || strings.Contains(u.critique()[0][0], "构图") {
+		t.Error("mentor language")
+	}
+	appearance.Language = previousLanguage
+	if err := photoSequence([]string{photos[0]}, 0).prepare(rect{-18000, -18000, -17040, -17360}, nil); err != nil {
+		t.Fatal(err)
+	}
+	defer closePhotoViewer()
+	viewer := catViewer.window
+	waitViewerDecoded(t, viewer)
+	send(viewer, 0x100, 'T', 0)
+	if catViewer.window != 0 || photoStudio != u || u.shot.path != photos[0] || u.tab != psMentor {
+		t.Fatal("fullscreen T")
+	}
+	wait(&u.shot)
+
 	cmd(idPhotoPlan)
 	if u.book.Skills[lesson] != 1 {
 		t.Fatal("practice coverage")

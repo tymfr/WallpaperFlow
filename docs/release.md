@@ -1,5 +1,13 @@
 # 拾景 · 安装与版本更新
 
+## 4.5.0 发布文件校验
+
+在可信的源码副本中使用 PowerShell 7。将同一版本的 MSI、便携 ZIP、WallpaperFlow.json、增量包、SHA256SUMS.txt 与 SHA256SUMS.txt.sig 保存到同一目录。运行 `go run ./cmd/verify <目录>`。工具先用内置公钥验证清单原始字节的 ECDSA P-256 / SHA-256 签名，再逐项核对文件。缺文件、改动换行或签名不符都会失败。只下载 MSI 时可以用 Get-FileHash 与已验证清单对照。
+
+4.5.0 起，客户端检查 GitHub 新版本时额外验证该签名与安装包摘要。增量包只能用于匹配的旧安装包，合成后还要核对完整 MSI。Windows 发布者验证是独立步骤。本版没有 Authenticode 签名，请手动安装，自动安装保持关闭。
+
+Release verification requires the exact inventory and its detached signature. From a trusted checkout, run `go run ./cmd/verify <directory>` with all six release files together. No Windows publisher certificate is included.
+
 ## 安装
 
 请使用 1.0.0 或更新的安装包。旧版用户升级前请从托盘退出。若卸载 Beta 5 或更早版本，请先在应用里关闭开机启动。

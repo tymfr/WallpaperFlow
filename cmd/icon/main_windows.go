@@ -35,7 +35,7 @@ func addIcons(target string) error {
 	}
 	for i := 0; ; i++ {
 		err = stageIcons(target, src, time.Duration(i)*200*time.Millisecond)
-		if i >= 5 || !busy(err) {
+		if i >= 7 || !busy(err) {
 			return err
 		}
 		time.Sleep((50 << i) * time.Millisecond)
@@ -62,7 +62,7 @@ func stageIcons(target string, src []byte, settle time.Duration) error {
 	}
 	for i := 0; ; i++ {
 		err = os.Rename(name, target)
-		if i >= 5 || !busy(err) {
+		if i >= 7 || !busy(err) {
 			return err
 		}
 		time.Sleep((25 << i) * time.Millisecond)

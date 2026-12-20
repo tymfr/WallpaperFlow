@@ -81,6 +81,7 @@ func productCheckpoint(check bool) {
 	_ = atomicJSON(dataPath("maintenance.json"), last)
 }
 func productPrivate() {
+	closeV4Windows()
 	if product.stopInspect != nil {
 		product.stopInspect()
 	}

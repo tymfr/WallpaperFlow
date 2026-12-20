@@ -208,7 +208,7 @@ func networkFirstRequest(kind int, addr string) bool {
 				return false
 			}
 		}
-		return len(version) <= 13 && strings.Trim(version, "0123456789.") == "" && strings.Count(version, ".") == 2 && (v == version+"/WallpaperFlow-"+version+"-x64.msi" || v == version+"/WallpaperFlow-"+version+"-x64.wfdiff")
+		return len(version) <= 13 && strings.Trim(version, "0123456789.") == "" && strings.Count(version, ".") == 2 && (v == version+"/WallpaperFlow-"+version+"-x64.msi" || v == version+"/WallpaperFlow-"+version+"-x64.wfdiff" || v == version+"/SHA256SUMS.txt" || v == version+"/SHA256SUMS.txt.sig")
 	}
 	return false
 }

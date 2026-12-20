@@ -16,6 +16,7 @@ const (
 	viewFiles
 	viewQuick
 	viewStudy
+	viewMentor
 	viewCopy
 	viewMove
 	viewRecycle
@@ -31,7 +32,7 @@ func viewerTools(w, h int32, undo bool) []viewerTool {
 	if h < 390 || w < 590 || catViewer.sequence.review != nil {
 		return nil
 	}
-	labels := []string{"收藏", "脸部细节", "双图", "四图", "推荐解释", "设为壁纸", "文件 ▾", "快评 ▾", "摄影  P"}
+	labels := []string{"收藏", "脸部细节", "双图", "四图", "推荐解释", "设为壁纸", "文件 ▾", "快评 ▾", "摄影  P", "复拍  T"}
 	if pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
 		labels[0] = "已收藏"
 	}
@@ -119,9 +120,13 @@ func viewerAction(h, action uintptr) {
 	var err error
 	note := ""
 	switch action {
-	case viewStudy:
+	case viewStudy, viewMentor:
+		page := uintptr(idPhotoStudio)
+		if action == viewMentor {
+			page = psMentor
+		}
 		if mayExitViewer(h) && catViewer.window == h && path == catViewer.rating.path {
-			if err = openPhotoStudio(path, idPhotoStudio); err == nil && photoStudioWindow() != 0 {
+			if err = openPhotoStudio(path, page); err == nil && photoStudioWindow() != 0 {
 				closePhotoViewer()
 				return
 			}
@@ -295,6 +300,8 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 	switch w {
 	case 32:
 		action = viewFavorite
+	case 'T':
+		action = viewMentor
 	case 'P':
 		action = viewStudy
 	case 'V':

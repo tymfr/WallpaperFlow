@@ -136,6 +136,7 @@ func sceneResolve(r automationRules, f ruleInputs, sharing bool, id string) Auto
 		out.plan.Name = sceneRuntime.held
 		out.plan.Safe, out.plan.Paused, out.suspend = true, true, true
 	}
+	applySpace(&out, f, id)
 	out.plan = withDaylight(out.plan, f.Now)
 	changed := sceneRuntime.mode != out.mode || sceneRuntime.desktop != id
 	if mainWindow != 0 {
@@ -154,7 +155,7 @@ func sceneResolve(r automationRules, f ruleInputs, sharing bool, id string) Auto
 func sceneOrder(paths []string) []string {
 	c := catalogLive.Load()
 	mode := sceneRuntime.mode
-	if c == nil || mode < sceneWork || mode > sceneWeekend || len(paths) < 2 {
+	if c == nil || spaceMood == 0 && (mode < sceneWork || mode > sceneWeekend) || len(paths) < 2 {
 		return paths
 	}
 	// Stable partition retains randomness, recommendations and all fallback
@@ -165,6 +166,9 @@ func sceneOrder(paths []string) []string {
 		rank := 2
 		if r := c.rows[catKey(p)]; r != nil {
 			rank = sceneRank(mode, r)
+			if spaceMood != 0 {
+				rank = spaceRank(spaceMood, r)
+			}
 		}
 		buckets[rank] = append(buckets[rank], p)
 	}

@@ -75,10 +75,21 @@ func adapters() []Adapter {
 			Flags                     uint32
 		}
 		hr, _, _ = syscall.SyscallN(gpu.methods[10], uintptr(unsafe.Pointer(gpu)), uintptr(unsafe.Pointer(&desc)))
-		syscall.SyscallN(gpu.methods[2], uintptr(unsafe.Pointer(gpu)))
 		if hr == 0 && desc.Flags&2 == 0 {
-			out = append(out, Adapter{windows.UTF16ToString(desc.Name[:]), uint64(desc.Dedicated)})
+			a := Adapter{Name: windows.UTF16ToString(desc.Name[:]), Dedicated: uint64(desc.Dedicated)}
+			// IDXGIAdapter3::QueryVideoMemoryInfo, node 0, local segment, this process.
+			iid3 := windows.GUID{Data1: 0x645967a4, Data2: 0x1392, Data3: 0x4310, Data4: [8]byte{0xa7, 0x98, 0x80, 0x53, 0xce, 0x3e, 0x93, 0xfd}}
+			var v *struct{ methods *[15]uintptr }
+			if rc, _, _ := syscall.SyscallN(gpu.methods[0], uintptr(unsafe.Pointer(gpu)), uintptr(unsafe.Pointer(&iid3)), uintptr(unsafe.Pointer(&v))); rc == 0 && v != nil {
+				var info struct{ Budget, Usage, Available, Reserved uint64 }
+				if rc, _, _ := syscall.SyscallN(v.methods[14], uintptr(unsafe.Pointer(v)), 0, 0, uintptr(unsafe.Pointer(&info))); rc == 0 {
+					a.LocalUsage, a.UsageKnown = info.Usage, true
+				}
+				syscall.SyscallN(v.methods[2], uintptr(unsafe.Pointer(v)))
+			}
+			out = append(out, a)
 		}
+		syscall.SyscallN(gpu.methods[2], uintptr(unsafe.Pointer(gpu)))
 	}
 	return out
 }

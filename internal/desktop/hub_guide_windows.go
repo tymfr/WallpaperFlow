@@ -25,6 +25,12 @@ var offlineGuide = [2][]offlineTopic{
 				"1   Choose or drop local folders. Subfolders are included. Rotation needs two usable photos. Try the built-in samples if you prefer.",
 				"2   Choose an interval (default 5 minutes), then start rotation. Login and display options can wait.",
 				"In WallpaperFlow, press Ctrl+K to find a photo, tag or action. Select a result and press Enter."}},
+		{"4.x · 从喜好到复拍", "4.x · From taste to practice",
+			[]string{"在「发现 → 私人审美」查看喜欢的照片与图库的差异。想看到更多风格，可提高探索比例。", "全屏按 T 进入「我也想拍」，按建议调整机位。拍完对照两张照片，把下次要改的地方写入练习笔记。", "「图库 → 影像资产」可按星级和色标选图。RAW、HEIC、AVIF 和 WebP 需要系统支持相应格式。"},
+			[]string{"Compare likes with your library under Discover → My taste. Raise exploration for variety.", "Press T in full screen to plan a shot. Compare the result and save your notes.", "Filter by rating or color in Assets. RAW, HEIC, AVIF and WebP depend on installed codecs."}},
+		{"4.x · 桌面、离线与恢复", "4.x · Spaces, offline access and restore",
+			[]string{"「桌面 → 桌面空间」可为当前虚拟桌面设置画面偏好和轮换间隔。选跟随全局可撤销本桌面的设置。", "「图库 → 离线图库与 NAS」搜索缓存。需要导入时，先在隐私中心选逐次询问，再确认从映射盘复制到本机。", "在「工具 → 产品维护」保存索引快照。恢复会先备份当前索引，下次启动生效。快照不包含原片。"},
+			[]string{"Set the mood and interval for this virtual desktop in Spaces. Use default clears the override.", "Browse cached previews under Offline & NAS. Select Ask every time in Privacy and confirm before importing from a mapped drive.", "Save an index snapshot in Maintenance. Restore runs at next launch after a safety backup. Keep separate backups of original files."}},
 		{"发现 → 私人精选", "Discover → My picks",
 			[]string{
 				"打开「发现 → 私人精选」。在「今日必看」浏览今日推荐，或到「新图速递」查看近期新图。",

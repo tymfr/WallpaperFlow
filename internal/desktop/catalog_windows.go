@@ -393,6 +393,7 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 		return
 	}
 	var jobs []catFile
+	newPaths := map[string]bool{}
 	c.mu.Lock()
 	c.lastError = cacheErr
 	paths := make([]string, 0, len(files))
@@ -429,6 +430,9 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 		if r != nil {
 			next.Plays, next.LastPlayed, next.Tags = r.Plays, r.LastPlayed, r.Tags
 			next.Feedback, next.Snooze = r.Feedback, r.Snooze
+		}
+		if r == nil {
+			newPaths[k] = true
 		}
 		c.rows[k] = next
 		paths = append(paths, k)
@@ -495,6 +499,7 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 		}()
 	}
 	workers.Wait()
+	c.reconcileMoves(dirs, gen, newPaths)
 	c.mu.Lock()
 	c.rebuild(true)
 	aiNewPhotos.Store(true)
@@ -549,6 +554,9 @@ func (c *localCatalog) run() {
 	// Reconcile periodically for network drives and folders missing at startup.
 	reconcile := time.NewTicker(3 * time.Minute)
 	defer reconcile.Stop()
+	roots := time.NewTicker(rootPoll)
+	defer roots.Stop()
+	var state string
 	restart := true
 	for {
 		c.mu.RLock()
@@ -556,6 +564,7 @@ func (c *localCatalog) run() {
 		gen := c.generation.Load()
 		c.mu.RUnlock()
 		if restart {
+			state = c.rootState(dirs)
 			watches.start(dirs)
 			restart = false
 		}
@@ -568,6 +577,11 @@ func (c *localCatalog) run() {
 			case <-c.scan:
 				restart = true
 				break wait
+			case <-roots.C:
+				if state != c.rootState(dirs) {
+					restart = true
+					break wait
+				}
 			case <-reconcile.C:
 				restart = true
 				break wait
