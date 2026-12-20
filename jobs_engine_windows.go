@@ -118,6 +118,8 @@ func (r jobRecord) current(src jobFile, key string) bool {
 }
 func jobRulesKey(s jobSpec, screens []renderSize) string {
 	s.Auto = false
+	s.Daily = false
+	s.SeriesN = 0
 	s.Source = ""
 	s.Retry = ""
 	s.Full = false
@@ -267,6 +269,10 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 				if r.rescorePick(e.spec, read, e.samples) {
 					return nil
 				}
+			} else if r.Reason == resultReject && (r.Error == "已屏蔽推荐" || r.Error == "个人评分低于 60 分") {
+				// A veto can be lifted after an earlier incremental scan.
+				// Revisit the candidate using its cached visual metrics.
+				r.Reason, r.Error, r.Similar = resultCandidate, "", ""
 			} else if e.spec.pickRanked() && (r.Reason == resultCopy || r.Reason == resultDuplicate || r.Reason == resultReview || r.Error == pickQuota) {
 				r.Reason, r.Error = resultCandidate, ""
 			} else if r.Reason == resultWeak {
@@ -327,9 +333,18 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 	}
 	return nil
 }
+func (e *jobEngine) vetoPick(r *jobRecord) bool {
+	if !(e.spec.aiEnabled() || e.spec.Virtual || e.spec.Auto) || !skipRecommendation(r.Digest) {
+		return false
+	}
+	r.Reason, r.Error = resultReject, "已屏蔽推荐"
+	if belowRecommendationFloor(r.Digest) {
+		r.Error = "个人评分低于 60 分"
+	}
+	return true
+}
 func (e *jobEngine) publish(r *jobRecord) error {
-	if e.spec.aiEnabled() && feedbackBlocked(r.Digest) {
-		r.Reason, r.Error = resultReject, "已屏蔽推荐"
+	if e.vetoPick(r) {
 		return nil
 	}
 	if vaultHidden(r.Source.Path) || !privacyLocalPath(r.Source.Path) || e.dest != "" && !privacyLocalPath(e.dest) || sensitivePending(r.Digest) {
@@ -576,8 +591,8 @@ func (e *jobEngine) run() (jobStats, error) {
 			e.stats.Rejected++
 			continue
 		}
-		if err == nil && e.spec.aiEnabled() && feedbackBlocked(r.Digest) {
-			r.Reason, r.Error = resultReject, "已屏蔽推荐"
+		if err == nil && (r.Reason == resultCandidate || r.Reason == resultReview) {
+			e.vetoPick(&r)
 		}
 		if err == nil && r.Reason == resultCandidate && !best {
 			err = e.publish(&r)

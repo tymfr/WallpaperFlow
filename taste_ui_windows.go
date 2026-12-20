@@ -21,6 +21,7 @@ const (
 	trainViewB
 	trainScope
 	trainFocus
+	trainUndo
 )
 
 type reviewWindow struct {
@@ -124,6 +125,7 @@ func tasteWindow() uintptr {
 	return 0
 }
 func closeTaste() {
+	closeReport()
 	closeTasteLab()
 	closeDNA()
 	if h := tasteWindow(); h != 0 {
@@ -144,7 +146,7 @@ func openTaste() error {
 		}
 		tasteRegistered = true
 	}
-	h, err := centered(tasteClass, tr("拾景 · 审美训练"), tasteWidth, tasteHeight, 0x02c80000)
+	h, err := centered(tasteClass, tr("拾景 · 审美训练营 4.0"), tasteWidth, tasteHeight, 0x02c80000)
 	if err != nil {
 		return err
 	}
@@ -164,18 +166,20 @@ func setupTaste(h uintptr) {
 	u.button(trainNeither, "都不喜欢", 248, 436, 214, 40)
 	u.button(trainSkip, "跳过这组", 472, 436, 212, 40)
 	u.button(trainRefresh, "更换候选", 694, 436, 202, 40)
+	u.button(trainUndo, "撤销上次", 766, 496, 130, 37)
 	u.button(trainReset, "重置训练", 766, 21, 130, 37)
 	u.scope = formCombo(h, 472, 22, 155, []string{"综合训练", "人像专训", "每日 5 组"}, trainScope)
-	u.focus = formCombo(h, 300, 22, 154, focusNames, trainFocus)
+	axes := make([]string, len(focusNames))
+	for i, name := range focusNames {
+		axes[i] = tr(name)
+	}
+	u.focus = formCombo(h, 300, 22, 154, axes, trainFocus)
 	u.photos = tasteCandidates()
 	u.advance()
 }
 func (u *tasteUI) portrait() bool { return selected(u.scope) == 1 }
 func (u *tasteUI) axis() int {
-	if !u.portrait() {
-		return 0
-	}
-	return max(0, min(focusJaw, selected(u.focus)))
+	return max(0, min(focusCount-1, selected(u.focus)))
 }
 func (u *tasteUI) training() tasteFile {
 	f := tasteCurrent()
@@ -187,8 +191,12 @@ func (u *tasteUI) training() tasteFile {
 	return f
 }
 func (u *tasteUI) advance() {
-	deskShow(u.focus, u.portrait())
 	f := u.training()
+	var undoable uintptr
+	if len(f.Answers) > 0 {
+		undoable = 1
+	}
+	user.NewProc("EnableWindow").Call(u.buttons[trainUndo], undoable)
 	u.pair = activeCompareFocus(tasteNext(u.photos, f), u.photos, f, u.axis())
 	if selected(u.scope) == 2 && len(f.Answers) >= 5 {
 		u.pair = [2]tastePhoto{}
@@ -209,17 +217,24 @@ func (u *tasteUI) action(id uintptr) error {
 	case 2:
 		closeTaste()
 		return nil
+	case trainUndo:
+		if err := undoLearning(selected(u.scope)); err != nil {
+			return err
+		}
 	case trainFocus:
 		// Keep the visible pair if the user chooses a reason after looking.
 		u.photos = candidatesByFocus(u.portrait(), u.axis())
-		if u.pair[0].digest != "" && (!detailFocus(u.axis()) || meshEligible(u.pair[0].digest, u.axis()) && meshEligible(u.pair[1].digest, u.axis())) {
+		if u.pair[0].digest != "" && validateTrainingFocus(u.pair, u.axis()) == nil {
 			u.redraw()
 			return nil
 		}
 		if u.pair[0].digest != "" && len(u.photos) >= 2 {
-			u.notice = "已换成两张具备精细比例的人像，请重新比较。"
+			u.notice = "已更换为该维度可比较的候选，请重新选择。"
 		}
 	case trainRefresh, trainScope:
+		if id == trainScope {
+			setSelection(u.focus, focusOverall)
+		}
 		u.photos = candidatesByFocus(u.portrait(), u.axis())
 	case trainReset:
 		if !albumConfirm(u.h, tr("重置双图训练进度？单张图片的反馈会保留。")) || tasteView != u {
@@ -245,7 +260,7 @@ func (u *tasteUI) action(id uintptr) error {
 		}
 	case trainA, trainB, trainBoth, trainNeither, trainSkip:
 		if selected(u.scope) == 2 {
-			if err := dailyChoose(u.pair, int(id-trainA)+1); err != nil {
+			if err := dailyChooseFocus(u.pair, int(id-trainA)+1, u.axis()); err != nil {
 				return err
 			}
 		} else if err := tasteChooseFocus(u.pair, int(id-trainA)+1, u.portrait(), u.axis()); err != nil {
@@ -265,14 +280,11 @@ func (u *tasteUI) paint(dc uintptr) {
 	if selected(u.scope) == 2 {
 		limit = 5
 	}
-	if u.portrait() {
-		label(dc, rect{24, 11, 290, 54}, "这组更喜欢哪张？", desk.title, ink, 0)
-	} else {
-		label(dc, rect{24, 11, 466, 54}, tr("哪张图更适合你的桌面？"), desk.title, ink, 0)
-	}
+	label(dc, rect{24, 11, 290, 54}, tr("审美训练营 4.0"), desk.title, ink, 0x8000)
 	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, limit), boldFont, teal, 2)
 	for i := range limit {
-		left := int32(24 + 44*i)
+		step := int32(880 / limit)
+		left := int32(24) + step*int32(i)
 		c := uintptr(studioLine)
 		if i < n {
 			c = teal
@@ -280,7 +292,7 @@ func (u *tasteUI) paint(dc uintptr) {
 				c = muted
 			}
 		}
-		box(dc, rect{left, 74, left + 36, 80}, c, c, 3)
+		box(dc, rect{left, 74, left + step - 8, 80}, c, c, 3)
 	}
 	note := tr("自动保存每次选择。仅使用本机已分析的图片，个人偏好不会改变原始画质分。")
 	if u.portrait() {
@@ -293,6 +305,13 @@ func (u *tasteUI) paint(dc uintptr) {
 			title = tr("请先分析至少两张人像")
 		}
 		note = tr("在 AI 工作台完成分析，再点击“更换候选”。")
+		if u.axis() != 0 {
+			title = tr("暂无可对比的样本")
+			note = tr("需要两张该维度有区别的图片，请更换候选或切换维度。")
+			if detailFocus(u.axis()) {
+				note = tr("请先在「我的审美 DNA」授权精细比例学习，并分析两张不同的单人人像。")
+			}
+		}
 		if n >= limit {
 			title = tr("已完成 20 轮审美训练")
 			if limit == 5 {
@@ -309,25 +328,26 @@ func (u *tasteUI) paint(dc uintptr) {
 			u.picture(dc, p.thumb, rect{x + 4, 103, x + 422, 325})
 			box(dc, rect{x + 16, 117, x + 51, 149}, studioNavy, studioNavy, 10)
 			label(dc, rect{x + 16, 117, x + 51, 149}, []string{"A", "B"}[i], boldFont, studioTeal, 1)
-			label(dc, rect{x + 14, 325, x + 412, 360}, filepath.Base(p.path), smallFont, ink, 0x8000)
+			caption := filepath.Base(p.path)
+			if tagFocus(u.axis()) {
+				caption = trainingCaption(p, u.axis())
+			}
+			label(dc, rect{x + 14, 325, x + 412, 360}, caption, smallFont, ink, 0x8000)
 		}
 	}
 	if pred := f.Predictions[selected(u.scope)]; len(pred) > 0 {
 		note = agreement(pred) + "    ·    仅统计明确二选一，平分不计"
 	}
-	if u.portrait() && detailFocus(u.axis()) {
-		if u.pair[0].digest == "" && n < limit {
-			note = "请先在「我的审美 DNA」开启 3.0 并分析图库，至少需要两张可用的单人人像。"
-		} else {
-			note = "只学习" + focusNames[u.axis()] + "偏好   ·   " + agreement(f.Predictions[1])
-		}
-	} else if u.axis() == focusMood {
-		note = "学习画面风格和氛围，不改变脸型比例偏好。"
+	if u.axis() != 0 {
+		note = fmt.Sprintf(tr("只学习「%s」偏好"), tr(focusNames[u.axis()])) + "   ·   " + agreement(f.Predictions[selected(u.scope)])
+	}
+	if limit == 5 && n < limit {
+		note = tr("优先比较模型难以取舍的图片") + "   ·   " + note
 	}
 	if u.notice != "" {
 		note = u.notice
 	}
-	label(dc, rect{24, 493, 896, 537}, note, smallFont, muted, 0x8000)
+	label(dc, rect{24, 493, 750, 537}, note, smallFont, muted, 0x8000)
 }
 func tasteProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := tasteView; u != nil && h == u.h {

@@ -57,9 +57,14 @@ const (
 	jLevel
 	jInclude
 	jExclude
+	jDailySave
+	jDailyLoad
+	jDailyClear
+	jRejudge
 )
 
 var jobView struct {
+	clock, dailyVirtual, dailyInfo, seriesN                                     uintptr
 	breakdown                                                                   uintptr
 	virtual                                                                     uintptr
 	level, maxPicks, series                                                     uintptr
@@ -156,6 +161,7 @@ func setupJobs(h uintptr) {
 	btn(jIndexStop, "取消索引", 163, 462, 130)
 	btn(jIndexRun, "重新扫描", 304, 462, 130)
 	btn(jDuplicate, "管理重复图片", 445, 462, 154)
+	btn(jRejudge, "按审美重评", 611, 462, 145)
 	makeControl("STATIC", "关闭任务中心不会中断处理。退出程序会保存进度，下次启动自动继续。\r\n排队任务按顺序执行，手动暂停的任务需点“继续”。", 0x80, 22, 521, 734, 56, 0)
 	page = 1
 	head("选择文件夹", 22, 70, 146)
@@ -178,8 +184,9 @@ func setupJobs(h uintptr) {
 	jobView.level = combo(jLevel, pickLevels, 117, 231, 120)
 	label("上限（0 不限）", 250, 235, 127)
 	jobView.maxPicks = edit(382, 231, 85)
-	jobView.series = check("同组写真择优", 485, 231, 163)
-	label("权重 ↓", 666, 235, 90)
+	jobView.series = check("同系列保留前", 482, 231, 164)
+	jobView.seriesN = edit(649, 231, 61)
+	label("张", 718, 235, 38)
 	for i, name := range qualityCriteria {
 		x := int32(22 + i*106)
 		jobView.criteria[i] = label(name, x, 269, 104)
@@ -189,12 +196,19 @@ func setupJobs(h uintptr) {
 	jobView.name = edit(227, 349, 198)
 	btn(jTemplateSave, "保存为模板", 436, 346, 150)
 	btn(jTemplateDelete, "删除模板", 598, 346, 158)
-	head("监听目录", 22, 402, 124)
-	label("启动时和目录变化后自动增量甄选。", 157, 404, 575)
-	jobView.watches = combo(jWatchList, nil, 22, 438, 450)
-	btn(jWatch, "启用监听", 484, 434, 132)
-	btn(jUnwatch, "停止监听", 627, 434, 129)
-	makeControl("STATIC", "虚拟相册不复制文件。图库外照片绑定目录后可见。\r\n模板仅保存评分和筛选条件。", 0x80, 22, 512, 529, 61, 0)
+	head("监听目录", 22, 405, 109)
+	jobView.watches = combo(jWatchList, nil, 137, 401, 335)
+	btn(jWatch, "启用监听", 484, 397, 132)
+	btn(jUnwatch, "停止监听", 627, 397, 129)
+	head("每日计划", 22, 458, 109)
+	jobView.clock = edit(137, 452, 80)
+	jobView.dailyVirtual = check("默认仅建相册", 228, 452, 150)
+	btn(jDailySave, "保存计划", 382, 449, 116)
+	btn(jDailyLoad, "读取计划", 510, 449, 116)
+	btn(jDailyClear, "清除计划", 638, 449, 118)
+	jobView.dailyInfo = label("", 22, 503, 526)
+	label("计划按本机时间增量甄选，错过后启动补跑一次。", 22, 535, 530)
+	showDailyPlan()
 	btn(jRun, "加入任务队列", 565, 520, 191)
 	page = 2
 	jobView.heading = head("", 22, 70, 734)
@@ -248,6 +262,7 @@ func loadJobSpec(spec jobSpec) {
 	setSelection(jobView.ai, spec.AI)
 	setSelection(jobView.level, spec.Selectivity)
 	setTick(jobView.series, spec.Series)
+	setText(jobView.seriesN, strconv.Itoa(spec.seriesLimit()))
 	setText(jobView.maxPicks, strconv.Itoa(spec.MaxPicks))
 	switchPickMode(false)
 	if spec.Source != "" {
@@ -270,14 +285,24 @@ func loadJobSpec(spec jobSpec) {
 		setText(h, strconv.Itoa(spec.Quality.Weights[i]))
 	}
 }
-func readJobSpec() (jobSpec, error) {
+func readJobSpec() (jobSpec, error) { return readOutputSpec(false) }
+func readOutputSpec(albumOnly bool) (jobSpec, error) {
 	spec := jobSpec{AI: selected(jobView.ai), Source: strings.Trim(editText(jobView.src), "\""), Destination: curatedDir(current.Directories), Full: selected(jobView.mode) == 1, SkipFlat: ticked(jobView.flat), Rule: selected(jobView.rule), Kind: []string{jobCuration, jobQuality, jobDuplicates}[selected(jobView.kind)]}
 	spec.Quality.Best = ticked(jobView.best)
-	spec.Virtual = ticked(jobView.virtual)
+	spec.Virtual = albumOnly || ticked(jobView.virtual)
 	spec.Quality.Review = ticked(jobView.review) || spec.Virtual
 	var err error
 	spec.Selectivity = selected(jobView.level)
 	spec.Series = ticked(jobView.series)
+	if spec.Series {
+		n, e := strconv.Atoi(editText(jobView.seriesN))
+		if e != nil || n < 1 || n > 99 {
+			return spec, errors.New("每个系列保留 1 至 99 张。")
+		}
+		if n > 1 {
+			spec.SeriesN = n
+		}
+	}
 	spec.MaxPicks, err = strconv.Atoi(editText(jobView.maxPicks))
 	if err != nil {
 		return spec, errors.New("请核对甄选强度和数量上限（0–1000000）。")

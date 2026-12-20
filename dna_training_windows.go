@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -39,59 +40,146 @@ func estimatePhoto(p tastePhoto, weights map[string]int) preferenceEstimate {
 func activeCompare(pair [2]tastePhoto, photos []tastePhoto, f tasteFile) [2]tastePhoto {
 	return activeCompareFocus(pair, photos, f, 0)
 }
+func trainingEligible(p tastePhoto, focus int) bool {
+	if p.digest == "" || skipRecommendation(p.digest) || feedbackInvalidSample(p.digest) || sensitivePending(p.digest) || vaultHidden(p.path) {
+		return false
+	}
+	if !meshEligible(p.digest, focus) {
+		return false
+	}
+	if p.path == "" {
+		return !tagFocus(focus)
+	}
+	c := catalogLive.Load()
+	if c == nil {
+		return false
+	}
+	key := catKey(p.path)
+	if skip := aiExcluded.Load(); skip != nil && (*skip)[key] {
+		return false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	r := c.rows[key]
+	return r != nil && !r.Broken && r.Digest == p.digest && r.AI != nil && r.AI.Version == aiVersion && (!tagFocus(focus) || taste4Has(r.AutoTags, focus))
+}
+func trainingCaption(p tastePhoto, focus int) string {
+	tags := estimatePhoto(p, nil).tags
+	tags = slices.DeleteFunc(tags, func(t string) bool { return taste4TagFocus(t) != focus })
+	slices.Sort(tags)
+	return strings.Join(tags, "  ·  ")
+}
+func trainingDistinct(pair [2]tastePhoto, focus int) bool {
+	if detailFocus(focus) {
+		dna.RLock()
+		defer dna.RUnlock()
+		axis := focusAxis(focus)
+		return dna.cache.Details[pair[0].digest][axis] != dna.cache.Details[pair[1].digest][axis]
+	}
+	return !tagFocus(focus) || trainingCaption(pair[0], focus) != trainingCaption(pair[1], focus)
+}
+
+func validateTrainingFocus(pair [2]tastePhoto, focus int) error {
+	if privateMode() || vaultLocked() || focus < 0 || focus >= focusCount {
+		return fmt.Errorf("当前不可训练或维度无效")
+	}
+	if !trainingEligible(pair[0], focus) || !trainingEligible(pair[1], focus) || !trainingDistinct(pair, focus) {
+		return fmt.Errorf("图片不可用或缺少该项特征，请更换候选。")
+	}
+	return nil
+}
+
+type trainingOption struct {
+	photo    tastePhoto
+	estimate preferenceEstimate
+	shape    [4]uint8
+	used     int
+}
+
+func comparePriority(a, b trainingOption, focus int) int {
+	common := 0
+	for _, tag := range a.estimate.tags {
+		if slices.Contains(b.estimate.tags, tag) {
+			common++
+		}
+	}
+	// Reward ambiguous predictions and similar contexts, but require
+	// differentiation on the axis being corrected.
+	distance := 0.
+	if detailFocus(focus) {
+		for j, x := range a.shape {
+			distance += math.Abs(float64(x)-float64(b.shape[j])) / meshScale[focusAxis(focus)][j]
+		}
+	} else if tagFocus(focus) {
+		for _, tag := range a.estimate.tags {
+			if taste4TagFocus(tag) == focus && !slices.Contains(b.estimate.tags, tag) {
+				distance += 3
+			}
+		}
+		for _, tag := range b.estimate.tags {
+			if taste4TagFocus(tag) == focus && !slices.Contains(a.estimate.tags, tag) {
+				distance += 3
+			}
+		}
+	}
+	if focus != focusOverall && distance == 0 {
+		return math.MinInt
+	}
+	left, right := a.estimate.score, b.estimate.score
+	margin := int(math.Abs(float64(left - right)))
+	uncertainty := 100 - int(math.Abs(float64(left-50))+math.Abs(float64(right-50)))
+	return uncertainty - 3*margin + min(6, common)*3 + int(min(6., distance)*5) - (a.used+b.used)*500
+}
 func activeCompareFocus(pair [2]tastePhoto, photos []tastePhoto, f tasteFile, focus int) [2]tastePhoto {
 	if pair[0].digest == "" {
 		return pair
 	}
 	profile := aiProfile()
-	a := estimatePhoto(pair[0], profile)
-	if len(a.tags) == 0 {
-		return pair
-	}
 	used := map[string]int{}
 	for _, v := range f.Answers {
 		used[v.Left]++
 		used[v.Right]++
 	}
+	var options []trainingOption
+	var result [2]tastePhoto
 	best := math.MinInt
-	for _, p := range photos {
-		if p.digest == pair[0].digest {
+	// A fixed reservoir caps comparisons at 3,160. Score each candidate
+	// only once, with no image decoding or model inference on the UI thread.
+	for _, p := range photos[:min(80, len(photos))] {
+		if !trainingEligible(p, focus) {
 			continue
 		}
-		b := estimatePhoto(p, profile)
-		if len(b.tags) == 0 {
-			continue
+		a := trainingOption{photo: p, estimate: estimatePhoto(p, profile), used: used[p.digest]}
+		if _, rated := personalRating(p.digest); rated {
+			a.used += 2
 		}
-		common := 0
-		for _, tag := range a.tags {
-			if slices.Contains(b.tags, tag) {
-				common++
-			}
+		if focus != 0 {
+			a.estimate.score = taste4AxisScore(p.digest, a.estimate.tags, focus)
 		}
-		score := min(6, common)*9 - int(math.Abs(float64(a.score-b.score))) - used[p.digest]*160
 		if detailFocus(focus) {
 			dna.RLock()
-			left, right := dna.cache.Details[pair[0].digest], dna.cache.Details[p.digest]
+			a.shape = dna.cache.Details[p.digest][focusAxis(focus)]
 			dna.RUnlock()
-			distance := 0.
-			for j, x := range left[focusAxis(focus)] {
-				distance += math.Abs(float64(x)-float64(right[focusAxis(focus)][j])) / meshScale[focusAxis(focus)][j]
+		}
+		for _, b := range options {
+			if b.photo.digest == p.digest {
+				continue
 			}
-			score += int(min(6., distance) * 10)
+			if score := comparePriority(a, b, focus); score > best {
+				best = score
+				result = [2]tastePhoto{b.photo, p}
+			}
 		}
-		if score > best {
-			pair[1] = p
-			best = score
-		}
+		options = append(options, a)
 	}
-	return pair
+	return result
 }
 func recordPrediction(f *tasteFile, mode int, pair [2]tastePhoto, choice, n, focus int) {
 	prior := aiProfile()
 	a, b := estimatePhoto(pair[0], prior), estimatePhoto(pair[1], prior)
-	if detailFocus(focus) {
-		a.score = meshAxisScore(pair[0].digest, focus)
-		b.score = meshAxisScore(pair[1].digest, focus)
+	if focus != focusOverall {
+		a.score = taste4AxisScore(pair[0].digest, a.tags, focus)
+		b.score = taste4AxisScore(pair[1].digest, b.tags, focus)
 	}
 	v := 0
 	if len(a.tags) > 0 && len(b.tags) > 0 && a.score != b.score && (choice == tasteLeft || choice == tasteRight) {
@@ -106,6 +194,12 @@ func recordPrediction(f *tasteFile, mode int, pair [2]tastePhoto, choice, n, foc
 	f.Predictions[mode] = pred
 }
 func dailyChoose(pair [2]tastePhoto, choice int) error {
+	return dailyChooseFocus(pair, choice, focusOverall)
+}
+func dailyChooseFocus(pair [2]tastePhoto, choice, focus int) error {
+	if err := validateTrainingFocus(pair, focus); err != nil {
+		return err
+	}
 	f := tasteCurrent()
 	if len(dailySlice(f)) >= 5 || choice < tasteLeft || choice > tasteSkip || pair[0].digest == "" || pair[1].digest == "" || pair[0].digest == pair[1].digest {
 		return fmt.Errorf("今日训练已结束或图片不可用")
@@ -121,8 +215,8 @@ func dailyChoose(pair [2]tastePhoto, choice int) error {
 		}
 		f.DailyStart = len(f.Daily)
 	}
-	recordPrediction(&f, 2, pair, choice, len(f.Daily), 0)
-	f.Daily = append(slices.Clone(f.Daily), tasteAnswer{Left: pair[0].digest, Right: pair[1].digest, Choice: choice})
+	recordPrediction(&f, 2, pair, choice, len(f.Daily), focus)
+	f.Daily = append(slices.Clone(f.Daily), tasteAnswer{Left: pair[0].digest, Right: pair[1].digest, Choice: choice, Focus: focus})
 	return tasteStore(f)
 }
 func agreement(pred []int) string {

@@ -90,6 +90,7 @@ const (
 	adSampleDefault
 	adDNA
 	adLab
+	adReport
 )
 
 var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "图片甄选"}
@@ -227,9 +228,10 @@ func setupStudio(h uintptr, find studioQuery) {
 	}
 	btn(adNeutral, "偏好反馈 ▾", 724, 550, 115, 33)
 	btn(adDislike, "不感兴趣", 847, 550, 115, 33)
-	btn(adLab, "我的审美 · 评测", 493, 14, 232, 39)
+	btn(adReport, "审美报告", 380, 14, 154, 39)
+	btn(adLab, "样本与评测", 548, 14, 178, 39)
 	btn(adDNA, "我的审美 DNA", 742, 14, 202, 39)
-	btn(adTrain, "审美训练 · 20 轮", 205, 495, 183, 40)
+	btn(adTrain, "审美训练营", 205, 495, 183, 40)
 	btn(adPortrait, "人像专训", 400, 495, 156, 40)
 	btn(adSample, "更换样本", 691, 103, 124, 33)
 	btn(adSampleDefault, "用首目录", 824, 103, 120, 33)
@@ -725,6 +727,8 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		closeAIDesk()
+	case adReport:
+		return openReport()
 	case adLab:
 		return openTasteLab()
 	case adDNA:

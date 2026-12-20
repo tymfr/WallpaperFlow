@@ -1,5 +1,9 @@
 # Windows 开发与测试
 
+## 2.1 与 2.2 回归
+
+运行 `go test -count=1 -run '^Test(Viewer|QuickSearch|Taste4|TasteReport|DailyPick)' .` 检查连续预览、评分撤销、搜索隐私限制、训练与反馈、原生报告窗口、评分清除、跨日计划和系列甄选。使用隔离样本，不需要个人图片。安装包需另做隔离升级测试。使用 `.\release-check.ps1 -Seconds 40 -Pictures 500 -Catalog500k -EnforceTargets` 进行资源抽样，短时结果不能代表长期驻留。
+
 在 Windows x64 上使用 PowerShell 7 和 Go 1.22 或更新版本。原生窗口测试需要可用的 Windows 桌面会话。测试用的视频色条和内置示例图已包含在仓库中。
 
 ~~~powershell

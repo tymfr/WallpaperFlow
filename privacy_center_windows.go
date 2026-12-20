@@ -191,10 +191,8 @@ func (u *privacyUI) action(id uintptr) error {
 	case pvSamples:
 		return openTasteLab()
 	case pvRatings:
-		if confirm("清除全部手动评分？保留原始 AI 分、对比偏好和收藏。") {
-			f := tasteCurrent()
-			f.Ratings = nil
-			if err := tasteStore(f); err != nil {
+		if confirm("清除全部手动评分和审美趋势？保留原始 AI 分、对比偏好和收藏。") {
+			if err := clearRatingsAndTrend(); err != nil {
 				return err
 			}
 			closeTaste()
@@ -471,7 +469,7 @@ func init() {
 	english["已清除手动评分。"] = "Manual ratings removed."
 	english["连接失败"] = "Connection failed"
 	english["解除离线锁？仍保持完全离线，直到你另外选择联网权限。"] = "Unlock offline mode? You will remain offline until you change network permissions."
-	english["清除全部手动评分？保留原始 AI 分、对比偏好和收藏。"] = "Delete all manual ratings? Original AI scores, comparisons and favorites will be kept."
+	english["清除全部手动评分和审美趋势？保留原始 AI 分、对比偏好和收藏。"] = "Delete all manual ratings and taste trends? Original AI scores, comparisons and favorites will be kept."
 	english["离线已锁定，后台检查与模型下载已阻止。"] = "Offline lock is on. Background checks and model downloads are blocked."
 	english["记录请求域名和 HTTP 状态，不保存网址参数或个人路径。"] = "Only host names and HTTP results are recorded. No URL parameters or private paths."
 	english["启用 Hello"] = "Enable Hello"

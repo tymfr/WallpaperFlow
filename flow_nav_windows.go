@@ -13,6 +13,7 @@ const (
 	idNavSearch
 	idNavTaste
 	idNavGroup
+	idTasteReport = 13950
 )
 
 type navItem struct {
@@ -24,7 +25,7 @@ var navGroups = [][]navItem{
 	{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
 	{{idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
 	{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
-	{{idAIStudio, "AI 工作台"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idNavTaste, "审美学习"}},
+	{{idAIStudio, "AI 工作台"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idNavTaste, "审美学习"}, {idTasteReport, "审美报告"}},
 	{{idProductCenter, "资源中心"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -165,6 +166,9 @@ func saveHome(a appearanceSettings) error {
 	return nil
 }
 func navCommand(id uintptr) (bool, error) {
+	if id == idTasteReport {
+		return true, openReport()
+	}
 	if id == idQuickSearch {
 		return true, openQuickSearch()
 	}

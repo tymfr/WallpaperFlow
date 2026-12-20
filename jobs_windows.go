@@ -24,6 +24,8 @@ const (
 )
 
 type jobSpec struct {
+	Daily                 bool `json:",omitempty"`
+	SeriesN               int  `json:",omitempty"`
 	Virtual               bool `json:",omitempty"`
 	MaxPicks              int  `json:",omitempty"`
 	Selectivity           int  `json:",omitempty"`
@@ -53,6 +55,7 @@ type jobTemplate struct {
 	Spec jobSpec
 }
 type taskBook struct {
+	Daily     *dailyPickPlan `json:",omitempty"`
 	List      []diskJob
 	Defaults  jobSpec
 	Templates []jobTemplate
@@ -82,6 +85,7 @@ type jobsState struct {
 	watches     []catWatches
 	dirty       []time.Time
 	nextPoll    time.Time
+	nextDaily   time.Time
 	revision    uint64
 	waiting     int
 }
@@ -103,6 +107,9 @@ func jobsSummary() string {
 	}
 	if len(jobs.Watches) > 0 {
 		return fmt.Sprintf(tr("监听 %d 个目录"), len(jobs.Watches))
+	}
+	if jobs.Daily != nil {
+		return tr("每日甄选") + " · " + jobs.Daily.At
 	}
 	return tr("无等待任务")
 }
@@ -135,6 +142,9 @@ func (m *jobsState) save() error {
 	return nil
 }
 func (s jobSpec) validate() error {
+	if s.SeriesN < 0 || s.SeriesN > 99 {
+		return errors.New("每个系列保留 1 至 99 张。")
+	}
 	if s.MaxPicks < 0 || s.MaxPicks > 1000000 || s.Selectivity < 0 || s.Selectivity >= len(pickLevels) {
 		return errors.New("请核对甄选强度和数量上限（0–1000000）。")
 	}
@@ -253,6 +263,10 @@ func jobsStart() {
 		}
 	}
 	jobs.Watches = slices.DeleteFunc(jobs.Watches, func(s jobSpec) bool { return s.validate() != nil })
+	if jobs.Daily != nil && !jobs.Daily.valid() {
+		jobs.Daily = nil
+		jobs.notice = "请检查每日计划与监听设置。"
+	}
 	jobs.live = true
 	jobs.changed()
 	catalogThrottle([3]int{0, 45, 180}[jobs.Limit])
@@ -315,7 +329,7 @@ func (m *jobsState) finish(w *jobWork) {
 		j.Finished = time.Now()
 	}
 	m.notice = fmt.Sprintf("%s%s，新增 %d，待复核 %d，失败 %d", j.Spec.Kind, j.State, j.Stats.Copied, j.Stats.Review, j.Stats.Failed)
-	if j.Spec.Virtual && w.want == "" && w.err == nil && len(w.virtual) > 0 && !(j.Spec.Auto && j.Stats.Skipped == j.Stats.Scanned) {
+	if j.Spec.Virtual && w.want == "" && w.err == nil && len(w.virtual) > 0 && !(j.Spec.Auto && !j.Spec.Daily && j.Stats.Skipped == j.Stats.Scanned) {
 		if err := saveVirtualPicks(j, w.virtual); err != nil {
 			m.notice = "名单已保留，可在明细中重试保存相册。" + err.Error()
 			j.Stats.Message = m.notice
@@ -323,7 +337,7 @@ func (m *jobsState) finish(w *jobWork) {
 			m.notice = fmt.Sprintf("已保存虚拟相册 · %d 张，未复制文件", len(w.virtual))
 		}
 	}
-	if j.Spec.Auto && j.State == jobDone && j.Stats.Skipped == j.Stats.Scanned && j.Stats.Copied == 0 && !j.Spec.Quality.Best {
+	if !j.Spec.Daily && j.Spec.Auto && j.State == jobDone && j.Stats.Skipped == j.Stats.Scanned && j.Stats.Copied == 0 && !j.Spec.Quality.Best {
 		m.List = slices.DeleteFunc(m.List, func(item diskJob) bool { return item.ID == w.id })
 		m.notice = "自动监听 · 无变化"
 	}
@@ -372,12 +386,19 @@ func (m *jobsState) control(id, action string) error {
 	return m.save()
 }
 func (m *jobsState) dispatch() {
-	if !m.live || m.worker != nil {
+	if !m.live || m.worker != nil || privateMode() || vaultLocked() {
 		return
 	}
 	for i := range m.List {
 		j := &m.List[i]
 		if j.State != jobQueued {
+			continue
+		}
+		if j.Spec.Daily && !dailyLocal(j.Spec) {
+			j.State = jobPaused
+			j.Stats.Message = "请检查本机来源目录和甄选目标。"
+			m.notice = j.Stats.Message
+			_ = m.save()
 			continue
 		}
 		j.State = jobRunning
@@ -409,7 +430,7 @@ func jobsTick() {
 		select {
 		case <-w.done:
 			jobs.finish(w)
-			if j := jobs.find(w.id); j != nil && w.want == "" && !privateMode() && services && trayReady {
+			if j := jobs.find(w.id); j != nil && w.want == "" && !privateMode() && !vaultLocked() && services && trayReady {
 				notifyJobResult(j)
 			}
 			if w.stats.Copied > 0 && services && !privateMode() {
@@ -422,8 +443,10 @@ func jobsTick() {
 		default:
 		}
 	}
-	if !privateMode() {
-		jobs.watchTick(time.Now())
+	if !privateMode() && !vaultLocked() {
+		now := time.Now()
+		jobs.dailyTick(now)
+		jobs.watchTick(now)
 		if jobs.waiting > 0 {
 			jobs.dispatch()
 		}

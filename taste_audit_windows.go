@@ -256,6 +256,8 @@ func auditRecord(delta preferenceDay) error {
 	next := &tasteModel{file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
 	if m != nil {
 		m.mu.RLock()
+		next.axes = m.axes
+		next.features = m.features
 		next.ratings = m.ratings
 		next.palettes = m.palettes
 		next.weights = m.weights

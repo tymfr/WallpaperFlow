@@ -107,10 +107,7 @@ func dnaLearnLocked() {
 		vote(v.Digest, v.Level)
 	}
 	for _, v := range f.Ratings {
-		delta := v.Score - v.Original
-		if delta != 0 {
-			vote(v.Digest, max(-5, min(5, delta/10+int(math.Copysign(1, float64(delta))))))
-		}
+		vote(v.Digest, taste4Vote(v))
 	}
 }
 func dnaLearn() { dna.Lock(); defer dna.Unlock(); dnaLearnLocked() }
@@ -351,11 +348,10 @@ func dnaAdjustment(d string, tags []string) (int, string) {
 	dna.RLock()
 	defer dna.RUnlock()
 	cfg := dna.cfg
+	delta, why := taste4Adjustment(tags)
 	if !cfg.Enabled && cfg.Weights == ([8]int{}) {
-		return 0, ""
+		return delta, why
 	}
-	delta := 0
-	why := ""
 	var seen [7]bool
 	for _, t := range tags {
 		if i, ok := dnaTerms()[t]; ok && !seen[i] {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const tasteRounds = 20
@@ -31,6 +32,8 @@ type tasteAnswer struct {
 	Choice      int
 }
 type tasteFile struct {
+	Trend       []tasteSnapshot `json:",omitempty"`
+	TagBoost    map[string]int  `json:",omitempty"`
 	Blocked     map[string]bool `json:",omitempty"`
 	Removed     map[string]bool `json:",omitempty"`
 	Audit       preferenceAudit `json:",omitempty"`
@@ -43,7 +46,13 @@ type tasteFile struct {
 	Answers     []tasteAnswer
 	Feedback    []tasteVote
 }
+type taste4Feature struct {
+	vector [512]int8
+	labels []string
+}
 type tasteModel struct {
+	axes        *taste4Book
+	features    map[string]*taste4Feature
 	splitImages map[string]bool
 	file        tasteFile
 	splits      map[string]int
@@ -69,7 +78,7 @@ func tasteFor(tags []string) *tasteModel {
 	return activeTaste.Load()
 }
 func tastePortraitTrain(f tasteFile) (*tasteModel, error) {
-	only := tasteFile{Answers: f.Portraits}
+	only := tasteFile{Answers: f.Portraits, Blocked: f.Blocked, Removed: f.Removed}
 	for _, v := range f.Feedback {
 		if v.Portrait {
 			only.Feedback = append(only.Feedback, v)
@@ -101,10 +110,11 @@ func tasteStart() {
 	activeTaste.Store(nil)
 	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days) == 0 {
+	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days)+len(f.TagBoost)+len(f.Trend) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {
+		m.axes = taste4Build(f)
 		activeTaste.Store(m)
 		if portrait, e := tastePortraitTrain(f); e == nil {
 			activePortrait.Store(portrait)
@@ -140,7 +150,7 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 	}
 	m := &tasteModel{file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
 	for _, pair := range append(slices.Clone(f.Answers), f.Daily...) {
-		if detailFocus(pair.Focus) {
+		if pair.Focus != focusOverall {
 			continue
 		}
 		l, r := tasteLevels(pair.Choice)
@@ -164,34 +174,53 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 		return nil, e
 	}
 	for k, v := range m.votes {
-		if v == 0 {
+		if v == 0 || feedbackHeld(k) || f.Blocked[k] || f.Removed[k] || sensitivePending(k) {
 			delete(m.votes, k)
 		}
 	}
 	if len(m.votes) == 0 {
 		return m, nil
 	}
-	d, err := aiDB()
-	if err != nil {
-		return nil, err
-	}
-	defer d.close()
+	var d *catDatabase
+	defer func() {
+		if d != nil {
+			d.close()
+		}
+	}()
+	m.features = make(map[string]*taste4Feature, len(m.votes))
 	var means [2][512]float64
 	var totals [2]float64
 	for digest, vote := range m.votes {
 		if vote == 0 {
 			continue
 		}
-		feature, e := aiRead(d, digest)
-		if e != nil {
-			return nil, e
+		var cached *taste4Feature
+		for _, prior := range []*tasteModel{activeTaste.Load(), activePortrait.Load()} {
+			if prior != nil && prior.features[digest] != nil {
+				cached = prior.features[digest]
+				break
+			}
 		}
-		var vec [512]int8
-		if !aiUnpack(feature.Vision, vec[:]) {
-			continue
+		if cached == nil {
+			if d == nil {
+				var err error
+				if d, err = aiDB(); err != nil {
+					return nil, err
+				}
+			}
+			feature, e := aiRead(d, digest)
+			if e != nil {
+				return nil, e
+			}
+			cached = &taste4Feature{labels: feature.Labels}
+			if !aiUnpack(feature.Vision, cached.vector[:]) {
+				continue
+			}
 		}
-		vote = max(-4, min(4, vote))
-		for _, tag := range feature.Labels {
+		m.features[digest] = cached
+		vec := cached.vector
+		vote = max(-5, min(5, vote))
+		for _, tag := range cached.labels {
 			m.tags[tag] += vote * 3
 		}
 		side := 0
@@ -228,7 +257,8 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 	return m, nil
 }
 
-func tasteStore(f tasteFile) error {
+func tasteStore(f tasteFile) error { return tasteStoreProfile(f, true) }
+func tasteStoreProfile(f tasteFile, record bool) error {
 	m, e := tasteTrain(f)
 	if e != nil {
 		return e
@@ -236,6 +266,11 @@ func tasteStore(f tasteFile) error {
 	p, e := tastePortraitTrain(f)
 	if e != nil {
 		return e
+	}
+	m.axes = taste4Build(f)
+	if record {
+		f.Trend = reportRecord(f, m.axes, time.Now())
+		m.file.Trend = f.Trend
 	}
 	if e = atomicJSON(dataPath("taste.json"), f); e != nil {
 		return e
@@ -348,10 +383,10 @@ func candidatesByFocus(only bool, focus int) []tastePhoto {
 	n := 0
 	for _, key := range c.paths {
 		r := c.rows[key]
-		if r == nil || feedbackBlocked(r.Digest) || feedbackHeld(r.Digest) || vaultHidden(r.Path) || sensitivePending(r.Digest) || only && (!portraitTag(r.AutoTags) || r.HealthMark || portraitRisk(r.Path, r.AutoTags)) || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
+		if r == nil || skipRecommendation(r.Digest) || tasteCurrent().Removed[r.Digest] || feedbackHeld(r.Digest) || vaultHidden(r.Path) || sensitivePending(r.Digest) || only && (!portraitTag(r.AutoTags) || r.HealthMark || portraitRisk(r.Path, r.AutoTags)) || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
 			continue
 		}
-		if !meshEligible(r.Digest, focus) {
+		if !meshEligible(r.Digest, focus) || tagFocus(focus) && !taste4Has(r.AutoTags, focus) {
 			continue
 		}
 		n++
@@ -385,11 +420,8 @@ func tasteChooseMode(pair [2]tastePhoto, choice int, portrait bool) error {
 	return tasteChooseFocus(pair, choice, portrait, 0)
 }
 func tasteChooseFocus(pair [2]tastePhoto, choice int, portrait bool, focus int) error {
-	if focus < 0 || focus > focusJaw || focus != 0 && !portrait {
-		return errors.New("无效的对比维度")
-	}
-	if detailFocus(focus) && (!meshEligible(pair[0].digest, focus) || !meshEligible(pair[1].digest, focus)) {
-		return errors.New("这组照片缺少精细比例，请刷新候选或选择整体感觉。")
+	if err := validateTrainingFocus(pair, focus); err != nil {
+		return err
 	}
 	f := tasteCurrent()
 	if portrait {
@@ -410,7 +442,7 @@ func tasteChooseFocus(pair [2]tastePhoto, choice int, portrait bool, focus int) 
 	if err := tasteStore(f); err != nil {
 		return err
 	}
-	if detailFocus(focus) {
+	if focus != focusOverall {
 		return nil
 	}
 	l, r := tasteLevels(choice)

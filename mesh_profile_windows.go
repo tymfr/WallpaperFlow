@@ -15,9 +15,19 @@ const (
 	focusMood
 	focusGaze
 	focusJaw
+	focusClothes
+	focusPhotography
+	focusColor
+	focusLayout
+	focusScene
+	focusPose
+	focusMakeup
+	focusHair
+	focusLight
+	focusCount
 )
 
-var focusNames = []string{"整体感觉", "脸型轮廓", "眉眼", "五官比例", "神态表情", "气质氛围", "眼神方向", "下颌曲线"}
+var focusNames = []string{"整体感觉", "脸型轮廓", "眉眼", "五官比例", "神态表情", "气质氛围", "眼神方向", "下颌曲线", "服装", "摄影风格", "色彩", "构图", "场景", "姿态", "妆容", "发型", "光线"}
 
 func detailFocus(f int) bool { return f >= focusContour && f <= focusJaw && f != focusMood }
 func axisFocus(i int) int {
@@ -41,6 +51,7 @@ type meshModes []meshCluster
 type meshProfile struct {
 	references, like, avoid [6]meshModes
 	samples                 int
+	evidence                [6]int
 }
 
 // Different scales keep mouth opening from swamping small eye ratios.
@@ -98,10 +109,20 @@ func (p *meshProfile) train(cache contourCache, f tasteFile) {
 	}
 	slices.Sort(ids)
 	p.samples = len(ids)
+	seen := map[string][6]bool{}
+	count := func(d string, i int) {
+		axes := seen[d]
+		if !axes[i] {
+			axes[i] = true
+			seen[d] = axes
+			p.evidence[i]++
+		}
+	}
 	for _, d := range ids {
 		for i, v := range cache.Details[d] {
 			if v != ([4]uint8{}) {
 				p.references[i].add(i, v, 1)
+				count(d, i)
 			}
 		}
 	}
@@ -126,6 +147,7 @@ func (p *meshProfile) train(cache contourCache, f tasteFile) {
 				mass *= 2
 			}
 			dst.add(i, v, mass)
+			count(d, i)
 		}
 	}
 	for _, pairs := range [][]tasteAnswer{f.Answers, f.Daily, f.Portraits} {
@@ -143,10 +165,7 @@ func (p *meshProfile) train(cache contourCache, f tasteFile) {
 		}
 	}
 	for _, rating := range f.Ratings {
-		delta := rating.Score - rating.Original
-		if delta != 0 {
-			vote(rating.Digest, 0, delta/10+int(math.Copysign(1, float64(delta))))
-		}
+		vote(rating.Digest, 0, taste4Vote(rating))
 	}
 }
 

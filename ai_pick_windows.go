@@ -36,6 +36,9 @@ func (s jobSpec) pickRanked() bool {
 	return s.Approval == "" && (s.Virtual || s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
 }
 func (s jobSpec) title() string {
+	if s.Daily {
+		return tr("每日甄选")
+	}
 	if s.Virtual {
 		return tr("虚拟甄选")
 	}
@@ -89,8 +92,13 @@ func (r *jobRecord) setPickResult(a aiResult, s jobSpec) {
 }
 func (r *jobRecord) scorePick(s jobSpec) {
 	p := r.AI
-	if feedbackBlocked(r.Digest) {
+	if skipRecommendation(r.Digest) {
 		r.Reason, r.Error = resultReject, "已屏蔽推荐"
+		if belowRecommendationFloor(r.Digest) {
+			r.Error = "个人评分低于 60 分"
+			p.Score = personalizedScore(r.Digest, p.Score)
+			return
+		}
 		p.Score = 0
 		return
 	}
@@ -116,10 +124,6 @@ func (r *jobRecord) scorePick(s jobSpec) {
 	}
 	if s.AI == pickPortrait || s.AI == pickPersonal {
 		p.Score = personalizedScore(r.Digest, p.Score)
-		if belowRecommendationFloor(r.Digest) {
-			r.Reason, r.Error = resultReject, "个人评分低于 60 分"
-			return
-		}
 	}
 	if _, rated := personalRating(r.Digest); !rated && (s.AI == pickPortrait || s.AI == pickPersonal) && p.Parts[6] <= 22 {
 		r.Reason = resultReject
@@ -340,6 +344,7 @@ func (e *jobEngine) selectAI() error {
 	}
 	chosen := 0
 	virtualSeen := map[string]bool{}
+	seriesCount := map[string]int{}
 	e.stats.Total += len(paths)
 	for _, path := range paths {
 		if err := e.awaitAI(); err != nil {
@@ -353,12 +358,20 @@ func (e *jobEngine) selectAI() error {
 		if r.Reason != resultCandidate || e.spec.aiEnabled() && r.AI == nil {
 			return errors.New("AI 候选记录不完整，请重新运行。")
 		}
+		leader := ""
 		if best && chosen < limit {
 			if e.spec.Series {
-				r.Similar = groups.matchSeries(&r)
+				leader = groups.matchSeries(&r)
 			}
-			if r.Similar == "" {
+			// The top member anchors each series. Permit near matches
+			// within its quota, but never keep an exact copy twice.
+			switch {
+			case leader == "":
 				r.Similar = groups.match(&r)
+			case seriesCount[leader] >= e.spec.seriesLimit():
+				r.Similar = leader
+			default:
+				r.Similar = groups.exact[r.Digest]
 			}
 		}
 		switch {
@@ -372,7 +385,12 @@ func (e *jobEngine) selectAI() error {
 			err = e.publish(&r)
 			if err == nil && r.Reason != resultReject {
 				if e.spec.Series {
-					groups.keepSeries(r)
+					if leader == "" {
+						leader = r.Source.Path
+						groups.keepSeries(r)
+					}
+					seriesCount[leader]++
+					groups.exact[r.Digest] = r.Source.Path
 				}
 				if e.spec.Virtual {
 					virtualSeen[r.Digest] = true
@@ -467,7 +485,7 @@ func pickAlbumPaths(ctx context.Context, base, id string) ([]string, error) {
 		if r.Target.Path != "" {
 			path = r.Target.Path
 		}
-		if feedbackBlocked(r.Digest) || path == "" || vaultHidden(path) || vaultHidden(r.Source.Path) || sensitivePending(r.Digest) || !privacyLocalPath(path) || seen[catKey(path)] {
+		if skipRecommendation(r.Digest) || path == "" || vaultHidden(path) || vaultHidden(r.Source.Path) || sensitivePending(r.Digest) || !privacyLocalPath(path) || seen[catKey(path)] {
 			return
 		}
 		seen[catKey(path)] = true

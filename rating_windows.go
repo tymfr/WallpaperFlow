@@ -43,7 +43,7 @@ func personalizedScore(digest string, score int) int {
 }
 
 // Bound model rebuilds independently of the number of saved scores.
-// A correction below the original is negative evidence even above 50.
+// Personal score tiers take precedence over the original model score.
 func (m *tasteModel) indexRatings(ratings []photoRating) error {
 	if len(ratings) == 0 {
 		return nil
@@ -58,13 +58,7 @@ func (m *tasteModel) indexRatings(ratings []photoRating) error {
 		if i < len(ratings)-96 {
 			continue
 		}
-		delta := r.Score - r.Original
-		if delta > 0 {
-			m.votes[r.Digest] = min(4, 1+delta/10)
-		}
-		if delta < 0 {
-			m.votes[r.Digest] = max(-4, -1+delta/10)
-		}
+		m.votes[r.Digest] = taste4Vote(r)
 	}
 	m.indexPalettes(ratings)
 	return nil
@@ -84,8 +78,8 @@ func (m *tasteModel) indexPalettes(ratings []photoRating) {
 	}
 	pending := map[string]float64{}
 	for _, r := range ratings[max(0, len(ratings)-16):] {
-		if r.Score != r.Original {
-			pending[r.Digest] = float64(r.Score-r.Original) / 100
+		if v := taste4Vote(r); v != 0 {
+			pending[r.Digest] = float64(v) / 5
 		}
 	}
 	if len(pending) == 0 {

@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.2.0", []string{"审美训练营和报告支持按维度学习、查看趋势和调整标签。", "任务中心支持每日增量甄选、系列优选与按审美重评。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.1.0", []string{"全屏左右切图，Ctrl+Z 撤销上次评分。", "按 Ctrl+K 查找图片、相册和功能。", "资源中心新增分析用时估算和数据库检查。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.0.3", []string{"工作台图片与右侧预览均支持双击全屏。", "先显示预览，后台载入原图并自动构图。", "调整评分后，精选重新排序期间仍可看图。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.0.2", []string{"个人评分低于 60 分时退出主动推荐。", "保存评分后更新工作台，退出前提醒未保存的修改。", "修复短时间连续备份可能重名的问题。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -92,6 +93,8 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"审美训练营和报告支持按维度学习、查看趋势和调整标签。":    "Train by dimension, review trends and adjust tags in Taste report.",
+		"任务中心支持每日增量甄选、系列优选与按审美重评。":      "Schedule daily curation, keep top photos per series, and re-evaluate past jobs.",
 		"全屏左右切图，Ctrl+Z 撤销上次评分。":         "Browse with arrow keys and undo your last rating with Ctrl+Z.",
 		"按 Ctrl+K 查找图片、相册和功能。":          "Search photos, albums and actions with Ctrl+K.",
 		"资源中心新增分析用时估算和数据库检查。":           "Resource Center now estimates remaining analysis time and checks databases.",

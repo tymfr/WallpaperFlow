@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='统一全屏看图、相邻预载、评分撤销、Ctrl+K 全局搜索和数据库检查。'
+ [string]$Notes='连续看图、全局搜索、个人审美 4.0、偏好雷达与每日增量甄选。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

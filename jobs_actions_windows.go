@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -87,6 +88,7 @@ func jobsAction(action uintptr) error {
 		}
 		spec := j.Spec
 		spec.Auto = false
+		spec.Daily = false
 		if action == jRetry {
 			if j.Stats.Failed == 0 {
 				return errors.New("没有失败文件。若整个任务未能启动，请点“再次运行”。")
@@ -136,6 +138,55 @@ func jobsAction(action uintptr) error {
 		if path != "" && jobsUI.window == h {
 			setText(jobView.src, path)
 		}
+	case jDailySave:
+		spec, err := readOutputSpec(ticked(jobView.dailyVirtual))
+		if err != nil {
+			return err
+		}
+		h := jobsUI.window
+		if !spec.Virtual && !spec.Quality.Review {
+			if !jobsConfirm(tr("保存每日增量计划？将替换已有计划，按当前设置复制入选文件。")) {
+				return nil
+			}
+		} else if jobs.Daily != nil && !jobsConfirm(tr("替换已有每日甄选计划？")) {
+			return nil
+		}
+		if h != jobsUI.window || privateMode() || vaultLocked() {
+			return nil
+		}
+		if err := jobs.scheduleDaily(spec, strings.TrimSpace(editText(jobView.clock)), time.Now()); err != nil {
+			return err
+		}
+		showDailyPlan()
+		jobs.notice = "已保存每日增量甄选计划"
+	case jDailyLoad:
+		if jobs.Daily == nil {
+			return errors.New("请先保存每日计划。")
+		}
+		loadJobSpec(jobs.Daily.Spec)
+		showDailyPlan()
+	case jDailyClear:
+		if err := jobs.replaceDaily(nil); err != nil {
+			return err
+		}
+		showDailyPlan()
+		jobs.notice = "已清除每日计划，现有任务保留"
+	case jRejudge:
+		if j == nil || j.Finished.IsZero() {
+			return errors.New("请选择已结束的任务。")
+		}
+		spec := j.Spec.rejudge()
+		if jobs.activeSource(spec.Source) {
+			return errors.New("该来源已有未结束任务。")
+		}
+		if !aiModelReady("clip") {
+			return errors.New(pickModelMissing)
+		}
+		h := jobsUI.window
+		if !jobsConfirm(tr("按最新个人评分与本机模型重新甄选整个来源目录？仅生成虚拟相册，原文件和旧报告保留。")) || jobsUI.window != h || privateMode() || vaultLocked() {
+			return nil
+		}
+		return jobAdd(spec)
 	case jRun, jTemplateSave, jWatch:
 		spec, err := readJobSpec()
 		if err != nil {
@@ -161,6 +212,9 @@ func jobsAction(action uintptr) error {
 			setSelection(jobView.templates, len(jobs.Templates))
 			jobs.notice = "模板已保存"
 		case jWatch:
+			if jobs.Daily != nil && catKey(jobs.Daily.Spec.Source) == catKey(spec.Source) {
+				return errors.New("同一来源不能同时监听和定时甄选。")
+			}
 			if spec.aiEnabled() && !aiModelReady("clip") {
 				return errors.New(pickModelMissing)
 			}
@@ -272,6 +326,7 @@ func jobsAction(action uintptr) error {
 		}
 		spec := j.Spec
 		spec.Virtual = false
+		spec.Auto, spec.Daily = false, false
 		spec.Approval = j.ID
 		spec.Retry = ""
 		spec.Destination = curatedDir(current.Directories)

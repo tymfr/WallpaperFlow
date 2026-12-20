@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -57,7 +58,7 @@ func virtualPickPaths(ctx context.Context, d *catDatabase, id string) ([]string,
 			corrupt = true
 			return
 		}
-		if seen[r.Digest] || vaultHidden(r.Source.Path) || feedbackBlocked(r.Digest) || sensitivePending(r.Digest) || !privacyLocalPath(r.Source.Path) {
+		if seen[r.Digest] || vaultHidden(r.Source.Path) || skipRecommendation(r.Digest) || sensitivePending(r.Digest) || !privacyLocalPath(r.Source.Path) {
 			return
 		}
 		st, e := jobFileInfo(r.Source.Path)
@@ -77,6 +78,18 @@ func saveVirtualPicks(j *diskJob, paths []string) error {
 		return errors.New("请先解锁")
 	}
 	name := tr("虚拟甄选") + " " + j.Created.Format("20060102-150405.000")
+	if j.Spec.Daily {
+		b, err := loadAlbums()
+		if err != nil {
+			return err
+		}
+		for _, a := range b.Albums {
+			if a.Query == "" && slices.Equal(a.Paths, paths) {
+				return nil
+			}
+		}
+		name = tr("每日甄选") + " " + j.Created.Format("20060102-150405.000")
+	}
 	return aiSaveAlbum(name, paths, false)
 }
 func init() {
