@@ -173,10 +173,22 @@ func TestAssetWebP(t *testing.T) {
 	}
 	b, err := renderOpen(file, true)
 	if err != nil {
-		if strings.Contains(err.Error(), "88982F50") {
-			t.Skip("WebP extension missing")
+		// On Server the WIC proxy may be registered even when the Store
+		// decoder is absent. Check only the two codec availability errors.
+		msg := err.Error()
+		unavailable := strings.Contains(msg, "WIC 0x88982F50") || strings.Contains(msg, "WIC 0x88982F8B")
+		if !unavailable || os.Getenv("WF_REQUIRE_WEBP") == "1" {
+			t.Fatal(err)
 		}
-		t.Fatal(err)
+		if !strings.Contains(msg, "WebP") || b.h != 0 {
+			t.Fatal("missing decoder guidance or leaked bitmap", msg)
+		}
+		after, readErr := os.ReadFile(file)
+		if readErr != nil || !bytes.Equal(after, raw) {
+			t.Fatal("input changed on codec failure", readErr)
+		}
+		t.Log("WebP codec unavailable, verified the error and source preservation", msg)
+		return
 	}
 	defer b.close()
 	if b.size != (renderSize{1, 1}) {
