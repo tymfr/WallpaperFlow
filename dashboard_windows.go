@@ -44,6 +44,7 @@ var deskLinks = []deskLink{
 	{idJournal, "发现", "\ue8fd"},
 	{idLibrary, "图库", "\ueb9f"},
 	{idAIStudio, "AI", "\ue945"},
+	{idPhotoStudio, "摄影研习室", "\ue722"},
 	{idProductCenter, "工具", "\ue896"},
 	{idLayout, "设置", "\ue713"},
 	{idCurate, "图片甄选", "\ue71c"},
@@ -299,7 +300,7 @@ func layoutMonitors() {
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
-	for _, h := range []uintptr{journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
+	for _, h := range []uintptr{photoStudioWindow(), photoCoachWindow(), journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}
@@ -434,7 +435,11 @@ func drawDeskControl(d drawItem) bool {
 			label(dc, r, link.icon, desk.symbol, fg, 1)
 		} else {
 			label(dc, rect{8, 0, 43, r.Bottom}, link.icon, desk.symbol, fg, 1)
-			label(dc, rect{48, 0, r.Right, r.Bottom}, editText(d.Window), font, fg, 0x8000)
+			face := font
+			if id == idPhotoStudio {
+				face = smallFont
+			}
+			label(dc, rect{46, 0, r.Right, r.Bottom}, editText(d.Window), face, fg, 0x8000)
 		}
 		return true
 	}

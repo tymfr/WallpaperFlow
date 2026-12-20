@@ -100,7 +100,7 @@ func setupGallery(h uintptr) {
 		{gTag, "保存标签"}, {gExclude, "不再显示"},
 		{gSafe, "设为安全壁纸"}, {gLocate, "打开图片位置"},
 		{gAI, "本地 AI"}, {gAlbums, "我的相册"},
-		{gDupes, "重复管理"},
+		{gDupes, "重复管理"}, {gPhotoStudy, "摄影解析  P"},
 	} {
 		b := btn(spec.id, spec.name, 0, 0, 121)
 		send(b, 0x30, smallFont, 0)
@@ -151,7 +151,7 @@ func (v *galleryView) resize() {
 	pair(gTag, gExclude, 384)
 	pair(gSafe, gLocate, 430)
 	pair(gAI, gAlbums, 503)
-	move(galleryChild(gDupes), x, 549, 250, 36)
+	pair(gDupes, gPhotoStudy, 549)
 	anchor, delta := v.grid.anchor()
 	v.layout(anchor, delta)
 }

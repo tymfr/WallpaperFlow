@@ -33,6 +33,7 @@ var navGroups = [][]navItem{
 	{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
 	{{idLibrary, "我的图库"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
 	{{idAIStudio, "AI 工作台"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
+	{{idPhotoStudio, "作品解析"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
 	{{idProductCenter, "资源中心"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -49,21 +50,21 @@ func moveHome(id uintptr, x, y, w, h int32) {
 func layoutHome() {
 	hero.Left = railWidth() + 17
 	for i, n := range deskLinks {
-		x, y, width := int32(12), int32(78+48*i), int32(160)
+		x, y, width := int32(12), int32(74+42*i), int32(160)
 		primary := i < len(navGroups)
 		if primary {
 			width -= 34
 		} else {
-			y += 44
+			y += 43
 		}
 		if appearance.CompactRail {
 			x, width = 10, 48
 		}
-		moveHome(n.id, x, y, width, 42)
+		moveHome(n.id, x, y, width, 40)
 		deskShow(controlID(n.id), true)
 		if primary {
 			id := idNavGroup + uintptr(i)
-			moveHome(id, 138, y, 34, 42)
+			moveHome(id, 138, y, 34, 40)
 			deskShow(controlID(id), !appearance.CompactRail)
 		}
 	}
@@ -187,6 +188,8 @@ func navCommand(id uintptr) (bool, error) {
 	switch id {
 	case idRotationSource, idSourceAction:
 		return true, sourceCommand(id)
+	case idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
+		return true, openPhotoStudio("", id)
 	case idPeople:
 		return true, openPeople(false)
 	case idModel6:

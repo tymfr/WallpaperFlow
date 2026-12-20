@@ -235,6 +235,7 @@ func vaultEvict(paths []string) error {
 	closePhotoViewer()
 	hideMiniPreview()
 	closeJournal()
+	photoStudioPrivate()
 	closeTaste()
 	closeHealth()
 	closeArtGallery()

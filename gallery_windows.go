@@ -46,6 +46,7 @@ const (
 	gReset
 	gAI
 	gVaultHide
+	gPhotoStudy
 )
 
 const curatedFilter = 16
@@ -720,6 +721,8 @@ func galleryAction(id uintptr) error {
 	}
 	path := t.item.Path
 	switch id {
+	case gPhotoStudy:
+		return openPhotoStudio(path, idPhotoStudio)
 	case gVaultHide:
 		paths := []string{path}
 		if p := gallery.view.sel.paths; len(p) > 1 && p[path] {
@@ -819,6 +822,7 @@ func galleryMenu(h uintptr) error {
 	}
 	menuItem(menu, gQuickRating, "快速评分", 0)
 	menuItem(menu, gView, "全屏查看", 0)
+	menuItem(menu, gPhotoStudy, tr("摄影解析  P"), 0)
 	menuItem(menu, gFavorite, "切换收藏", 0)
 	menuItem(menu, gLocate, "打开图片位置", 0)
 	menuItem(menu, gInfo, "图片详情与推荐原因", 0)

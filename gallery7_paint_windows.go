@@ -11,10 +11,16 @@ var galleryQuickActions = []struct {
 	id   uintptr
 	icon string
 }{
-	{gFavorite, "\ue734"}, {gApply, "\ue7f4"}, {gInfo, "\ue946"},
+	{gFavorite, "\ue734"}, {gApply, "\ue7f4"}, {gInfo, "\ue946"}, {gPhotoStudy, "\ue722"},
 }
 
 func galleryQuickRect(b rect, index int) rect {
+	if index == 3 {
+		if b.Right-b.Left < 154 {
+			return rect{}
+		}
+		return rect{b.Right - 146, b.Top + 9, b.Right - 116, b.Top + 39}
+	}
 	x, y := b.Right-111+int32(index)*35, b.Top+9
 	return rect{x, y, x + 30, y + 30}
 }
@@ -126,6 +132,9 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 		}
 		for j, a := range galleryQuickActions {
 			r := galleryQuickRect(b, j)
+			if r.Right <= r.Left {
+				continue
+			}
 			icon, fill, fg := a.icon, uintptr(0x162532), uintptr(0xf6fcff)
 			if a.id == gFavorite && fav {
 				icon, fg = "\ue735", 0xffd58a

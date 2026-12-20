@@ -15,6 +15,7 @@ const (
 	viewWallpaper
 	viewFiles
 	viewQuick
+	viewStudy
 	viewCopy
 	viewMove
 	viewRecycle
@@ -30,12 +31,12 @@ func viewerTools(w, h int32, undo bool) []viewerTool {
 	if h < 390 || w < 590 || catViewer.sequence.review != nil {
 		return nil
 	}
-	labels := []string{"收藏", "脸部细节", "双图", "四图", "推荐解释", "设为壁纸", "文件 ▾", "快评 ▾"}
+	labels := []string{"收藏", "脸部细节", "双图", "四图", "推荐解释", "设为壁纸", "文件 ▾", "快评 ▾", "摄影  P"}
 	if pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
 		labels[0] = "已收藏"
 	}
-	width := min(int32(105), (w-46)/8)
-	left, y := (w-width*8)/2, h-192
+	width := min(int32(105), (w-46)/int32(len(labels)))
+	left, y := (w-width*int32(len(labels)))/2, h-192
 	if undo {
 		y -= 46
 	}
@@ -118,6 +119,13 @@ func viewerAction(h, action uintptr) {
 	var err error
 	note := ""
 	switch action {
+	case viewStudy:
+		if mayExitViewer(h) && catViewer.window == h && path == catViewer.rating.path {
+			if err = openPhotoStudio(path, idPhotoStudio); err == nil && photoStudioWindow() != 0 {
+				closePhotoViewer()
+				return
+			}
+		}
 	case viewFavorite:
 		err = markFavorite(path)
 		if err == nil {
@@ -287,6 +295,8 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 	switch w {
 	case 32:
 		action = viewFavorite
+	case 'P':
+		action = viewStudy
 	case 'V':
 		action = viewQuick
 	case 'J':

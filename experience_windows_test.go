@@ -173,7 +173,7 @@ func TestHomeControlsOffscreen(t *testing.T) {
 	defer freeStyle()
 	defer user.NewProc("DestroyWindow").Call(h)
 	buildControls()
-	if len(navGroups) != 6 {
+	if len(navGroups) != 7 || navGroups[4][0].id != idPhotoStudio {
 		t.Fatal("navigation groups")
 	}
 	if _, e := deskCommand(idRailToggle); e != nil || hero.Left != 85 {

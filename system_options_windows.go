@@ -90,8 +90,11 @@ func makeFileChoice(kind, initial string) (fileChoice, error) {
 	case "video":
 		choice.title = "选择视频壁纸"
 		choice.filter = tr("视频文件 (*.mp4, *.webm)") + "\x00*.mp4;*.webm\x00\x00"
-	case "image", "vault":
+	case "image", "vault", "study":
 		choice.title = "选择安全壁纸"
+		if kind == "study" {
+			choice.title = "选择摄影作品"
+		}
 		if kind == "vault" {
 			choice.title = "选择私密图片"
 		}

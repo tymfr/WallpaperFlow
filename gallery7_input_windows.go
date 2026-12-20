@@ -211,6 +211,11 @@ func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
 			galleryDetails(false)
 		}
 		return nil
+	case 'P':
+		if !ctrl {
+			return galleryAction(gPhotoStudy)
+		}
+		return nil
 	case 'F':
 		return galleryAction(gFavorite)
 	case 'I':

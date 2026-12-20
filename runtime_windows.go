@@ -110,7 +110,7 @@ func syncControls() {
 			user.NewProc("EnableWindow").Call(h, f)
 		}
 	}
-	for _, id := range []uintptr{idRotationSource, idSourceAction, idPeek, idLibrary, idAlbums, idHistory, idFavorites, idDedup, idJobs, idPickStar, idCurate, idPreview, idDifferent, idIndependent, idBrowse, idRemove, idSave, idOptions, idFolders, idStart, idFlowLock, idFlowFocus, idFlowAdd, idFlowLibrary, idAIStudio} {
+	for _, id := range []uintptr{idPhotoStudio, idRotationSource, idSourceAction, idPeek, idLibrary, idAlbums, idHistory, idFavorites, idDedup, idJobs, idPickStar, idCurate, idPreview, idDifferent, idIndependent, idBrowse, idRemove, idSave, idOptions, idFolders, idStart, idFlowLock, idFlowFocus, idFlowAdd, idFlowLibrary, idAIStudio} {
 		enabled(id, !privateMode() && !(id == idStart && plan.Paused))
 	}
 	updateNavigation()

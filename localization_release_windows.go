@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"3.5.0", []string{"新增摄影研习室，查看构图、光影、器材和 EXIF。", "对比收藏与图库，生成每日练习、复拍建议和摄影笔记。", "支持本地摄影问答和可选的离线视觉模型。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.9.1", []string{"总览显示轮换来源和匹配张数，支持从相册一键切回目录。", "切换来源时刷新各桌面预告，减少跨轮次重复。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.9.0", []string{"人物相册默认关闭，开启后按人脸分组，姓名辅助命名。", "智能甄选支持多套计划、自动筛选和人工审核。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.8.0", []string{"六种外观、悬浮迷你播放器和个人高分展览。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -163,6 +164,9 @@ func init() {
 		"修复安装时读取旧设置失败的问题。":              "Fixed the installer failing to read previous settings.",
 		"新建图库和甄选数据库占用更少磁盘空间。":           "New library and curation databases use less disk space.",
 		"旧版数据库可直接使用，保留原编码、标签和播放记录。":     "Existing databases retain their encoding, tags and play history.",
+		"新增摄影研习室，查看构图、光影、器材和 EXIF。":     "Inspect composition, light, equipment and EXIF in Photo Lab.",
+		"对比收藏与图库，生成每日练习、复拍建议和摄影笔记。":     "Compare favorites with your library, practice daily, plan shots and take notes.",
+		"支持本地摄影问答和可选的离线视觉模型。":           "Ask photography questions locally with an optional offline vision model.",
 		"在此离线查看更新历史，无需下载额外组件。":          "Read release history offline without extra downloads.",
 		"升级前备份已有配置，可在“数据与恢复”选用上个版本的设置。": "Existing settings are backed up before upgrades. Restore them in Data & restore.",
 		"当前版本":            "Current version",

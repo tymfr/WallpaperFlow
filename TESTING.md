@@ -1,5 +1,11 @@
 # Windows 开发与测试
 
+## 3.5 摄影研习室
+
+在 Windows x64 上运行 `go test -count=1 ./internal/photolab` 检验 EXIF、构图和九层叠加、景深和问答。用 `go test -count=1 -run '^TestPhoto' .` 运行摄影模块的本机窗口、临时图库、加密缓存、标签、断点、课程和教练测试。模型调用通过测试进程模拟，不能据此断言某种真实模型可运行。可用 `go test -run '^$' -bench PhotoLibrary20k -benchmem .` 复测合成数据的快照与统计开销，这不含 2 万张原图的解码。
+
+有支持 CGO 的工具链时运行 `go test -race -run 'Test(Photo|Vision|EXIF|Coach|Optics)' . ./internal/photolab`。设置环境变量 `WF_STUDY_PREVIEW` 指向一个已存在的测试输出目录，可通过 TestPhotoStudioNativeIntegration 生成 8 张仅含示例素材的离屏截图。EXIF 展示页使用模拟参数。窗口测试不能替代真实相机文件和真实模型验证。
+
 ## 2.1 与 2.2 回归
 
 运行 `go test -count=1 -run '^Test(Viewer|QuickSearch|Taste4|TasteReport|DailyPick)' .` 检查连续预览、评分撤销、搜索隐私限制、训练与反馈、原生报告窗口、评分清除、跨日计划和系列甄选。使用隔离样本，不需要个人图片。安装包需另做隔离升级测试。使用 `.\release-check.ps1 -Seconds 40 -Pictures 500 -Catalog500k -EnforceTargets` 进行资源抽样，短时结果不能代表长期驻留。

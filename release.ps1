@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='总览新增轮换来源和匹配张数，支持一键切回目录，减少跨轮次预告重复。'
+ [string]$Notes='摄影研习室新增构图分析、器材与拍摄模拟、每日练习和本地问答。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
