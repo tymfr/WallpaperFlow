@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/draw"
 	"image/jpeg"
@@ -9,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const thumbHeader = "WF-THUMB-1\n"
@@ -24,9 +27,24 @@ func thumbCipher(dir string) (*indexCipher, error) {
 	return loadIndexCipher(filepath.Dir(dir), false)
 }
 
+// Equal source digests share a cache entry. A concurrent reader may hold
+// it without FILE_SHARE_DELETE. Reuse only authenticated, identical bytes.
+func matchingThumb(path string, key *indexCipher, jpg []byte) bool {
+	b, e := thumbData(path)
+	if e != nil || !bytes.HasPrefix(b, []byte(thumbHeader)) {
+		return false
+	}
+	plain, e := openBytes(key, b[len(thumbHeader):], thumbHeader+filepath.Base(path))
+	defer clear(plain)
+	return e == nil && bytes.Equal(plain, jpg)
+}
+
 func saveProtectedThumb(path string, key *indexCipher, jpg []byte) error {
 	if !protectedThumbPath(path) || !privacyLocalPath(path) {
 		return errLocalOnly
+	}
+	if matchingThumb(path, key, jpg) {
+		return nil
 	}
 	raw, e := sealBytes(key, jpg, thumbHeader+filepath.Base(path))
 	if e != nil {
@@ -44,7 +62,25 @@ func saveProtectedThumb(path string, key *indexCipher, jpg []byte) error {
 	if e != nil {
 		return e
 	}
-	return os.Rename(f.Name(), path)
+	for attempt := 0; ; attempt++ {
+		e = os.Rename(f.Name(), path)
+		if e == nil {
+			return nil
+		}
+		if !errors.Is(e, windows.ERROR_ACCESS_DENIED) && !errors.Is(e, windows.ERROR_SHARING_VIOLATION) && !errors.Is(e, windows.ERROR_LOCK_VIOLATION) {
+			return e
+		}
+		if matchingThumb(path, key, jpg) {
+			return nil
+		}
+		if attempt >= 6 {
+			return e
+		}
+		time.Sleep((10 * time.Millisecond) << attempt)
+		if !privacyLocalPath(path) {
+			return errLocalOnly
+		}
+	}
 }
 
 func thumbData(path string) ([]byte, error) {

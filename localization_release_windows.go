@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.6.1", []string{"修复重复图片并发写入加密缩略图时偶发的索引失败。", "含个人审美 5.0、私人精选、智能整理和本机迁移。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.6.0", []string{"仅迁移审美档案，保留本机目录和授权。", "游戏和会议期间降低后台负载，新增异常启动恢复和离线帮助。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.5.0", []string{"智能整理支持虚拟分类、深度查重、画质诊断和整理阶段。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.4.0", []string{"私人精选、全屏对比和瀑布流图库新增框选与时间轴。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -97,6 +98,8 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"修复重复图片并发写入加密缩略图时偶发的索引失败。":      "Prevent intermittent thumbnail indexing failures with duplicate photos.",
+		"含个人审美 5.0、私人精选、智能整理和本机迁移。":     "Includes Taste 5.0, private picks, smart organization and local transfer.",
 		"智能整理支持虚拟分类、深度查重、画质诊断和整理阶段。":    "Organize by category and stage, review duplicate candidates and check quality.",
 		"私人精选、全屏对比和瀑布流图库新增框选与时间轴。":      "Private picks, full-screen comparisons, gallery drag selection and timeline.",
 		"个人审美 5.0 支持多套档案、近期纠偏和逐图分析。":    "Taste 5.0 adds profiles, recent feedback and individual photo explanations.",

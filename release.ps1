@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='个人审美 5.0、私人精选、全屏对比、智能整理、审美迁移和后台资源保护。'
+ [string]$Notes='个人审美 5.0、私人精选、智能整理和审美迁移。修复重复图片并发写入加密缩略图时的冲突。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
