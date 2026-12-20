@@ -33,7 +33,7 @@ try{
  $exe=Join-Path $work 'ReleaseCheck.test.exe'
  go vet -tags releasecheck .
  if($LASTEXITCODE -ne 0){throw 'Release gate static checks failed'}
- go test -c -tags releasecheck -trimpath -ldflags '-s -w' -o $exe .
+ go test -c -tags releasecheck -trimpath -ldflags '-s -w' -o $exe ./internal/desktop
  if($LASTEXITCODE -ne 0){throw 'Release gate compilation failed'}
  $cases=@('TestReleaseResidence')
  $expectedRecords=100000

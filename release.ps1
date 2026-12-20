@@ -6,14 +6,14 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='摄影研习室新增构图分析、器材与拍摄模拟、每日练习和本地问答。'
+ [string]$Notes='新增轮换管理、全屏欣赏、视觉中心和专业选片。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('wf-release-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($stage)
 try {
- $source=Get-Content -LiteralPath .\release_windows.go -Raw
+ $source=Get-Content -LiteralPath .\internal\desktop\release_windows.go -Raw
  if ($source -notmatch 'const productVersion = "([0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[0-9]+)?)"'){throw 'Set a valid productVersion in release_windows.go'}
  $version=$Matches[1]
  if ([Text.Encoding]::UTF8.GetByteCount($Notes) -gt 160) {throw 'Notes too long'}
@@ -41,7 +41,7 @@ try {
  go test -count=1 -timeout 8m ./...
  if($LASTEXITCODE -ne 0){throw 'Tests failed'}
  $exe=Join-Path $stage 'PhotoRotator.exe'
- go build -buildvcs=false -trimpath -ldflags $linkOptions -o $exe .
+ go build -buildvcs=false -trimpath -ldflags $linkOptions -o $exe ./cmd/wallpaperflow
  if($LASTEXITCODE -ne 0){throw 'Compile failed'}
  go run ./cmd/icon $exe
  if($LASTEXITCODE -ne 0){throw 'Resource update failed'}
@@ -55,13 +55,18 @@ try {
  $docs=@(
   'README.md','release.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
-  'rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
+  'home-39.png','culling-39.png','rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
   'curation.png','albums.png','duplicates.png','jobs.png','jobs-new.png','media.png'
  )
  $files=@('PhotoRotator.exe','PhotoRotator.scr')
  foreach ($name in $docs){
-  if(Test-Path -LiteralPath $name -PathType Leaf){
-   Copy-Item -LiteralPath $name -Destination (Join-Path $stage $name)
+  $sourceFile=if($name -in 'README.md','TESTING.md','LICENSE.md','NOTICE.md'){$name}else{"docs/$name"}
+  if(Test-Path -LiteralPath $sourceFile -PathType Leaf){
+   if($name.EndsWith('.md')){
+    # Keep installed help flat and usable offline, including older MSI paths.
+    $text=[IO.File]::ReadAllText((Join-Path $PWD $sourceFile)).Replace('](docs/','](').Replace('](../','](')
+    [IO.File]::WriteAllText((Join-Path $stage $name),$text)
+   }else{Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $stage $name)}
    $files+=$name
   }
  }
@@ -101,7 +106,7 @@ try {
  $priorStage=$env:WF_RELEASE_STAGE
  try {
   $env:WF_RELEASE_STAGE=$stage
-  go test -tags packaged -count=1 -timeout 55s -v -run '^TestPackaged(Preview|Binary)$' .
+  go test -tags packaged -count=1 -timeout 55s -v -run '^TestPackaged(Preview|Binary)$' ./internal/desktop
   if($LASTEXITCODE -ne 0){throw 'Packaged preview test failed'}
  } finally { $env:WF_RELEASE_STAGE=$priorStage }
  $deltaName="WallpaperFlow-$version-x64.wfdiff"

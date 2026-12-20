@@ -28,5 +28,5 @@ jobs:
           "TMP=$dir" >> $env:GITHUB_ENV
       - run: go vet ./...
       - run: go test -shuffle=on -timeout 12m ./...
-      - run: go test -tags recoverycheck -timeout 6m -run '^TestPrivacyUpgradeScale$' .
-      - run: go test -tags releasecheck -timeout 4m -run '^TestReleaseScaledDashboardText$' .
+      - run: go test -tags recoverycheck -timeout 6m -run '^TestPrivacyUpgradeScale$' ./internal/desktop
+      - run: go test -tags releasecheck -timeout 4m -run '^TestReleaseScaledDashboardText$' ./internal/desktop

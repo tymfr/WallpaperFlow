@@ -41,7 +41,7 @@ try{
  Copy-Input 'testdata\media\bars.webm'
  Copy-Input 'Verify.ps1' 'cmd\qa\Verify.ps1'
  Copy-Input 'README.md' 'cmd\qa\README.md'
- go test -c -tags 'releasecheck,recoverycheck,packaged' -trimpath -ldflags '-s -w' -o (Join-Path $work 'Checks.exe') .
+ go test -c -tags 'releasecheck,recoverycheck,packaged' -trimpath -ldflags '-s -w' -o (Join-Path $work 'Checks.exe') ./internal/desktop
  if($LASTEXITCODE -ne 0){throw 'Cannot compile test harness'}
  $files=Get-ChildItem -LiteralPath $work -File -Recurse|ForEach-Object {
   [ordered]@{name=$_.FullName.Substring($work.Length+1);hash=(Get-FileHash -LiteralPath $_.FullName).Hash}

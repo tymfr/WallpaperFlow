@@ -63,7 +63,7 @@ func TestProjectResourcesAndBuildInfo(t *testing.T) {
 		}
 		return b
 	}
-	run("build", "-trimpath", "-ldflags", "-H=windowsgui -s -w", "-o", path, ".")
+	run("build", "-trimpath", "-ldflags", "-H=windowsgui -s -w", "-o", path, "./cmd/wallpaperflow")
 	before := run("version", "-m", path)
 	// The unmodified linker output has no .rsrc and fewer sections. It
 	// must remain valid without ever going through offset repair.
@@ -107,7 +107,7 @@ func TestProjectResourcesAndBuildInfo(t *testing.T) {
 	if got := iconsIn(t, path); got != iconHashes {
 		t.Fatal("application icons changed")
 	}
-	if info, err := buildinfo.ReadFile(path); err != nil || info.Path != "photo-rotator" {
+	if info, err := buildinfo.ReadFile(path); err != nil || info.Path != "photo-rotator/cmd/wallpaperflow" {
 		t.Fatal(info, err)
 	}
 	if err = writeVersion(path, "1.0.0-beta.2"); err != nil {

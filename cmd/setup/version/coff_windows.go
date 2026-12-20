@@ -105,7 +105,7 @@ func verifyProject(image []byte) error {
 	if err != nil {
 		return fmt.Errorf("unreadable Go build information: %w", err)
 	}
-	if info.Path != "photo-rotator" || info.Main.Path != "photo-rotator" {
+	if info.Path != "photo-rotator/cmd/wallpaperflow" || info.Main.Path != "photo-rotator" {
 		return errors.New("unexpected Go module")
 	}
 	required := map[string]string{"GOOS": "windows", "GOARCH": "amd64", "-compiler": "gc", "-buildmode": "exe"}

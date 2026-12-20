@@ -7,14 +7,14 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $expected=@{'vision_model_quantized.onnx'='583fd1110a514667812fee7d684952aaf82a99b959760c8d7dca7e0ab9839299'}
-foreach($m in [regex]::Matches((Get-Content -LiteralPath (Join-Path $root 'ai_models_windows.go') -Raw),'aiKitFile\{"([^"]+)",\s*"([a-f0-9]{64})"')){
+foreach($m in [regex]::Matches((Get-Content -LiteralPath (Join-Path $root 'internal/desktop/ai_models_windows.go') -Raw),'aiKitFile\{"([^"]+)",\s*"([a-f0-9]{64})"')){
  $expected[$m.Groups[1].Value]=$m.Groups[2].Value
 }
 if($expected.Count -ne 5){throw 'Missing pinned model hashes'}
 $null=[IO.Directory]::CreateDirectory($OutputDirectory)
 $inventory=@()
 foreach($kind in @('standard','chinese')){
- $files=[ordered]@{'README.md'=(Join-Path $root 'AI.md');'NOTICE.md'=(Join-Path $root 'NOTICE.md')}
+ $files=[ordered]@{'README.md'=(Join-Path $root 'docs/AI.md');'NOTICE.md'=(Join-Path $root 'NOTICE.md')}
  if($kind -eq 'standard'){
   $files['vision_model_quantized.onnx']=$ClipModel
   $files['nima-technical.onnx']=Join-Path $KitDirectory 'nima-technical.onnx'

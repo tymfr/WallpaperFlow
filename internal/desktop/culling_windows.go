@@ -1,0 +1,135 @@
+package desktop
+
+import (
+	"context"
+	"photo-rotator/internal/culling"
+	"strconv"
+	"sync/atomic"
+)
+
+const (
+	cullClass = "WallpaperFlow.CullingStudio"
+	cullW     = 980
+	cullH     = 610
+	cullTimer = 14971
+)
+const (
+	cuOpen = 15081 + iota
+	cuCancel
+	cuFilter
+	cuPeople
+	cuColumns
+	cuFit
+	cuOne
+	cuEyes
+	cuApply
+	cuPrev
+	cuNext
+	cuGroupPrev
+	cuGroupNext
+	cuKeep
+	cuReject
+	cuMaybe
+	cuClear
+	cuExport
+	cuWeight
+)
+
+var cullLabels = []string{"未标记", "保留", "淘汰", "待定"}
+var cullFields = []string{"清晰度", "构图", "光影", "色彩", "主体表现", "艺术表现", "个人偏好"}
+var cullRegistered bool
+var cullUI *cullStudio
+
+type cullStudio struct {
+	view                   cullPreview
+	kept, peopleMode       int
+	h                      uintptr
+	controls               map[uintptr]uintptr
+	book                   cullBook
+	set                    cullSet
+	order, groupIDs        []int
+	suggested              map[int]bool
+	pos, cols, zoom, first int
+	x, y                   float64
+	count                  atomic.Int64
+	stop                   context.CancelFunc
+	scanning               chan cullSet
+	exporting              chan cullExportResult
+	peopleResult           chan cullSet
+	byPeople               int
+	original               []culling.Group
+	notice                 string
+}
+
+func cullingWindow() uintptr {
+	if cullUI != nil {
+		return cullUI.h
+	}
+	return 0
+}
+func closeCullingStudio() {
+	if h := cullingWindow(); h != 0 {
+		user.NewProc("DestroyWindow").Call(h)
+	}
+}
+func openCullingStudio() error {
+	if privateMode() {
+		return nil
+	}
+	if !vaultGalleryAllowed() {
+		return vaultGalleryPrompt()
+	}
+	if cullUI == nil {
+		book, e := readCullBook()
+		if e != nil {
+			return e
+		}
+		if !cullRegistered {
+			if e := register(cullClass, cullProc, whiteBrush); e != nil {
+				return e
+			}
+			cullRegistered = true
+		}
+		h, e := centered(cullClass, tr("拾景 · 专业选片"), cullW, cullH, 0x02ca0000)
+		if e != nil {
+			return e
+		}
+		setupCull(h, book)
+	}
+	displayForm(cullUI.h)
+	return nil
+}
+func setupCull(h uintptr, book cullBook) *cullStudio {
+	u := &cullStudio{h: h, book: book, cols: 4, x: .5, y: .5, controls: map[uintptr]uintptr{}, notice: "选择本地目录进行分组。所有标记仅保存在本机，原图不会被移动或删除。"}
+	cullUI = u
+	setWindowIcons(h)
+	themeFrame(h)
+	btn := func(id uintptr, text string, x, y, w int32) {
+		u.controls[id] = formControl(h, "BUTTON", text, 0x1000b, x, y, w, 33, id)
+	}
+	btn(cuOpen, "选择目录", 18, 15, 108)
+	btn(cuCancel, "停止", 132, 15, 64)
+	u.controls[cuFilter] = formCombo(h, 203, 19, 143, []string{"全部作品", "每组推荐", "未标记", "保留", "淘汰", "待定", "重复副本", "需复核"}, cuFilter)
+	btn(cuPeople, "按人物", 354, 15, 96)
+	btn(cuColumns, "双图对比", 458, 15, 101)
+	btn(cuFit, "全图", 567, 15, 72)
+	btn(cuOne, "100%", 645, 15, 77)
+	btn(cuEyes, "眼部细节", 731, 15, 107)
+	btn(cuExport, "导出保留项", 846, 15, 116)
+	for i, v := range book.Weights {
+		id := uintptr(i) + cuWeight
+		u.controls[id] = formControl(h, "EDIT", strconv.Itoa(v), 0x00812001, 899, 150+int32(i)*34, 47, 25, id)
+		send(u.controls[id], 0xc5, 3, 0)
+	}
+	btn(cuApply, "应用权重并重排", 772, 397, 174)
+	btn(cuGroupPrev, "上组", 18, 526, 68)
+	btn(cuPrev, "‹  上张", 91, 526, 80)
+	btn(cuNext, "下张  ›", 176, 526, 80)
+	btn(cuGroupNext, "下组", 261, 526, 68)
+	btn(cuKeep, "P   保留", 354, 526, 99)
+	btn(cuReject, "X   淘汰", 459, 526, 99)
+	btn(cuMaybe, "U   待定", 564, 526, 99)
+	btn(cuClear, "撤销标记", 669, 526, 94)
+	user.NewProc("SetTimer").Call(h, cullTimer, 120, 0)
+	return u
+}

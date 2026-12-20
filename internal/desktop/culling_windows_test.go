@@ -1,0 +1,151 @@
+package desktop
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"testing"
+
+	"photo-rotator/internal/culling"
+)
+
+func TestCullViewport(t *testing.T) {
+	a := cullViewport(renderSize{3000, 1500}, renderSize{360, 200}, 1, 0)
+	if a != (renderBox{2640, 0, 360, 200}) {
+		t.Fatal(a)
+	}
+	b := cullViewport(renderSize{30, 18}, renderSize{360, 200}, .1, .1)
+	if b != (renderBox{0, 0, 30, 18}) {
+		t.Fatal(b)
+	}
+	if cullDetail(make([]byte, 64), 4) != 0 {
+		t.Fatal("constant data")
+	}
+}
+
+func TestCullNativeIntegration(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	privateTest(t)
+	paths := journalFixtures(t, 0)
+	dir := filepath.Dir(paths[0])
+	raw, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "also.jpg"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(dir, "broken.png"), []byte("bad"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
+	initStyle()
+	defer freeStyle()
+	if e := register(cullClass, cullProc, whiteBrush); e != nil && !errors.Is(e, syscall.Errno(1410)) {
+		t.Fatal(e)
+	}
+	cullRegistered = true
+	h, e := createWindow(0x08000080, cullClass, title, wsPopup|0x02000000, -18000, -18000, cullW, cullH, 0, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	b, e := readCullBook()
+	if e != nil {
+		t.Fatal(e)
+	}
+	u := setupCull(h, b)
+	defer closeCullingStudio()
+	user.NewProc("ShowWindow").Call(h, 4)
+	u.scan(dir)
+	wait := func() {
+		t.Helper()
+		waitPhotoLibrary(t, func() bool { u.tick(); return u.stop == nil && u.view.pending == nil })
+	}
+	wait()
+	if len(u.order) != 7 || u.set.duplicates != 1 || u.set.skipped != 1 {
+		t.Fatalf("count %d, status %s", len(u.order), u.notice)
+	}
+	for _, f := range u.view.frames {
+		if len(f.pixels) == 0 {
+			t.Fatal("blank preview")
+		}
+	}
+	user.NewProc("RedrawWindow").Call(h, 0, 0, 0x185)
+	if dest := os.Getenv("WF_CULL_PREVIEW"); dest != "" {
+		old := mainWindow
+		mainWindow = h
+		defer func() { mainWindow = old }()
+		capturePlayer(t, filepath.Join(dest, "culling.png"), cullW, cullH)
+	}
+	cmd := func(id uintptr) { send(h, wmCommand, id, 0) }
+	cmd(cuColumns)
+	cmd(cuOne)
+	wait()
+	if u.cols != 2 || u.zoom != 1 {
+		t.Fatal("wrong view")
+	}
+	for _, f := range u.view.frames[:2] {
+		if len(f.pixels) == 0 || f.size.w != f.crop.w || f.size.h != f.crop.h {
+			t.Fatal("incorrect 1:1")
+		}
+	}
+	cmd(cuEyes)
+	wait()
+	if u.view.frames[0].note == "" {
+		t.Fatal("missing eye fallback")
+	}
+	setText(u.controls[cuWeight], "90")
+	cmd(cuApply)
+	if u.book.Weights[0] != 90 {
+		t.Fatal("weight")
+	}
+	if !cullingMessage(message{ID: 0x100, Window: u.controls[cuColumns], WParam: 'P'}) {
+		t.Fatal("shortcut")
+	}
+	kept := u.set.shots[u.order[0]]
+	cmd(cuNext)
+	cmd(cuReject)
+	cmd(cuNext)
+	cmd(cuMaybe)
+	wait()
+	after, e := readCullBook()
+	if e != nil || len(after.Marks) != 3 || after.Marks[cullMarkKey(kept)] != cullKeep || after.Weights[0] != 90 {
+		t.Fatal("marks or weights lost", e)
+	}
+	saved, e := os.ReadFile(dataPath(cullBookFile))
+	if e != nil || !bytes.HasPrefix(saved, []byte(privateHeader)) {
+		t.Fatal("review not protected")
+	}
+	setSelection(u.controls[cuFilter], 3)
+	cmd(cuFilter)
+	wait()
+	if len(u.order) != 1 || u.kept != 1 {
+		t.Fatal("keep filter", u.order)
+	}
+	dest := t.TempDir()
+	ctx := context.Background()
+	keptList := []culling.Shot{kept, kept}
+	if result := cullExport(ctx, dest, keptList); result.copied != 1 || result.skipped != 1 {
+		t.Fatal(result)
+	}
+	if result := cullExport(ctx, dest, keptList); result.skipped != 2 {
+		t.Fatal(result)
+	}
+	keptList[0].Digest = string(bytes.Repeat([]byte("9"), 64))
+	if result := cullExport(ctx, dest, keptList[:1]); result.failed != 1 {
+		t.Fatal("changed file exported", result)
+	}
+	afterRaw, e := os.ReadFile(paths[0])
+	if e != nil || !bytes.Equal(raw, afterRaw) {
+		t.Fatal("source changed")
+	}
+	photoStudioPrivate()
+	if cullingWindow() != 0 {
+		t.Fatal("privacy close")
+	}
+}

@@ -21,10 +21,10 @@ try{
   foreach($root in $deny){if($text.Contains($root,[StringComparison]::OrdinalIgnoreCase)){throw 'User or workspace path detected'}}
   if($text -match '(?i)([A-Z]:[\\/]+Users[\\/]+(?!Public[\\/])[^\\/]+[\\/]+(AppData|Pictures|Desktop|Documents)|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[a-z0-9_]{32,}|gh[pousr]_[0-9a-zA-Z]{35,}|data:image/[a-z]+;base64,[a-z0-9+/]{80,})'){throw 'Private content signature detected'}
   if($Name -match '\.go$' -and $Name -notmatch '_test.go$'){
-    if($Name -notin 'privacy_network_windows.go','ai_download_windows.go','product_update_windows.go','internal/release/remote_windows.go' -and $text -match '"(net/http|net|net/smtp|winhttp.dll|wininet.dll|curl.exe)"'){throw 'Unreviewed network mechanism'}
+    if($Name -notin 'internal/desktop/privacy_network_windows.go','internal/desktop/ai_download_windows.go','internal/desktop/product_update_windows.go','internal/release/remote_windows.go' -and $text -match '"(net/http|net|net/smtp|winhttp.dll|wininet.dll|curl.exe)"'){throw 'Unreviewed network mechanism'}
     if($text -match 'http\.(Post|PostForm|MethodPost|MethodPut|MethodPatch)|"POST"|"PUT"'){throw 'Outbound method not permitted'}
     foreach($embed in [regex]::Matches($text,'(?m)^//go:embed\s+([^\r\n]+)')){
-      if($embed.Groups[1].Value.Trim() -notin 'internal/art/ai-prompts.txt','internal/art/laion-b32.f32','internal/art/sface.bin','internal/art/yunet.bin','internal/art/contour.bin','internal/art/mesh.bin','internal/art/style.bin','WallpaperFlow.ico','internal/art/welcome/*.jpg'){throw 'Unapproved embedded asset'}
+      if($Name -notin 'internal/art/resources_windows.go','internal/art/icon.go' -or $embed.Groups[1].Value.Trim() -notin 'ai-prompts.txt','laion-b32.f32','sface.bin','yunet.bin','contour.bin','mesh.bin','style.bin','WallpaperFlow.ico','welcome/*.jpg'){throw 'Unapproved embedded asset'}
     }
   }
  }
@@ -46,7 +46,7 @@ try{
   if($untracked.Count){throw 'Untracked source could make the package differ from the published tree'}
  }else{
   $names=@(Get-ChildItem -File -Path '*.go','*.md','*.ps1','go.mod','go.sum','public-assets.txt'|Where-Object {$_.Name -notin 'TESTS.md','拾景 · WallpaperFlow.md','交付记录.md'}|ForEach-Object {$_.Name})
-  foreach($d in 'internal','cmd','testdata'){
+  foreach($d in 'internal','cmd','testdata','docs'){
     $names+=@(Get-ChildItem -LiteralPath $d -File -Recurse|ForEach-Object {[IO.Path]::GetRelativePath($PWD.Path,$_.FullName).Replace('\','/')})
   }
   # Check build inputs only. Untracked working artwork is never packaged.
@@ -70,8 +70,9 @@ try{
        if($flat.Contains([Text.Encoding]::Latin1.GetString($enc.GetBytes($d)))){throw 'Local path found in binary'}
       }}
     }else{
-      if($file.Extension -notin '.png','.md' -or $file.Name -notin $names){throw 'File is not public documentation'}
-      Assert-PublicContent $file.Name ([IO.File]::ReadAllBytes($file.FullName))
+      $source=if("docs/$($file.Name)" -in $names){"docs/$($file.Name)"}else{$file.Name}
+      if($file.Extension -notin '.png','.md' -or $source -notin $names){throw 'File is not public documentation'}
+      Assert-PublicContent $source ([IO.File]::ReadAllBytes($file.FullName))
     }
    }
  }

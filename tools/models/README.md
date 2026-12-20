@@ -19,7 +19,7 @@ python tools/models/export.py input checks/model-kit
 python tools/models/export.py input checks/reference --reference
 python tools/models/verify.py checks/model-kit checks/reference
 $env:WF_AI_KIT_TEST = (Resolve-Path checks/model-kit).Path
-go test -count=1 -v -run '^TestAIKit' .
+go test -count=1 -v -run '^TestAIKit' ./internal/desktop
 ```
 
 核对记录位于 checks/1.0.0/models。6 张内置插画和 8 条中文查询的对照结果中，FP32 图像和文本特征与官方 PyTorch 实现的余弦相似度均为 1.00000（保留五位小数）。发布包与 FP32 参考的最小余弦相似度分别为 0.99671 和 0.99924。此项衡量模型转换误差。实际检索顺序仍受图片风格、主体、描述用词和标签影响。NIMA 已通过系统 ONNX Runtime 真实推理测试，未与原始 Keras 运行环境进行逐值对照。
