@@ -2,7 +2,7 @@
 
 **Windows x64 3.5.0 · 摄影研习室**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
-[下载已发布版本](https://github.com/tymfr/WallpaperFlow/releases/latest) · [2.9.1 安装包与便携包校验](https://github.com/tymfr/WallpaperFlow/releases/tag/v2.9.1)
+[3.5.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v3.5.0/WallpaperFlow-3.5.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v3.5.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v3.5.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v3.5.0)
 
 Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。当前版本未签名，下载后请按发布页说明核对 SHA-256。可选 AI 模型需另行获取。
 
