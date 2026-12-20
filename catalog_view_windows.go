@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 	"unsafe"
@@ -25,6 +26,7 @@ var catViewer struct {
 	rating               viewerRating
 	frame                viewerFrame
 	loading              *viewerLoad
+	sequence             viewerSequence
 	cached               viewerRaster
 	dragging             bool
 	cursor               point
@@ -101,20 +103,23 @@ func fullScreenAt(p point) rect {
 	return rect{Right: int32(w), Bottom: int32(h)}
 }
 
-func viewPhoto(path string) error {
-	return viewPhotoAt(path, catFullScreen())
-}
+func viewPhoto(path string) error { return photoSequence([]string{path}, 0).open(catFullScreen(), nil) }
 func viewPhotoAt(path string, bounds rect) error {
-	if catViewer.window != 0 && !mayExitViewer(catViewer.window) {
-		return nil
+	var paths []string
+	for i := range displays.screens {
+		if p := flowPath(i); p != "" && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
 	}
-	if err := prepareCatalogViewer(path, bounds); err != nil {
-		return err
+	if !slices.Contains(paths, path) {
+		paths = append(paths, path)
 	}
-	aiViewed.path, aiViewed.start = path, time.Now()
-	viewerAutoFrame(path)
-	showPhotoViewer()
-	return nil
+	for _, p := range flow.labels {
+		if p != "" && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	return photoSequence(paths, slices.Index(paths, path)).open(bounds, nil)
 }
 func showPhotoViewer() {
 	catViewer.rating.reveal(catViewer.window)
@@ -146,15 +151,20 @@ func prepareCatalogViewer(path string, bounds rect) error {
 }
 
 func createPhotoWindow(path string, bounds rect, size renderSize) error {
+	setupViewerPhoto(path, bounds, size)
 	v := &catViewer.canvas
-	v.imageW, v.imageH = int32(size.w), int32(size.h)
-	v.reset(bounds.Right-bounds.Left, bounds.Bottom-bounds.Top)
 	hwnd, err := createWindow(0x88, catalogViewerClass, "图片预览", wsPopup, bounds.Left, bounds.Top, v.w, v.h, 0, 0)
 	if err != nil {
 		releaseCatalogViewer()
 		return err
 	}
 	catViewer.window = hwnd
+	return nil
+}
+func setupViewerPhoto(path string, bounds rect, size renderSize) {
+	v := &catViewer.canvas
+	v.imageW, v.imageH = int32(size.w), int32(size.h)
+	v.reset(bounds.Right-bounds.Left, bounds.Bottom-bounds.Top)
 	catViewer.rating.start(path)
 	if renderer != nil {
 		for i, m := range displays.screens {
@@ -166,14 +176,14 @@ func createPhotoWindow(path string, bounds rect, size renderSize) error {
 			}
 		}
 	}
-	return nil
 }
 
 var confirmRatingDiscard = albumConfirm
 
 // Prompt on explicit navigation only. A privacy lock must always be able
 // to destroy the window immediately, even while a prompt is open.
-func mayExitViewer(h uintptr) bool {
+func mayExitViewer(h uintptr) bool { return mayLeaveViewer(h, false) }
+func mayLeaveViewer(h uintptr, moving bool) bool {
 	if h != catViewer.window {
 		return false
 	}
@@ -182,7 +192,11 @@ func mayExitViewer(h uintptr) bool {
 		return true
 	}
 	path := v.path
-	discard := confirmRatingDiscard(h, fmt.Sprintf(tr("评分 %d 尚未保存。放弃修改并退出吗？\n选择“否”返回，按回车或点击“保存评分”。"), v.value))
+	prompt := tr("评分 %d 尚未保存。放弃修改并退出吗？\n选择“否”返回，按回车或点击“保存评分”。")
+	if moving {
+		prompt = tr("评分 %d 尚未保存。放弃修改并切换图片吗？")
+	}
+	discard := confirmRatingDiscard(h, fmt.Sprintf(prompt, v.value))
 	return discard && h == catViewer.window && v.path == path
 }
 
@@ -198,6 +212,12 @@ func closePhotoViewer() {
 	}
 }
 func releaseCatalogViewer() {
+	releaseViewerImage()
+	catViewer.sequence = viewerSequence{}
+	catViewer.window = 0
+}
+func releaseViewerImage() {
+	catViewer.sequence.cancelNeighbors()
 	if job := catViewer.loading; job != nil {
 		user.NewProc("KillTimer").Call(catViewer.window, viewerLoadTimer)
 		close(job.stop)
@@ -213,7 +233,7 @@ func releaseCatalogViewer() {
 	if catViewer.token != 0 {
 		gdip.NewProc("GdiplusShutdown").Call(catViewer.token)
 	}
-	catViewer.window, catViewer.token, catViewer.image = 0, 0, 0
+	catViewer.token, catViewer.image = 0, 0
 	catViewer.dragging = false
 	catViewer.canvas = catViewport{}
 	catViewer.rating = viewerRating{}
@@ -282,6 +302,10 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	v := &catViewer.canvas
 	p := point{int32(int16(l)), int32(int16(l >> 16))}
 	refresh := func() { user.NewProc("InvalidateRect").Call(hwnd, 0, 0) }
+	if hwnd == catViewer.window && hwnd != 0 && (msg == wmPaint || msg == wmTimer || msg == 0x100 || msg == 0x201) && (privateMode() || vaultLocked() || vaultHidden(catViewer.rating.path)) {
+		closePhotoViewer()
+		return 0
+	}
 	if hwnd == catViewer.window && msg == wmTimer && w == viewerLoadTimer {
 		pollPhotoViewer(hwnd)
 		return 0
@@ -337,10 +361,7 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		catViewer.dragging = false
 	case wmDestroy:
 		user.NewProc("KillTimer").Call(hwnd, ratingTimer)
-		if aiViewed.path != "" && !catViewer.rating.edited && !vaultLocked() && !privateMode() && time.Since(aiViewed.start) >= 12*time.Second {
-			_ = aiPrefer(aiViewed.path, 2)
-		}
-		aiViewed.path = ""
+		finishViewedPhoto()
 		releaseCatalogViewer()
 	default:
 		val, _, _ := user.NewProc("DefWindowProcW").Call(hwnd, uintptr(msg), w, l)

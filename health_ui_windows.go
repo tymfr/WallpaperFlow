@@ -300,9 +300,9 @@ func (u *healthUI) action(id uintptr) error {
 	case id == checkRows:
 		u.syncPreview()
 	case id == checkOriginal && i >= 0:
-		return viewPhoto(x.path)
+		return pageSequence(len(u.filtered), u.page*healthPage+jobSelection(u.rows), func(j int) string { return u.report.entries[u.filtered[j]].path }).open(catFullScreen(), nil)
 	case id == checkReference && x.keep != "":
-		return viewPhoto(x.keep)
+		return photoSequence([]string{x.path, x.keep}, 1).open(catFullScreen(), nil)
 	case id == checkMark && i >= 0 && !x.protected:
 		if u.marked[i] {
 			delete(u.marked, i)

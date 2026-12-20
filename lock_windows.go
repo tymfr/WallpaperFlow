@@ -231,6 +231,7 @@ func vaultEvict(paths []string) error {
 		}
 	}
 	closePeek()
+	closeQuickSearch()
 	closePhotoViewer()
 	hideMiniPreview()
 	closeJournal()

@@ -1,0 +1,329 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unsafe"
+)
+
+const (
+	idQuickSearch = 12960 + iota
+	qsInput
+	qsResults
+	qsTimer
+	qsClass = "WallpaperFlowQuickSearch"
+)
+
+type quickItem struct {
+	kind, name, detail, path string
+	action                   uintptr
+}
+type quickUI struct {
+	albums                 []quickItem
+	h, input, list, status uintptr
+	items                  []quickItem
+	found                  <-chan []quickItem
+	cancel                 context.CancelFunc
+}
+
+var quick *quickUI
+var quickRegistered bool
+
+func quickMatch(text string, words []string) bool {
+	text = strings.ToLower(text)
+	for _, part := range words {
+		if !strings.Contains(text, part) {
+			return false
+		}
+	}
+	return true
+}
+
+func quickActions(words []string) []quickItem {
+	var rows []quickItem
+	for _, group := range navGroups {
+		for _, a := range group {
+			if a.id == idQuickSearch || !quickMatch(a.label+" "+tr(a.label), words) {
+				continue
+			}
+			rows = append(rows, quickItem{kind: "功能", name: tr(a.label), action: a.id})
+		}
+	}
+	return rows
+}
+
+// Snapshot keys, then hold the index read lock for short batches only.
+// Search never decodes photos or opens a network or model session.
+func quickPhotos(ctx context.Context, c *localCatalog, words []string) []quickItem {
+	if c == nil || len(words) == 0 {
+		return nil
+	}
+	c.mu.RLock()
+	keys := slices.Clone(c.paths)
+	c.mu.RUnlock()
+	var rows []quickItem
+	for len(keys) > 0 && len(rows) < 100 {
+		if ctx.Err() != nil {
+			return nil
+		}
+		n := min(128, len(keys))
+		c.mu.RLock()
+		for _, key := range keys[:n] {
+			r := c.rows[key]
+			if r == nil || r.Broken || vaultHidden(r.Path) || sensitivePending(r.Digest) {
+				continue
+			}
+			name := filepath.Base(r.Path)
+			tags := strings.Join(r.Tags, " ") + " " + strings.Join(r.AutoTags, " ")
+			parent := filepath.Base(filepath.Dir(r.Path))
+			if !quickMatch(name+" "+parent+" "+tags+" "+r.Category, words) {
+				continue
+			}
+			rows = append(rows, quickItem{kind: "图片", name: name, detail: parent + "    " + strings.TrimSpace(tags), path: r.Path})
+			if len(rows) == 100 {
+				break
+			}
+		}
+		c.mu.RUnlock()
+		keys = keys[n:]
+	}
+	return rows
+}
+
+func quickSearchMessage(m message) bool {
+	if m.ID != 0x100 {
+		return false
+	}
+	if m.WParam == 'K' && keyPressed(17) && !keyPressed(18) {
+		if m.LParam&(1<<30) == 0 {
+			describeError(openQuickSearch())
+		}
+		return true
+	}
+	if quick == nil || !belongs(quick.h, m.Window) {
+		return false
+	}
+	u := quick
+	switch m.WParam {
+	case 27:
+		closeQuickSearch()
+	case 13:
+		u.accept()
+	case 38, 40:
+		if len(u.items) > 0 {
+			i := int(send(u.list, 0x188, 0, 0))
+			if m.WParam == 38 {
+				i--
+			} else {
+				i++
+			}
+			send(u.list, 0x186, uintptr(max(0, min(len(u.items)-1, i))), 0)
+		}
+	default:
+		return false
+	}
+	return true
+}
+func openQuickSearch() error {
+	if privateMode() || vaultLocked() {
+		return nil
+	}
+	if quick == nil {
+		if !quickRegistered {
+			if e := register(qsClass, quickProc, whiteBrush); e != nil {
+				return e
+			}
+			quickRegistered = true
+		}
+		ex := uintptr(0x80)
+		if catViewer.window != 0 {
+			ex |= 8
+		}
+		h, e := createCentered(ex, qsClass, tr("拾景 · 全局搜索"), 634, 458, 0x02c80000, 0)
+		if e != nil {
+			return e
+		}
+		setupQuickSearch(h)
+	}
+	displayForm(quick.h)
+	user.NewProc("SetFocus").Call(quick.input)
+	send(quick.input, 0xb1, 0, ^uintptr(0))
+	return nil
+}
+func setupQuickSearch(h uintptr) {
+	u := &quickUI{h: h}
+	quick = u
+	setWindowIcons(h)
+	albumText(h, "搜索图片、相册和功能", 22, 13, 445, true)
+	albumText(h, "Ctrl + K", 521, 13, 90, false)
+	u.input = formControl(h, "EDIT", "", 0x810080, 22, 48, 590, 34, qsInput)
+	send(u.input, 0xc5, 120, 0)
+	u.list = formControl(h, "LISTBOX", "", 0xa10151, 22, 98, 590, 304, qsResults)
+	send(u.list, 0x1a0, 0, 43)
+	u.status = albumText(h, "", 22, 414, 590, false)
+	if book, e := loadAlbums(); e == nil {
+		for _, a := range book.Albums {
+			u.albums = append(u.albums, quickItem{kind: "相册", name: a.Name, detail: a.Query})
+		}
+	}
+	u.find()
+}
+func closeQuickSearch() {
+	if quick != nil {
+		user.NewProc("DestroyWindow").Call(quick.h)
+	}
+}
+func (u *quickUI) stop() {
+	if u.cancel != nil {
+		u.cancel()
+		u.cancel = nil
+	}
+	u.found = nil
+	user.NewProc("KillTimer").Call(u.h, qsTimer)
+}
+func (u *quickUI) find() {
+	u.stop()
+	words := strings.Fields(strings.ToLower(editText(u.input)))
+	rows := quickActions(words)
+	for _, a := range u.albums {
+		if quickMatch(a.name, words) {
+			rows = append(rows, a)
+		}
+	}
+	u.show(rows)
+	if len(words) == 0 {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan []quickItem, 1)
+	u.cancel, u.found = cancel, ch
+	c := catalogLive.Load()
+	go func() { ch <- quickPhotos(ctx, c, words) }()
+	user.NewProc("SetTimer").Call(u.h, qsTimer, 40, 0)
+}
+func (u *quickUI) show(rows []quickItem) {
+	u.items = rows
+	send(u.list, 0xb, 0, 0)
+	send(u.list, 0x184, 0, 0)
+	for _, row := range rows {
+		send(u.list, 0x180, 0, uintptr(unsafe.Pointer(wide(row.name))))
+	}
+	if len(rows) > 0 {
+		send(u.list, 0x186, 0, 0)
+	}
+	send(u.list, 0xb, 1, 0)
+	user.NewProc("InvalidateRect").Call(u.list, 0, 1)
+	setText(u.status, fmt.Sprintf(tr("%d 项    ·    最多列出 100 张图片    ·    ↑ ↓ 选择    Enter 打开    Esc 返回"), len(rows)))
+}
+func (u *quickUI) accept() {
+	i := int(send(u.list, 0x188, 0, 0))
+	if i < 0 || i >= len(u.items) || privateMode() || vaultLocked() {
+		return
+	}
+	row := u.items[i]
+	var paths []string
+	for _, r := range u.items {
+		if r.path != "" {
+			paths = append(paths, r.path)
+		}
+	}
+	closeQuickSearch()
+	if row.path != "" {
+		if _, ok := catalogLookup(row.path); !ok || vaultHidden(row.path) {
+			return
+		}
+		describeError(photoSequence(paths, slices.Index(paths, row.path)).open(catFullScreen(), nil))
+		return
+	}
+	if h := catViewer.window; h != 0 {
+		if !mayExitViewer(h) {
+			return
+		}
+		closePhotoViewer()
+	}
+	if row.action != 0 {
+		if row.action == idOverview || row.action == idLayout {
+			showPanel()
+		}
+		describeError(command(row.action))
+	} else if b, e := loadAlbums(); e == nil {
+		for _, a := range b.Albums {
+			if a.Name == row.name {
+				describeError(showAlbum(a))
+				return
+			}
+		}
+	}
+}
+func quickProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if u := quick; u != nil && u.h == h {
+		switch msg {
+		case wmDestroy:
+			u.stop()
+			quick = nil
+			return 0
+		case wmCommand:
+			switch w & 0xffff {
+			case 1:
+				u.accept()
+			case 2:
+				closeQuickSearch()
+			case qsResults:
+				if w>>16 == 2 {
+					u.accept()
+				}
+			case qsInput:
+				if w>>16 == 0x300 && u.list != 0 {
+					u.find()
+				}
+			}
+			return 0
+		case wmTimer:
+			if w == qsTimer {
+				if privateMode() || vaultLocked() {
+					closeQuickSearch()
+					return 0
+				}
+				select {
+				case photos := <-u.found:
+					i := send(u.list, 0x188, 0, 0)
+					u.stop()
+					u.show(append(u.items, photos...))
+					if i < uintptr(len(u.items)) {
+						send(u.list, 0x186, i, 0)
+					}
+				default:
+				}
+				return 0
+			}
+		case 0x2b:
+			d := *(**drawItem)(unsafe.Pointer(&l))
+			if d == nil || int(d.Index) >= len(u.items) {
+				return 1
+			}
+			row := u.items[d.Index]
+			fill := uintptr(white)
+			if d.State&1 != 0 {
+				fill = pale
+			}
+			r := d.Bounds
+			box(d.DC, r, fill, fill, 0)
+			label(d.DC, rect{r.Left + 9, r.Top, r.Left + 76, r.Bottom}, tr(row.kind), smallFont, teal, 1)
+			label(d.DC, rect{r.Left + 85, r.Top, r.Right - 196, r.Bottom}, row.name, font, ink, 0x8000)
+			label(d.DC, rect{r.Right - 186, r.Top, r.Right - 12, r.Bottom}, row.detail, smallFont, muted, 2|0x8000)
+			return 1
+		}
+	}
+	result, _, _ := user.NewProc("DefWindowProcW").Call(h, uintptr(msg), w, l)
+	return result
+}
+func init() {
+	english["全局搜索    Ctrl+K"] = "Quick search    Ctrl+K"
+	english["拾景 · 全局搜索"] = "WallpaperFlow · Quick search"
+	english["搜索图片、相册和功能"] = "Search photos, albums and actions"
+	english["功能"] = "Action"
+	english["%d 项    ·    最多列出 100 张图片    ·    ↑ ↓ 选择    Enter 打开    Esc 返回"] = "%d results    ·    Up to 100 photos    ·    ↑ ↓ Select    Enter Open    Esc Back"
+}

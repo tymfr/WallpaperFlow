@@ -212,6 +212,7 @@ func trayMenu() {
 	add(idAdvanced, "高级设置", 0)
 	if !privateMode() {
 		add(idLibrary, "图片库与历史", 0)
+		add(idQuickSearch, "全局搜索    Ctrl+K", 0)
 		label := tr("图片甄选")
 		if curateUI.backgroundState != "" {
 			label += " · " + tr(curationLabel())

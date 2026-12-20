@@ -559,6 +559,9 @@ func aiClearCache() error {
 		if e = d.query("DELETE FROM features", nil); e != nil {
 			return "", e
 		}
+		if e = d.query("DROP TABLE IF EXISTS wf_rebuild", nil); e != nil {
+			return "", e
+		}
 		if e = d.query("DROP TABLE IF EXISTS portrait_paths", nil); e != nil {
 			return "", e
 		}

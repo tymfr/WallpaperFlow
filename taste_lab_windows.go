@@ -260,7 +260,7 @@ func (u *tasteLabUI) action(id uintptr) error {
 	case labNext:
 		u.position = min(len(u.rows)-1, u.position+1)
 	case labOpen:
-		return viewPhoto(it.path)
+		return pageSequence(len(u.rows), u.position, func(i int) string { return u.rows[i].path }).open(catFullScreen(), u.thumbs)
 	case labRespond:
 		level, ok := feedbackMenu(u.h)
 		if ok && u == lab && !privateMode() {

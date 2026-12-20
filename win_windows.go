@@ -109,8 +109,13 @@ func loop() {
 			return
 		}
 		if mainWindow != 0 {
+			if quickSearchMessage(msg) {
+				continue
+			}
 			dialog := mainWindow
-			if dlg := vaultWindow(); dlg != 0 && belongs(dlg, msg.Window) {
+			if quick != nil && belongs(quick.h, msg.Window) {
+				dialog = quick.h
+			} else if dlg := vaultWindow(); dlg != 0 && belongs(dlg, msg.Window) {
 				dialog = dlg
 			} else if dlg := deskDialog(msg.Window); dlg != 0 {
 				dialog = dlg

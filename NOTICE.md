@@ -1,4 +1,4 @@
-# 拾景 2.0.3 第三方组件和模型
+# 拾景 2.1.0 第三方组件和模型
 
 internal/art/style.bin 由 tools/models/style_prompts.py 使用 [Xenova CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) 文本编码器和公开提示词生成，使用 OpenAI CLIP 的 MIT 许可。文件仅含类别、标签和量化文本向量。SHA-256 为 72e9f9a38ed69248aa0de1ddfddc8423caefabb376359bc8640f2b0f5420d84b。
 

@@ -718,7 +718,7 @@ func galleryAction(id uintptr) error {
 	case gCopyPath, gCopyFile, gOriginal, gLater, gRecycle, gRelated:
 		return galleryExtra(id, t.item)
 	case gView:
-		return viewPhoto(path)
+		return galleryViewer(catFullScreen())
 	case gFavorite:
 		if paths := gallery.view.sel.paths; len(paths) > 1 {
 			next := prefs

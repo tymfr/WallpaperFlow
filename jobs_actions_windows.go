@@ -259,8 +259,8 @@ func jobsAction(action uintptr) error {
 		}
 		return showJobReport()
 	case jPreview:
-		if r, ok := selectedRecord(); ok {
-			return viewPhoto(r.Source.Path)
+		if _, ok := selectedRecord(); ok {
+			return pageSequence(len(jobView.records), jobSelection(jobView.report), func(i int) string { return jobView.records[i].Source.Path }).open(catFullScreen(), nil)
 		}
 	case jReport:
 		if j != nil {

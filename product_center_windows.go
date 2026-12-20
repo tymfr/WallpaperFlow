@@ -27,6 +27,7 @@ const (
 	pcCap
 	pcLow
 	pcClean
+	pcDatabase
 	pcInterval
 	pcKeep
 	pcFiles
@@ -46,6 +47,7 @@ type productUI struct {
 	h, tab   uintptr
 	controls map[uintptr]uintptr
 	sample   usageSample
+	monitor  resourceMonitor
 	next     time.Time
 	names    []string
 }
@@ -104,9 +106,10 @@ func setupProduct(h uintptr) {
 	}
 	btn(2, "关闭", 611, 477, 126)
 	combo(pcMode, []string{"极致节能", "智能节能", "均衡模式", "高性能模式"}, p.Mode, 45, 256, 193)
-	combo(pcCap, []string{"128 MiB", "256 MiB", "512 MiB", "1 GiB", "2 GiB", "4 GiB"}, slices.Index(cacheSizes, p.CacheMiB), 43, 390, 190)
+	combo(pcCap, []string{"128 MiB", "256 MiB", "512 MiB", "1 GiB", "2 GiB", "4 GiB"}, slices.Index(cacheSizes, p.CacheMiB), 232, 327, 172)
 	check(pcLow, "关闭动画与额外特效", p.LowEffects, 468, 255, 244)
-	btn(pcClean, "清理缩略图", 537, 380, 176)
+	btn(pcClean, "清理缩略图", 537, 322, 176)
+	btn(pcDatabase, "检查并修复", 537, 412, 176)
 	combo(pcInterval, []string{"关闭", "每小时", "每 6 小时", "每天", "每周"}, slices.Index(backupIntervals, p.BackupHours), 44, 194, 200)
 	combo(pcKeep, []string{"7", "14", "30"}, slices.Index(backupRetention, p.Keep), 272, 194, 130)
 	btn(pcSave, "立即备份", 499, 188, 210)
@@ -156,7 +159,12 @@ func productRefresh(now time.Time) {
 	}
 	u.next = time.Now().Add(time.Second)
 	if u.tab == pcSystem {
-		u.sample = sampleUsage(u.sample)
+		if u.sample.at.IsZero() || time.Since(u.sample.at) >= 800*time.Millisecond {
+			u.sample = sampleUsage(u.sample)
+		}
+		if u.monitor.count == 0 || u.sample.at != u.monitor.history[len(u.monitor.history)-1].at {
+			u.monitor.update(u.sample.at, u.sample)
+		}
 	}
 	enable := func(id uintptr, on bool) {
 		v := uintptr(0)
@@ -166,6 +174,7 @@ func productRefresh(now time.Time) {
 		user.NewProc("EnableWindow").Call(u.controls[id], v)
 	}
 	enable(pcClean, product.sizing == nil)
+	enable(pcDatabase, product.inspecting == nil)
 	enable(pcRestore, len(u.names) > 0 && product.saving == nil)
 	enable(pcSave, product.saving == nil)
 	enable(pcCheck, networkPolicy().allows(networkUpdate, false))
@@ -203,6 +212,10 @@ func (u *productUI) action(id uintptr) error {
 		setTick(u.controls[pcDownload], p.Download)
 		if err := productApply(p); err != nil {
 			return err
+		}
+	case pcDatabase:
+		if product.inspecting == nil && albumConfirm(u.h, tr("检查图库、AI 特征和甄选数据库？仅修复可重建的缓存和索引，先备份到本机 IndexRecovery。原图、评分和偏好保持不变。")) && center == u && !privateMode() {
+			productInspect()
 		}
 	case pcClean:
 		if albumConfirm(u.h, tr("清理本机缩略图？预览会按需读取原图。收藏、模型、评分与原图都会保留。")) && center == u && !privateMode() {
@@ -258,33 +271,23 @@ func (u *productUI) paint(dc uintptr) {
 	card := func(y, y2 int32) { box(dc, rect{22, y, 737, y2}, white, studioLine, 15) }
 	switch u.tab {
 	case pcSystem:
-		usage := u.sample
-		s := aiStatus()
-		status := "已休眠"
-		switch {
-		case s.Paused:
-			status = "已暂停"
-		case len(aiSlot) > 0:
-			status = "模型使用中"
-		case s.Running:
-			status = "任务进行中"
-		}
-		done, total, _ := catalogTaskStatus()
-		for i, e := range [][2]string{{"CPU", fmt.Sprintf("%.2f%%", usage.cpu)}, {"内存", mib(int64(usage.memory))}, {"本地 AI", tr(status)}, {"图库索引", fmt.Sprintf("%d / %d", done, total)}} {
-			x := int32(22 + i*181)
-			box(dc, rect{x, 72, x + 172, 166}, white, studioLine, 14)
-			text(e[0], x+16, 80, 145, smallFont, muted)
-			text(e[1], x+16, 111, 145, boldFont, teal)
-		}
+		u.monitor.draw(dc, text)
 		card(179, 302)
 		text("性能模式", 44, 188, 200, boldFont, ink)
 		text([]string{"仅手动分析，限制后台速度并关闭特效", "后台分析等待空闲，手动任务按设置运行", "适度限速，保留电池与全屏保护", "解除额外限速，后台任务仍遵守暂停设置"}[productMode()], 44, 218, 655, smallFont, muted)
 		text(product.diskNote, 261, 255, 202, smallFont, teal)
 		card(314, 459)
 		d := product.disk
-		text("图片缓存上限", 44, 324, 222, boldFont, ink)
-		text(fmt.Sprintf(tr("缩略图 %s   ·   渲染 %s"), mib(d.Thumbs), mib(d.Wall)), 44, 352, 659, smallFont, muted)
-		text(fmt.Sprintf(tr("模型 %s   ·   AI 索引 %s   ·   独立存储，不计入图片缓存"), mib(d.Models), mib(d.Features)), 44, 421, 661, smallFont, muted)
+		text("图片缓存上限", 44, 324, 187, boldFont, ink)
+		text(fmt.Sprintf(tr("缩略图 %s   ·   渲染 %s"), mib(d.Thumbs), mib(d.Wall)), 44, 355, 659, smallFont, muted)
+		text(fmt.Sprintf(tr("模型 %s   ·   AI 索引 %s   ·   独立存储，不计入图片缓存"), mib(d.Models), mib(d.Features)), 44, 379, 661, smallFont, muted)
+		note := product.report.summary()
+		if product.inspecting != nil {
+			note = tr("正在检查数据库…")
+		} else if !product.report.When.IsZero() {
+			note = product.report.When.Local().Format("01/02 15:04") + "  ·  " + note
+		}
+		text(note, 44, 416, 488, smallFont, teal)
 	case pcBackup:
 		card(72, 242)
 		text("本机定时备份", 44, 88, 662, boldFont, ink)

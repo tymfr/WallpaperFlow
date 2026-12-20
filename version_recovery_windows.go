@@ -1,20 +1,69 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"photo-rotator/internal/release"
 	"strconv"
-	"strings"
+
+	"golang.org/x/sys/windows"
+	"photo-rotator/internal/release"
 )
 
-type previousBuild struct{ Version, Digest string }
+type previousBuild struct {
+	Version, Digest string
+	Staged          bool `json:",omitempty"`
+}
+
+// Two fixed slots keep the previous executable usable if an upgrade stops
+// between staging the new image and publishing its protected descriptor.
+// Descriptors without Staged use the original installer-compatible path.
+func previousRecord() (previousBuild, error) {
+	var item previousBuild
+	path := dataPath("previous-build.json")
+	if !privacyLocalPath(path) {
+		return item, errLocalOnly
+	}
+	st, e := os.Lstat(path)
+	if e != nil {
+		return item, e
+	}
+	if !st.Mode().IsRegular() || st.Size() > 65536 {
+		return item, errPrivateData
+	}
+	raw, e := os.ReadFile(path)
+	if e != nil || !bytes.HasPrefix(raw, []byte(privateHeader)) {
+		return item, errPrivateData
+	}
+	plain, e := unprotectLocal(raw[len(privateHeader):])
+	if e != nil {
+		return item, e
+	}
+	defer clear(plain)
+	if json.Unmarshal(plain, &item) != nil {
+		return previousBuild{}, errPrivateData
+	}
+	return item, nil
+}
+func previousSlot(staged bool) (string, error) {
+	dir, err := previousPath(appBase)
+	if err != nil {
+		return "", err
+	}
+	if staged {
+		dir = filepath.Join(dir, "Staged")
+	}
+	if !privacyLocalPath(dir) {
+		return "", errLocalOnly
+	}
+	return dir, nil
+}
 
 func previousPath(base string) (string, error) {
 	dir := filepath.Join(base, "Fallback", "Previous")
@@ -42,7 +91,9 @@ func rememberVersion() error {
 		return err
 	}
 	defer src.Close()
-	dir, err := previousPath(appBase)
+	prior, _ := previousRecord()
+	staged := !prior.Staged
+	dir, err := previousSlot(staged)
 	if err != nil {
 		return err
 	}
@@ -59,28 +110,47 @@ func rememberVersion() error {
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
 	_, err = io.Copy(io.MultiWriter(tmp, h), src)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if ce := tmp.Close(); err == nil {
 		err = ce
 	}
 	if err != nil {
 		return err
 	}
-	item := previousBuild{productVersion, fmt.Sprintf("%x", h.Sum(nil))}
-	if err = os.Rename(tmp.Name(), filepath.Join(dir, "PhotoRotator.exe")); err != nil {
-		return err
-	}
+	item := previousBuild{Version: productVersion, Digest: fmt.Sprintf("%x", h.Sum(nil)), Staged: staged}
 	marker := filepath.Join(dir, "portable.flag")
-	if !privacyLocalPath(marker) {
+	candidate := filepath.Join(dir, "PhotoRotator.exe")
+	if !privacyLocalPath(marker) || !privacyLocalPath(candidate) {
 		return errLocalOnly
 	}
-	if err = os.WriteFile(marker, nil, 0600); err != nil {
+	f, e := os.OpenFile(marker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e == nil {
+		if err = f.Close(); err != nil {
+			return err
+		}
+	} else if !os.IsExist(e) {
+		return e
+	}
+	st, e := os.Lstat(marker)
+	if e != nil || !st.Mode().IsRegular() || st.Size() != 0 {
+		return errLocalOnly
+	}
+	if err = os.Rename(tmp.Name(), candidate); err != nil {
+		return err
+	}
+	if err = release.VerifyFile(candidate, item.Digest); err != nil {
 		return err
 	}
 	return atomicJSON(dataPath("previous-build.json"), item)
 }
 func verifiedPrevious() (string, previousBuild, error) {
-	var item previousBuild
-	dir, e := previousPath(appBase)
+	item, e := previousRecord()
+	if e != nil || !release.Older(item.Version, productVersion) {
+		return "", item, errors.New("旧版校验失败，保留当前版本。")
+	}
+	dir, e := previousSlot(item.Staged)
 	if e != nil {
 		return "", item, e
 	}
@@ -90,8 +160,7 @@ func verifiedPrevious() (string, previousBuild, error) {
 	if err != nil || !st.Mode().IsRegular() || st.Size() != 0 || !privacyLocalPath(exe) || !privacyLocalPath(marker) || safeFolder(dir) != nil {
 		return "", item, errors.New("找不到独立的旧版程序。")
 	}
-	raw, e := os.ReadFile(dataPath("previous-build.json"))
-	if e != nil || !strings.HasPrefix(string(raw), privateHeader) || readJSON("previous-build.json", &item) != nil || item.Version == "" || item.Version == productVersion || release.VerifyFile(exe, item.Digest) != nil {
+	if release.VerifyFile(exe, item.Digest) != nil {
 		return "", item, errors.New("旧版校验失败，保留当前版本。")
 	}
 	return exe, item, nil
@@ -116,7 +185,7 @@ func rollbackAction() error {
 }
 func runPrevious(pid string) error {
 	n, err := strconv.ParseUint(pid, 10, 32)
-	if err != nil || n == 0 {
+	if err != nil || n == 0 || n == uint64(os.Getpid()) {
 		return errors.New("无效的回退请求。")
 	}
 	base, e := dataDir()
@@ -129,6 +198,8 @@ func runPrevious(pid string) error {
 		if state, err := windows.WaitForSingleObject(h, 60000); err != nil || state != 0 {
 			return errors.New("当前版本仍在运行，已取消回退。")
 		}
+	} else if !errors.Is(e, windows.ERROR_INVALID_PARAMETER) {
+		return errors.New("无法确认当前版本已退出，已取消回退。")
 	}
 	exe, _, e := verifiedPrevious()
 	if e != nil {
@@ -139,14 +210,18 @@ func runPrevious(pid string) error {
 	return cmd.Start()
 }
 
+var databaseRecoveryPending bool
+
 // Use an abnormal exit marker only after acquiring the per-user instance
 // lock. Leave restart handling to the existing resumable job and AI queues.
 func sessionMarker(base string) func() {
+	databaseRecoveryPending = false
 	marker := filepath.Join(base, "session-active.dat")
 	if !localProtection.Load() || !privacyLocalPath(marker) {
 		return func() {}
 	}
 	if _, err := os.Stat(marker); err == nil {
+		databaseRecoveryPending = true
 		logEvent(base, "WARN", "unclean.shutdown")
 		if loadWarning == "" {
 			loadWarning = "上次会话意外结束，已检查配置。未完成的任务将按保存的状态恢复。"

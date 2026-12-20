@@ -331,12 +331,18 @@ func (u *riskUI) action(id uintptr) error {
 		if r == nil || u.done != nil || vaultHidden(r.path) || !privacyLocalPath(r.path) {
 			return nil
 		}
+		if id == riskView {
+			s := pageSequence(len(u.shown), jobSelection(u.list), func(i int) string { return u.rows[u.shown[i]].path })
+			s.review = make(map[string]string, len(u.shown))
+			for _, index := range u.shown {
+				row := u.rows[index]
+				s.review[row.path] = row.digest
+			}
+			return s.open(catFullScreen(), nil)
+		}
 		digest, e := albumFileHash(r.path)
 		if e != nil || digest != r.digest {
 			return errors.New("图片已变化，请刷新后重试。")
-		}
-		if id == riskView {
-			return viewPhoto(r.path)
 		}
 		if id == riskHide {
 			if !albumConfirm(u.h, tr("将所选图片加入私密相册？")+"\n"+r.path) || u != sensitive {

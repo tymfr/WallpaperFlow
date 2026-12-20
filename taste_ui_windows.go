@@ -241,7 +241,7 @@ func (u *tasteUI) action(id uintptr) error {
 		u.photos = candidatesByFocus(u.portrait(), u.axis())
 	case trainViewA, trainViewB:
 		if path := u.pair[id-trainViewA].path; path != "" {
-			return viewPhoto(path)
+			return photoSequence([]string{u.pair[0].path, u.pair[1].path}, int(id-trainViewA)).open(catFullScreen(), u.thumbs)
 		}
 	case trainA, trainB, trainBoth, trainNeither, trainSkip:
 		if selected(u.scope) == 2 {

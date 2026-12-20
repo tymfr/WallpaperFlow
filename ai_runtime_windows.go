@@ -404,6 +404,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 	a.model = path
 	a.people = managed
 	wantChinese := aiModelReady("chinese")
+	rebuild := featureRepairQueue(a.db)
 	keys := make([]string, 0, len(selection))
 	c.mu.RLock()
 	if managed {
@@ -490,10 +491,15 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				notify(i + 1)
 				continue
 			}
-			if wantChinese && (prior == nil || !prior.HasChinese) {
+			token := ""
+			if len(rebuild) > 0 {
+				token = a.db.crypt.token("features", aiFeatureKey(digest))
+			}
+			repair := rebuild[token]
+			if wantChinese && (repair || prior == nil || !prior.HasChinese) {
 				secondary = append(secondary, key)
 			}
-			if managed && !stylePending && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && !a.skipContour && contourMissing(digest) && !sensitivePending(digest)) {
+			if managed && !repair && !stylePending && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && !a.skipContour && contourMissing(digest) && !sensitivePending(digest)) {
 				indexed++
 				notify(i + 1)
 				continue
@@ -526,6 +532,10 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 					return e
 				}
 				marks := &aiMarks{Styled: true, People: res.People, Aesthetic: res.Aesthetic, Technical: res.Technical, Fit: res.Fit, Composition: res.Composition, Color: res.Color, Clean: res.Clean, HasNima: res.HasNima, HasChinese: prior != nil && prior.HasChinese, Version: aiVersion}
+				if repair && prior != nil && prior.Version == aiVersion {
+					*marks = *prior
+					marks.HasChinese = false
+				}
 				tags := aiDesktopLabels(res.Tags, width, height, marks)
 				c.mu.Lock()
 				defer c.mu.Unlock()
@@ -558,6 +568,9 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				last = err.Error()
 				failed++
 			} else {
+				if repair && a.db.walk("DELETE FROM wf_rebuild WHERE hash=?", nil, token) == nil {
+					delete(rebuild, token)
+				}
 				count++
 				indexed++
 			}

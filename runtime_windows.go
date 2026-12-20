@@ -46,6 +46,7 @@ func safeOverlay(next AutomationPlan) AutomationPlan {
 	return AutomationPlan{Name: next.Name, Safe: true, Paused: true, Dirs: plan.Dirs, Mirror: plan.Mirror, Favorites: plan.Favorites, Brightness: plan.Brightness, Fade: plan.Fade, Minutes: plan.Minutes}
 }
 func closePrivateViews() {
+	closeQuickSearch()
 	productPrivate()
 	aiPrivate.Store(privateMode())
 	closeAIDesk()
@@ -534,6 +535,7 @@ func startPlayback(mode string) error {
 }
 
 func shutdownServices() {
+	closeQuickSearch()
 	scenesStop()
 	productStop()
 	closeAIDesk()

@@ -91,7 +91,7 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 			return galleryAction(action)
 		}
 		if double {
-			return galleryAction(gView)
+			return galleryViewer(clickScreen(gallery.window, p))
 		}
 		lastTileClick = now
 	case 0x20a:

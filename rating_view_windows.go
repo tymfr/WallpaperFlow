@@ -48,6 +48,9 @@ func (v *viewerRating) reveal(h uintptr) {
 }
 func (v *viewerRating) start(path string) {
 	*v = viewerRating{path: path}
+	if catViewer.sequence.review != nil {
+		return
+	}
 	v.source, v.ready = ratingSource(path)
 	// Studio can include visual similarity in the score. Retain the number
 	// the user actually opened, without replacing a previous correction.
@@ -61,13 +64,22 @@ func (v *viewerRating) start(path string) {
 			}
 		}
 	}
+	if c, ok := catViewer.sequence.studio[path]; ok && v.ready && v.source.AI && c.digest == v.source.Digest {
+		if _, saved := personalRating(v.source.Digest); !saved {
+			v.source.Score, v.source.Original = c.score, c.score
+		}
+	}
 	v.value = v.source.Score
 }
 func (v *viewerRating) save(h uintptr, reset bool) {
 	if !v.ready {
 		return
 	}
-	_, exists := personalRating(v.source.Digest)
+	before, exists := personalRating(v.source.Digest)
+	if !exists {
+		before = v.source
+		before.Score = before.Original
+	}
 	if reset && !exists {
 		v.value = v.source.Score
 		v.notice = ""
@@ -76,6 +88,8 @@ func (v *viewerRating) save(h uintptr, reset bool) {
 	} else if err := savePhotoRating(v.path, v.source, v.value, reset); err != nil {
 		v.notice = err.Error()
 	} else {
+		after, saved := personalRating(v.source.Digest)
+		catViewer.sequence.undo = &viewerUndo{v.path, before, after, exists, saved}
 		v.edited = true
 		if reset {
 			v.value = v.source.Original
@@ -125,6 +139,13 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 		}
 	case 0x201, 0x203:
 		v.reveal(h)
+		if catViewer.sequence.click(h, p) {
+			return true
+		}
+		if v.undoButton().contains(p) {
+			v.undo(h)
+			return true
+		}
 		if r.exit.contains(p) {
 			requestViewerExit(h)
 			return true
@@ -167,6 +188,20 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 	case 0x215:
 		v.sliding = false
 	case 0x100:
+		if len(catViewer.sequence.paths) > 1 && (w == 0x25 || w == 0x27 || w == 0x21 || w == 0x22) {
+			direction := 1
+			if w == 0x25 || w == 0x21 {
+				direction = -1
+			}
+			moveViewer(h, direction)
+			return true
+		}
+		if w == 'Z' {
+			if state, _, _ := user.NewProc("GetKeyState").Call(0x11); state&0x8000 != 0 {
+				v.undo(h)
+				return true
+			}
+		}
 		if w == 27 || w == 32 {
 			return false
 		}
@@ -265,11 +300,20 @@ func (v *viewerRating) paint(dc uintptr) {
 	box(dc, r.exit, bgc, edge, 22)
 	label(dc, r.exit, "×", headingFont, bright, 1)
 	catViewer.frame.paint(dc)
+	catViewer.sequence.paint(dc)
+	if u := v.undoButton(); u.Right > 0 {
+		box(dc, u, bgc, edge, 19)
+		label(dc, u, tr("撤销评分 · Ctrl+Z"), smallFont, accent, 1)
+	}
 	b := r.body
 	if !v.ready {
 		b.Top = b.Bottom - 48
 		box(dc, b, bgc, edge, 22)
-		label(dc, b, tr("暂无可评分的图库记录")+"    ·    Esc "+tr("返回"), smallFont, dim, 1)
+		info := v.notice
+		if info == "" {
+			info = tr("暂无可评分的图库记录") + "    ·    Esc " + tr("返回")
+		}
+		label(dc, b, info, smallFont, dim, 1)
 		return
 	}
 	box(dc, b, bgc, edge, 22)
@@ -300,7 +344,7 @@ func (v *viewerRating) paint(dc uintptr) {
 	box(dc, rect{pos - 8, mid - 8, pos + 9, mid + 9}, bright, accent, 9)
 	info := v.notice
 	if info == "" {
-		info = tr("拖动或键入评分  ·  回车保存  ·  B 偏好反馈  ·  H 隐藏")
+		info = tr("数字评分 · ↑↓ 微调 · 回车保存 · B 反馈 · H 隐藏")
 		if v.changed() {
 			info = tr("未保存 · 按回车或点击保存评分")
 		}

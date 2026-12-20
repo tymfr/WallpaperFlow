@@ -12,11 +12,13 @@ const viewerLoadTimer = 9704
 // bitmap before the unbuffered hand-off. Closing a window abandons its own
 // request, including when Windows reuses the same HWND for the next photo.
 type viewerLoad struct {
-	thumb   *image.RGBA
-	stop    chan struct{}
-	result  chan viewerResult
-	initial catViewport
-	failed  bool
+	thumb             *image.RGBA
+	placeholder       chan *image.RGBA
+	thumbPath, verify string
+	stop              chan struct{}
+	result            chan viewerResult
+	initial           catViewport
+	failed            bool
 }
 
 type viewerRaster struct {
@@ -37,35 +39,14 @@ func (u *studioUI) openPreview(bounds rect) error {
 	if u.pick < 0 || u.pick >= len(u.cards) {
 		return nil
 	}
-	card := u.cards[u.pick]
-	path := card.Item.Path
-	if catViewer.window != 0 && !mayExitViewer(catViewer.window) {
-		return nil
+	s := viewerSequence{paths: make([]string, len(u.cards)), index: u.pick, studio: map[string]viewerScore{}}
+	for i, c := range u.cards {
+		s.paths[i] = c.Item.Path
+		if !c.Rated {
+			s.studio[c.Item.Path] = viewerScore{c.digest, c.Score}
+		}
 	}
-	if privateMode() || vaultLocked() || vaultHidden(path) || !privacyLocalPath(path) {
-		return errLocalOnly
-	}
-	if err := registerCatalogViewer(); err != nil {
-		return err
-	}
-	closePhotoViewer()
-	job := &viewerLoad{thumb: u.thumbs.get(studioThumb(card)), stop: make(chan struct{}), result: make(chan viewerResult)}
-	catViewer.loading = job
-	if err := createPhotoWindow(path, bounds, renderSize{max(1, card.Item.Width), max(1, card.Item.Height)}); err != nil {
-		return err
-	}
-	job.initial = catViewer.canvas
-	if timer, _, err := user.NewProc("SetTimer").Call(catViewer.window, viewerLoadTimer, 16, 0); timer == 0 {
-		closePhotoViewer()
-		return err
-	}
-	showPhotoViewer()
-	var saved framingSetting
-	if f := catViewer.frame; f.length > 0 && renderer != nil {
-		saved = renderer.frames.lookup(path, f.screen.id)
-	}
-	go job.decode(path, saved)
-	return nil
+	return s.open(bounds, u.thumbs)
 }
 
 func (job *viewerLoad) decode(path string, saved framingSetting) {
@@ -94,9 +75,23 @@ func (job *viewerLoad) decode(path string, saved framingSetting) {
 		result.err = errLocalOnly
 		return
 	}
+	if job.verify != "" {
+		if digest, e := albumFileHash(path); e != nil || digest != job.verify {
+			result.err = errLocalOnly
+			return
+		}
+	}
 	result.token, result.err = initGraphics()
 	if result.err != nil {
 		return
+	}
+	if job.placeholder != nil {
+		job.placeholder <- viewerThumb(job.thumbPath)
+	}
+	select {
+	case <-job.stop:
+		return
+	default:
 	}
 	result.image, result.err = renderOpen(path, true)
 	if result.err != nil {
@@ -144,6 +139,9 @@ func pollPhotoViewer(h uintptr) {
 		return
 	}
 	select {
+	case thumb := <-job.placeholder:
+		job.thumb = thumb
+		user.NewProc("InvalidateRect").Call(h, 0, 0)
 	case result := <-job.result:
 		user.NewProc("KillTimer").Call(h, viewerLoadTimer)
 		path := catViewer.rating.path
@@ -155,6 +153,7 @@ func pollPhotoViewer(h uintptr) {
 		if result.err != nil {
 			result.dispose()
 			job.failed = true
+			job.thumb = nil
 			catViewer.frame = viewerFrame{}
 		} else {
 			v := result.raster.view
@@ -166,6 +165,7 @@ func pollPhotoViewer(h uintptr) {
 			catViewer.token, catViewer.image = result.token, result.image.h
 			catViewer.loading = nil
 			aiViewed.path, aiViewed.start = path, time.Now()
+			catViewer.sequence.preload()
 		}
 		user.NewProc("InvalidateRect").Call(h, 0, 0)
 	default:

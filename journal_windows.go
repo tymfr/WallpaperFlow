@@ -398,7 +398,7 @@ func (u *journalUI) action(id uintptr) error {
 		u.info = fmt.Sprintf(tr("已新增 %d 张收藏。"), len(added))
 		u.buttons()
 	case id == jOriginal:
-		return viewPhoto(u.paths[u.index])
+		return photoSequence(u.paths, u.index).open(catFullScreen(), u.thumbs)
 	case id == jUse:
 		return u.apply()
 	case id == jSave || id == jStart:
@@ -483,8 +483,8 @@ func journalProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 						break
 					}
 				}
-			} else if journalFrame(0, 1).contains(p) {
-				err = u.action(jOriginal)
+			} else if journalFrame(0, 1).contains(p) && u.build == nil {
+				err = photoSequence(u.paths, u.index).open(clickScreen(h, p), u.thumbs)
 			}
 		}
 		if err != nil {

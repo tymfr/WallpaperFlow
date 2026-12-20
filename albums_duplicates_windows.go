@@ -227,7 +227,8 @@ func duplicateAction(id uintptr) error {
 		}
 	case dupPreview:
 		if pick != nil {
-			return viewPhoto(pick.Path)
+			members := u.data[u.group].members
+			return pageSequence(len(members), u.pick, func(i int) string { return members[i].Path }).open(catFullScreen(), nil)
 		}
 	case dupOne:
 		if pick != nil && u.keep != u.pick {

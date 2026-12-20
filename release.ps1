@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='AI 工作台双击全屏修复，支持右侧大图，原图后台载入，改分时保留精选列表。'
+ [string]$Notes='统一全屏看图、相邻预载、评分撤销、Ctrl+K 全局搜索和数据库检查。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -21,8 +21,9 @@ try {
  $cert=$null
  if ($CertificateThumbprint) {
   if($CertificateThumbprint -notmatch '^[0-9a-f]{40}$'){throw 'Invalid certificate thumbprint'}
-  $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$CertificateThumbprint"
-  if(!$cert.HasPrivateKey){throw 'Code signing key unavailable'}
+  $cert=Get-ChildItem Cert:\CurrentUser\My,Cert:\LocalMachine\My -CodeSigningCert |
+   Where-Object { $_.Thumbprint -eq $CertificateThumbprint -and $_.HasPrivateKey } | Select-Object -First 1
+  if(!$cert -or $cert.NotAfter -le (Get-Date) -or $cert.NotBefore -gt (Get-Date)){throw 'A valid code signing key is required'}
  }
  $linkOptions='-H=windowsgui -s -w'
  if ($FeedURL) {throw 'Custom feeds are disabled. Use the approved release channel or a local manifest.'}
@@ -69,6 +70,12 @@ try {
  $helpFiles=@($files | Where-Object { $_ -match '\.(md|png)$' })
  & .\cmd\setup\make-msi.ps1 -SourceDir $stage -Output $msi -Version $version -Documentation $helpFiles
  Set-ReleaseSignature $msi
+ if($cert){
+  foreach($file in $exe,(Join-Path $stage 'PhotoRotator.scr'),$msi){
+   $verify=Get-AuthenticodeSignature -LiteralPath $file
+   if($verify.Status -ne 'Valid' -or $verify.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or ($TimestampServer -and !$verify.TimeStamperCertificate)){throw 'Release signature or timestamp verification failed'}
+  }
+ }
  & .\cmd\setup\verify-msi.ps1 -Package $msi -SourceDir $stage -Documentation $helpFiles
  $manifest=[ordered]@{Product='WallpaperFlow';Version=$version;File=$msiName;SHA256=(Get-FileHash -LiteralPath $msi).Hash;Notes=$Notes}
  [IO.File]::WriteAllText((Join-Path $stage 'WallpaperFlow.json'),($manifest|ConvertTo-Json),[Text.UTF8Encoding]::new($false))

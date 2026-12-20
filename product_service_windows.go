@@ -16,6 +16,10 @@ type productResult struct {
 }
 type productState struct {
 	conf                             productPolicy
+	nextInspect                      time.Time
+	inspecting                       chan databaseReport
+	stopInspect                      context.CancelFunc
+	report                           databaseReport
 	ctx                              context.Context
 	cancel                           context.CancelFunc
 	stopCheck                        context.CancelFunc
@@ -36,6 +40,13 @@ func productStart() {
 	}
 	now := time.Now()
 	product = productState{conf: p, nextSave: now.Add(time.Minute), nextCache: now.Add(45 * time.Second), nextCheck: now.Add(30 * time.Second)}
+	product.nextInspect = now.Add(90 * time.Second)
+	if readJSON("database-check.json", &product.report) == nil && !product.report.When.After(now) {
+		product.nextInspect = maxDate(product.nextInspect, product.report.When.Add(7*24*time.Hour))
+	}
+	if databaseRecoveryPending {
+		product.nextInspect = now.Add(10 * time.Second)
+	}
 	var last struct{ Check, Save time.Time }
 	if readJSON("maintenance.json", &last) == nil {
 		if !last.Check.After(now) {
@@ -66,6 +77,9 @@ func productCheckpoint(check bool) {
 	_ = atomicJSON(dataPath("maintenance.json"), last)
 }
 func productPrivate() {
+	if product.stopInspect != nil {
+		product.stopInspect()
+	}
 	closePrivacyCenter()
 	closeArtGallery()
 	closeSensitive()
@@ -85,6 +99,9 @@ func productStop() {
 	productPrivate()
 	if product.cancel != nil {
 		product.cancel()
+	}
+	if product.inspecting != nil {
+		<-product.inspecting
 	}
 	for _, ch := range []chan productResult{product.sizing, product.saving, product.checking} {
 		if ch != nil {
@@ -268,8 +285,34 @@ func productTick() {
 		}
 	default:
 	}
+	select {
+	case report := <-product.inspecting:
+		product.stopInspect()
+		product.stopInspect = nil
+		product.inspecting = nil
+		if !report.When.IsZero() {
+			product.report = report
+			product.nextInspect = now.Add(7 * 24 * time.Hour)
+			_ = atomicJSON(dataPath("database-check.json"), report)
+			if len(report.Warnings) > 0 {
+				logEvent(appBase, "WARN", "index.check.failed")
+			}
+			if report.Repaired > 0 {
+				aiNewPhotos.Store(true)
+				logEvent(appBase, "INFO", "index.repaired")
+			}
+		} else {
+			product.nextInspect = now.Add(time.Minute)
+		}
+	default:
+	}
 	if privateMode() || needsSetup {
 		return
+	}
+	if now.After(product.nextInspect) && product.inspecting == nil && jobs.worker == nil && product.saving == nil && !aiStatus().Running && !vaultLocked() && productMode() != 0 {
+		if done, total, _ := catalogTaskStatus(); done >= total {
+			productInspect()
+		}
 	}
 	p := product.conf
 	if p.Check && now.After(product.nextCheck) && networkPolicy().allows(networkUpdate, false) {
@@ -288,4 +331,15 @@ func productTick() {
 		}
 	}
 	productRefresh(now)
+}
+
+func productInspect() {
+	if product.ctx == nil || product.inspecting != nil || !localProtection.Load() || privateMode() || vaultLocked() {
+		return
+	}
+	ctx, cancel := context.WithCancel(product.ctx)
+	ch := make(chan databaseReport, 1)
+	base := appBase
+	product.stopInspect, product.inspecting = cancel, ch
+	go func() { defer cancel(); ch <- databaseCheck(ctx, base) }()
 }
