@@ -189,8 +189,19 @@ func TestRatingFullscreen(t *testing.T) {
 		t.Fatal("hide")
 	}
 	key('H')
+	zoom := catViewer.canvas.zoom
 	key(32)
+	if zoom != catViewer.canvas.zoom {
+		t.Fatal("favorite changed zoom")
+	}
+	if pathIndex(prefs.Favorites, a.Path) < 0 {
+		t.Fatal("space did not favorite viewer target")
+	}
+	catViewer.canvas.reset(catViewer.canvas.w, catViewer.canvas.h)
 	key('F')
+	if catViewer.canvas.zoom <= 1 {
+		t.Fatal("fill toggle")
+	}
 	key('F')
 	if catViewer.canvas.zoom != 1 {
 		t.Fatal("fit toggle")
@@ -214,6 +225,10 @@ func TestRatingFullscreen(t *testing.T) {
 	key(27)
 	send(h, wmClose, 0, 0)
 	send(h, 0x203, 1, pack(320, 200))
+	if calls != 2 || !v.changed() {
+		t.Fatal("double click discarded edits")
+	}
+	key(27)
 	if calls != 3 || catViewer.window != h || !v.changed() {
 		t.Fatal("cancel should retain unsaved input", calls)
 	}

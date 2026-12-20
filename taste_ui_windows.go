@@ -125,6 +125,7 @@ func tasteWindow() uintptr {
 	return 0
 }
 func closeTaste() {
+	closeTaste5()
 	closeReport()
 	closeTasteLab()
 	closeDNA()
@@ -146,7 +147,7 @@ func openTaste() error {
 		}
 		tasteRegistered = true
 	}
-	h, err := centered(tasteClass, tr("拾景 · 审美训练营 4.0"), tasteWidth, tasteHeight, 0x02c80000)
+	h, err := centered(tasteClass, tr("拾景 · 审美训练营 5.0"), tasteWidth, tasteHeight, 0x02c80000)
 	if err != nil {
 		return err
 	}
@@ -280,7 +281,7 @@ func (u *tasteUI) paint(dc uintptr) {
 	if selected(u.scope) == 2 {
 		limit = 5
 	}
-	label(dc, rect{24, 11, 290, 54}, tr("审美训练营 4.0"), desk.title, ink, 0x8000)
+	label(dc, rect{24, 11, 290, 54}, tr("审美训练营 5.0"), desk.title, ink, 0x8000)
 	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, limit), boldFont, teal, 2)
 	for i := range limit {
 		step := int32(880 / limit)

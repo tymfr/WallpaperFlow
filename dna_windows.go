@@ -73,7 +73,7 @@ func dnaLearnLocked() {
 		}
 	}
 	// User choices carry more weight than an unlabelled reference.
-	f := tasteCurrent()
+	f := taste5MeshFile(tasteCurrent())
 	dna.profile.train(dna.cache, f)
 	dna.training = map[string]bool{}
 	vote := func(d string, n int) {
@@ -93,7 +93,9 @@ func dnaLearnLocked() {
 		for _, pair := range a {
 			if detailFocus(pair.Focus) && pair.Choice != tasteSkip {
 				dna.training[pair.Left] = true
-				dna.training[pair.Right] = true
+				if pair.Right != "" {
+					dna.training[pair.Right] = true
+				}
 			}
 			if pair.Focus != focusOverall {
 				continue
@@ -174,6 +176,20 @@ func dnaStop() {
 	dnaLearnLocked()
 }
 func dnaConfigure(c dnaConfig, erase bool) error {
+	if f := tasteCurrent(); f.ProfileKey != "" && !erase {
+		if c.Enabled && !localProtection.Load() {
+			return errors.New("轮廓学习需要本机加密")
+		}
+		if f.Weights != c.Weights {
+			f.Weights = c.Weights
+			if e := tasteStore(f); e != nil {
+				return e
+			}
+		}
+		dna.RLock()
+		c.Weights = dna.cfg.Weights
+		dna.RUnlock()
+	}
 	dna.Lock()
 	defer dna.Unlock()
 	if c.Enabled && !localProtection.Load() {
@@ -230,9 +246,14 @@ func dnaConfigure(c dnaConfig, erase bool) error {
 	dnaLearnLocked()
 	return nil
 }
-func dnaOptions() dnaConfig { dna.RLock(); defer dna.RUnlock(); return dna.cfg }
-func clearContours() error  { return dnaConfigure(dnaOptions(), true) }
-func dnaReset() error       { return dnaConfigure(dnaConfig{}, true) }
+func dnaOptions() dnaConfig { dna.RLock(); defer dna.RUnlock(); return taste5DNA(dna.cfg) }
+func clearContours() error {
+	dna.RLock()
+	cfg := dna.cfg
+	dna.RUnlock()
+	return dnaConfigure(cfg, true)
+}
+func dnaReset() error { return dnaConfigure(dnaConfig{}, true) }
 func contourMissing(d string) bool {
 	dna.RLock()
 	defer dna.RUnlock()
@@ -347,8 +368,13 @@ var dnaTerms = sync.OnceValue(func() map[string]int {
 func dnaAdjustment(d string, tags []string) (int, string) {
 	dna.RLock()
 	defer dna.RUnlock()
-	cfg := dna.cfg
+	cfg := taste5DNA(dna.cfg)
 	delta, why := taste4Adjustment(tags)
+	recent := taste5Recent(tags)
+	delta += recent
+	if recent != 0 && why == "" {
+		why = "近期评分纠偏"
+	}
 	if !cfg.Enabled && cfg.Weights == ([8]int{}) {
 		return delta, why
 	}

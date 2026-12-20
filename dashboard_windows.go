@@ -297,7 +297,7 @@ func layoutMonitors() {
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
-	for _, h := range []uintptr{journalWindow(), productCenterWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
+	for _, h := range []uintptr{journalWindow(), productCenterWindow(), spotWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}

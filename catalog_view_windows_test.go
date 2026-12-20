@@ -90,13 +90,17 @@ func TestCatalogViewerOffscreen(t *testing.T) {
 	if err := drawCatalogViewer(mem); err != nil {
 		t.Fatal(err)
 	}
-	send(h, 0x100, 32, 0)
-	if catViewer.canvas.zoom != 1 {
-		t.Fatal("space reset failed")
+	send(h, 0x203, 1, pack(200, 120))
+	if w, h := catViewer.canvas.size(); math.Abs(w-320) > .01 || math.Abs(h-180) > .01 {
+		t.Fatal("not native size", w, h)
 	}
-	send(h, 0x203, 0, 0)
+	send(h, 0x203, 1, pack(200, 120))
+	if catViewer.canvas.zoom != 1 {
+		t.Fatal("double click fit failed")
+	}
+	send(h, 0x100, 27, 0)
 	if catViewer.image != 0 || catViewer.window != 0 || catViewer.token != 0 || saver.image != saved {
-		t.Fatal("double click did not close cleanly")
+		t.Fatal("escape did not close cleanly")
 	}
 	if err := prepareCatalogViewer(path, area); err != nil {
 		t.Fatal(err)

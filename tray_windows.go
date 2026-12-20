@@ -271,6 +271,9 @@ func trayMenu() {
 	picked, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(pos.X), uintptr(pos.Y), 0, mainWindow, 0)
 	user.NewProc("PostMessageW").Call(mainWindow, 0, 0, 0)
 	if picked != 0 {
+		if picked == idQuit {
+			queueExitUpdate()
+		}
 		if err := command(picked); err != nil {
 			showPanel()
 			alert(err.Error())

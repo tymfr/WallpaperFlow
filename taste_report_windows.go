@@ -32,7 +32,22 @@ func clearRatingsAndTrend() error {
 	f := tasteCurrent()
 	f.Ratings = nil
 	f.Trend = nil
-	return tasteStoreProfile(f, false)
+	f.Reasons = nil
+	f.Audit = preferenceAudit{}
+	profiles := map[string]tasteFile{}
+	for name, p := range f.Profiles {
+		p.Ratings = nil
+		p.Trend = nil
+		p.Reasons = nil
+		p.Audit = preferenceAudit{}
+		profiles[name] = p
+	}
+	f.Profiles = profiles
+	if err := tasteStoreProfile(f, false); err != nil {
+		return err
+	}
+	taste5ClearDisplays()
+	return nil
 }
 
 func reportTop(weights map[string]int, positive bool, limit int) []string {
@@ -387,7 +402,7 @@ func (u *reportUI) paint(dc uintptr) {
 func (u *reportUI) trend(dc uintptr, f tasteFile) {
 	now := time.Now()
 	d := auditSummary(f, now)
-	for i, p := range [][2]string{{"盲测一致", auditPct(d.Correct, d.Decisive)}, {"前 100 喜欢", auditPct(d.Liked, d.Reviewed)}, {"近似重复", auditPct(d.Repeated, d.Recommendations)}, {"负反馈复现", auditPct(d.Reappeared, d.Recommendations)}} {
+	for i, p := range [][2]string{{"盲测一致", auditRate(d.Correct, d.Decisive)}, {"前 100 喜欢", auditRate(d.Liked, d.Reviewed)}, {"近似重复", auditRate(d.Repeated, d.Recommendations)}, {"负反馈复现", auditRate(d.Reappeared, d.Recommendations)}} {
 		x := int32(22 + 218*i)
 		box(dc, rect{x, 82, x + 209, 167}, white, studioLine, 12)
 		label(dc, rect{x + 15, 90, x + 194, 116}, tr(p[0]), smallFont, muted, 0)

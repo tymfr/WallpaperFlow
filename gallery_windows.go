@@ -418,6 +418,10 @@ func galleryReload(reset bool) {
 		return
 	}
 	v := gallery.view
+	if v.drag.active {
+		user.NewProc("ReleaseCapture").Call()
+	}
+	v.drag = galleryDrag{}
 	if len(v.compare) > 0 {
 		_ = v.toggleCompare()
 	}
@@ -648,6 +652,20 @@ func galleryAction(id uintptr) error {
 	switch id {
 	case gCompare:
 		return gallery.view.toggleCompare()
+	case gTimeline:
+		gallery.view.timeline()
+		return nil
+	case gTileSize:
+		step := 1
+		if gallery.view.grid.zoom >= 1 {
+			step = -2
+		}
+		gallery.view.zoom(step)
+		return nil
+	case gTransferCopy, gTransferMove:
+		return galleryTransfer(id == gTransferMove)
+	case gRecycle:
+		return confirmRecycle(gallery.window, galleryBatch(), nil)
 	case gQuickRating:
 		return gallery.view.quickRate(gallery.pick)
 	case gAlbums:
@@ -715,7 +733,7 @@ func galleryAction(id uintptr) error {
 			return nil
 		}
 		return vaultHide(paths)
-	case gCopyPath, gCopyFile, gOriginal, gLater, gRecycle, gRelated:
+	case gCopyPath, gCopyFile, gOriginal, gLater, gRelated:
 		return galleryExtra(id, t.item)
 	case gView:
 		return galleryViewer(catFullScreen())
@@ -807,6 +825,8 @@ func galleryMenu(h uintptr) error {
 	menuItem(menu, gOriginal, "打开原图", 0)
 	menuItem(menu, gCopyPath, "复制路径", 0)
 	menuItem(menu, gCopyFile, "复制文件", 0)
+	menuItem(menu, gTransferCopy, tr("复制到文件夹…"), 0)
+	menuItem(menu, gTransferMove, tr("移动到文件夹…"), 0)
 	menuItem(menu, gAlbums, "加入相册…", 0)
 	menuItem(menu, gVaultHide, "加入私密相册…", 0)
 	menuItem(menu, gRelated, "查看相似图片", 0)
@@ -846,7 +866,7 @@ func galleryProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		if w != 1 && gallery.window == h && gallery.view != nil {
 			gallery.view.resize()
 		}
-	case 0x201, 0x204, 0x200, 0x2a3, 0x20a, 0x115, 0x100, wmTimer:
+	case 0x201, 0x202, 0x215, 0x204, 0x200, 0x2a3, 0x20a, 0x115, 0x100, wmTimer:
 		if gallery.window == h && gallery.view != nil {
 			err = gallery.view.event(msg, w, l)
 		}

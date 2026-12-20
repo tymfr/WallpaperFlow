@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"photo-rotator/internal/release"
@@ -211,11 +213,51 @@ func runPrevious(pid string) error {
 }
 
 var databaseRecoveryPending bool
+var repeatedFailure bool
+
+func failedSessions(marker string, now time.Time) int {
+	info, e := os.Lstat(marker)
+	if e != nil || !info.Mode().IsRegular() || info.Size() > 4096 || now.Before(info.ModTime()) || now.Sub(info.ModTime()) > 10*time.Minute {
+		return 0
+	}
+	raw, e := privacyReadFile(marker)
+	if e != nil {
+		return 0
+	}
+	version, n, _ := strings.Cut(string(raw), "/")
+	if version != productVersion {
+		return 0
+	}
+	count, _ := strconv.Atoi(n)
+	return max(1, min(2, count))
+}
+
+// A previous binary must never open newer databases or bypass an app lock.
+func offerRecovery(base string) (bool, error) {
+	if !repeatedFailure || vaultLocked() || vaultEnabled() {
+		return false, nil
+	}
+	appBase = base
+	_, old, e := verifiedPrevious()
+	if e != nil {
+		return false, nil
+	}
+	if !albumConfirm(0, fmt.Sprintf(tr("当前版本连续两次异常退出。临时运行已验证的 %s 版？旧版使用独立数据。选择否继续本版。"), old.Version)) {
+		return false, nil
+	}
+	exe, e := os.Executable()
+	if e != nil {
+		return false, e
+	}
+	e = exec.Command(exe, "--previous", strconv.Itoa(os.Getpid())).Start()
+	return e == nil, e
+}
 
 // Use an abnormal exit marker only after acquiring the per-user instance
 // lock. Leave restart handling to the existing resumable job and AI queues.
 func sessionMarker(base string) func() {
 	databaseRecoveryPending = false
+	repeatedFailure = false
 	marker := filepath.Join(base, "session-active.dat")
 	if !localProtection.Load() || !privacyLocalPath(marker) {
 		return func() {}
@@ -227,7 +269,12 @@ func sessionMarker(base string) func() {
 			loadWarning = "上次会话意外结束，已检查配置。未完成的任务将按保存的状态恢复。"
 		}
 	}
-	if writePrivateBytes(marker, []byte(productVersion), false) != nil {
+	count := failedSessions(marker, time.Now())
+	repeatedFailure = count >= 2
+	if repeatedFailure {
+		logEvent(base, "WARN", "recovery.repeated")
+	}
+	if writePrivateBytes(marker, []byte(productVersion+"/"+strconv.Itoa(count+1)), false) != nil {
 		return func() {}
 	}
 	return func() { _ = os.Remove(marker) }

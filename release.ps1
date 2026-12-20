@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='连续看图、全局搜索、个人审美 4.0、偏好雷达与每日增量甄选。'
+ [string]$Notes='个人审美 5.0、私人精选、全屏对比、智能整理、审美迁移和后台资源保护。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -26,6 +26,7 @@ try {
   if(!$cert -or $cert.NotAfter -le (Get-Date) -or $cert.NotBefore -gt (Get-Date)){throw 'A valid code signing key is required'}
  }
  $linkOptions='-H=windowsgui -s -w'
+ if($cert){$linkOptions+=' -X photo-rotator/internal/release.signerSHA256='+$cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)}
  if ($FeedURL) {throw 'Custom feeds are disabled. Use the approved release channel or a local manifest.'}
  function Set-ReleaseSignature([string]$Path) {
   if (!$cert){return}

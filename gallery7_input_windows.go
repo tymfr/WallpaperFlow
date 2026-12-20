@@ -51,7 +51,15 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 				v.polling = false
 			}
 		}
+	case 0x202:
+		v.endDrag()
+	case 0x215:
+		v.drag = galleryDrag{}
+		v.redraw()
 	case 0x200:
+		if w&1 != 0 && v.dragTo(p) {
+			return nil
+		}
 		i, action := v.hit(p)
 		if i != v.hover || action != v.hot {
 			v.hover, v.hot = i, action
@@ -72,11 +80,17 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 	case 0x201, 0x204:
 		user.NewProc("SetFocus").Call(gallery.window)
 		i, action := v.hit(p)
+		if msg == 0x201 && action == 0 && w&4 == 0 {
+			v.armDrag(p, w&8 != 0)
+		}
 		if i < 0 || i >= len(gallery.tiles) {
 			return nil
 		}
 		now := time.Now()
 		ctrl, shift := w&8 != 0, w&4 != 0
+		if msg == 0x204 && v.sel.paths[gallery.tiles[i].item.Path] {
+			return galleryMenu(gallery.window)
+		}
 		double := gallery.pick == i && now.Sub(lastTileClick) < 450*time.Millisecond
 		gallery.pick = v.sel.choose(gallery.tiles, gallery.pick, i, ctrl, shift)
 		galleryDetails(true)
@@ -115,6 +129,20 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 }
 
 func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
+	if key >= '1' && key <= '3' {
+		step := int(key-'1') - 1 - v.grid.zoom
+		if step != 0 {
+			v.zoom(step)
+		}
+		return nil
+	}
+	if key == 'T' {
+		v.timeline()
+		return nil
+	}
+	if key == 0x2e {
+		return galleryAction(gRecycle)
+	}
 	if key == 'C' {
 		return v.toggleCompare()
 	}
@@ -122,6 +150,12 @@ func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
 		return v.quickRate(gallery.pick)
 	}
 	if key == 27 {
+		if v.drag.active {
+			v.drag = galleryDrag{}
+			user.NewProc("ReleaseCapture").Call()
+			v.redraw()
+			return nil
+		}
 		if gallery.sidebar {
 			v.details(false)
 		} else if len(v.sel.paths) > 1 {

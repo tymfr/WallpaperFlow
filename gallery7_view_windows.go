@@ -36,6 +36,7 @@ func init() {
 }
 
 type galleryView struct {
+	drag                       galleryDrag
 	grid                       galleryGrid
 	sel                        gallerySelection
 	thumbs                     *galleryThumbs
@@ -63,6 +64,8 @@ func setupGallery(h uintptr) {
 	btn := func(id uintptr, text string, x, y, w int32) uintptr {
 		return formControl(h, "BUTTON", text, 0x1000b, x, y, w, 34, id)
 	}
+	btn(gTimeline, "时间轴", 0, 65, 94)
+	btn(gTileSize, "中图", 0, 0, 96)
 	btn(gCompare, "多图对比", 0, 65, 112)
 	btn(gHelp, "筛选说明", 0, 15, 96)
 	btn(gRefresh, "重新扫描", 0, 15, 100)
@@ -123,11 +126,13 @@ func (v *galleryView) resize() {
 	move(gallery.query, 354, 18, right-576, 28)
 	move(galleryChild(gHelp), right-212, 15, 94, 34)
 	move(galleryChild(gRefresh), right-110, 15, 94, 34)
+	move(galleryChild(gTimeline), right-453, 65, 90, 34)
+	move(galleryChild(gTileSize), right-110, v.height-39, 94, 34)
 	move(galleryChild(gCompare), right-355, 65, 112, 34)
 	move(galleryChild(gMode), right-233, 65, 121, 34)
 	move(galleryChild(gZoomOut), right-102, 65, 38, 34)
 	move(galleryChild(gZoomIn), right-54, 65, 38, 34)
-	move(gallery.progress, 18, v.height-32, right-34, 22)
+	move(gallery.progress, 18, v.height-32, right-135, 22)
 	move(v.importButton, (right-156)/2, v.height/2+50, 156, 34)
 	move(v.scroll, right-16, galleryTop, 16, v.height-galleryTop-43)
 	move(v.back, v.width-104, 14, 88, 34)
@@ -228,7 +233,8 @@ func (v *galleryView) zoom(step int) {
 		}
 		setText(galleryChild(gMode), caption)
 	} else {
-		g.zoom += step
+		g.zoom = min(1, max(-1, g.zoom+step))
+		setText(galleryChild(gTileSize), tr([]string{"小图", "中图", "大图"}[g.zoom+1]))
 	}
 	v.layout(anchor, delta)
 	user.NewProc("SetFocus").Call(gallery.window)

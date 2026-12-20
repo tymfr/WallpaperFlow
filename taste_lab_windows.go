@@ -25,12 +25,15 @@ const (
 	labRestart
 	labReset
 	labRespond
+	labHigh
+	labMid
 )
 
 type tasteLabUI struct {
 	reviewWindow
 	mode, axis uintptr
 	rows       []labImage
+	graded     []labImage
 	position   int
 	cancel     context.CancelFunc
 	result     <-chan studioResult
@@ -88,6 +91,8 @@ func setupTasteLab(h uintptr) {
 	u.button(labRespond, "反馈 ▾", 742, 426, 121, 39)
 	u.button(labLeft, "更喜欢左图", 34, 414, 241, 42)
 	u.button(labRight, "更喜欢右图", 289, 414, 241, 42)
+	u.button(labHigh, "80–89 分", 160, 414, 116, 42)
+	u.button(labMid, "60–79 分", 286, 414, 116, 42)
 	u.button(labSkip, "跳过", 546, 414, 118, 42)
 	u.button(labRestart, "开始评测", 681, 414, 182, 42)
 	u.button(labReset, "清空统计", 742, 511, 122, 37)
@@ -106,10 +111,13 @@ func (u *tasteLabUI) switchMode(mode uintptr) {
 	u.stop()
 	u.mode = mode
 	u.rows = nil
+	u.graded = nil
 	u.position = 0
 	u.notice = ""
 	samples := mode == labSamplesTab
 	deskShow(u.axis, samples)
+	deskShow(u.buttons[labHigh], mode == labTop)
+	deskShow(u.buttons[labMid], mode == labTop)
 	for _, id := range []uintptr{labWeights, labPrev, labNext, labOpen, labRemove, labRespond} {
 		deskShow(u.buttons[id], samples)
 	}
@@ -120,9 +128,13 @@ func (u *tasteLabUI) switchMode(mode uintptr) {
 		u.rows = labSamples(selected(u.axis), false)
 	} else {
 		left, right := "更喜欢左图", "更喜欢右图"
+		width, x := uintptr(241), uintptr(289)
 		if mode == labTop {
-			left, right = "喜欢", "不喜欢"
+			left, right = "90–100 分", "0–59 分"
+			width, x = 116, 412
 		}
+		user.NewProc("MoveWindow").Call(u.buttons[labLeft], 34, 414, width, 42, 1)
+		user.NewProc("MoveWindow").Call(u.buttons[labRight], x, 414, width, 42, 1)
 		setText(u.buttons[labLeft], left)
 		setText(u.buttons[labRight], right)
 	}
@@ -143,7 +155,7 @@ func (u *tasteLabUI) update() {
 		}
 		user.NewProc("EnableWindow").Call(u.buttons[id], on)
 	}
-	for _, id := range []uintptr{labOpen, labRemove, labRespond, labLeft, labRight, labSkip} {
+	for _, id := range []uintptr{labOpen, labRemove, labRespond, labLeft, labRight, labHigh, labMid, labSkip} {
 		enable(id, len(paths) > 0)
 	}
 	enable(labPrev, u.position > 0)
@@ -201,14 +213,14 @@ func (u *tasteLabUI) poll() {
 			u.notice = res.err.Error()
 		} else {
 			for _, card := range res.cards {
-				if it, ok := labLookup(card.Item.Path, ""); ok && !feedbackBlocked(it.digest) {
+				if it, ok := labLookup(card.Item.Path, card.digest); ok && !skipRecommendation(it.digest) {
 					u.rows = append(u.rows, it)
 				}
 			}
 			if len(u.rows) == 0 {
 				u.notice = "暂无可评测的推荐图片。"
-			} else if e := auditRecord(auditRecs(u.rows, tasteCurrent())); e != nil {
-				u.notice = e.Error()
+			} else {
+				auditPrior(u.rows, tasteCurrent(), time.Now())
 			}
 		}
 		u.update()
@@ -282,7 +294,7 @@ func (u *tasteLabUI) action(id uintptr) error {
 		u.switchMode(u.mode)
 		u.notice = "已更新，原文件未改动。"
 		return nil
-	case labLeft, labRight, labSkip:
+	case labLeft, labRight, labHigh, labMid, labSkip:
 		if u.mode == labBlind && u.position+1 < len(u.rows) {
 			other := u.rows[u.position+1]
 			if _, ok := labLookup(other.path, other.digest); !ok {
@@ -290,7 +302,7 @@ func (u *tasteLabUI) action(id uintptr) error {
 				return nil
 			}
 			if id != labSkip {
-				v := auditVote(it.score, other.score, int(id-labLeft)+1)
+				v := taste5BlindVote(it, other, int(id-labLeft)+1)
 				if v.Decisive > 0 {
 					if e := auditRecord(v); e != nil {
 						return e
@@ -300,13 +312,11 @@ func (u *tasteLabUI) action(id uintptr) error {
 			u.position += 2
 		} else if u.mode == labTop {
 			if id != labSkip {
-				rec := preferenceDay{Reviewed: 1}
-				if id == labLeft {
-					rec.Liked = 1
-				}
-				if e := auditRecord(rec); e != nil {
+				rec, low := auditGrade(it, u.graded, id)
+				if e := auditSave(rec, low); e != nil {
 					return e
 				}
+				u.graded = append(u.graded, it)
 			}
 			u.position++
 		}
@@ -361,7 +371,7 @@ func (u *tasteLabUI) paint(dc uintptr) {
 	}
 	hint := "保留部分手选样本并混入未评价候选。只统计预测有分差的二选一。"
 	if u.mode == labTop {
-		hint = "按「猜你喜欢」前 100 张逐张评测。只记录统计，跳过不计喜欢率。"
+		hint = "按你的感受给精选图分档。只用于评测，跳过不计。低分摘要本机保留 30 天。"
 	}
 	if u.notice != "" {
 		hint = u.notice
@@ -377,11 +387,20 @@ func (u *tasteLabUI) paint(dc uintptr) {
 		}
 	} else {
 		label(dc, rect{38, 147, 855, 249}, "开始评测后将隐藏评分与文件名", desk.title, ink, 1)
-		label(dc, rect{38, 237, 855, 303}, "近似重复按图片摘要或感知哈希估算，负反馈复现按已评价图片统计。", smallFont, muted, 1)
+		label(dc, rect{38, 237, 855, 303}, "低分复现指此前评为 60 分以下的图再次出现。近似重复在同轮已评图片间比较。", smallFont, muted, 1)
 	}
 	d := auditSummary(tasteCurrent(), time.Now())
-	label(dc, rect{34, 467, 864, 508}, "近 30 天    盲测一致 "+auditPct(d.Correct, d.Decisive)+"      前 100 喜欢 "+auditPct(d.Liked, d.Reviewed), boldFont, teal, 0)
-	label(dc, rect{34, 511, 731, 552}, "负反馈复现 "+auditPct(d.Reappeared, d.Recommendations)+"      近似重复 "+auditPct(d.Repeated, d.Recommendations), smallFont, ink, 0)
+	if u.mode == labTop {
+		values := []int{d.At80, d.At90, d.Below60, d.LowAgain, d.SimilarAgain}
+		for i, name := range []string{"精选 ≥80", "≥90", "低于 60", "低分复现", "近似重复"} {
+			x, y := int32(34+276*(i%3)), int32(467+44*(i/3))
+			label(dc, rect{x, y, x + 272, y + 41}, name+" "+auditRate(values[i], d.Graded), smallFont, teal, 0x8000)
+		}
+		label(dc, rect{586, 511, 734, 552}, "近 30 天", smallFont, muted, 0)
+	} else {
+		label(dc, rect{34, 467, 864, 508}, "近 30 天   ·   盲测一致率 "+auditRate(d.Correct, d.Decisive), boldFont, teal, 0x8000)
+		label(dc, rect{34, 511, 731, 552}, "同组对比   原始 AI "+auditRate(d.BaseHits, d.Paired)+"   个人审美 "+auditRate(d.ModelHits, d.Paired), smallFont, ink, 0x8000)
+	}
 }
 func tasteLabProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := lab; u != nil && h == u.h {

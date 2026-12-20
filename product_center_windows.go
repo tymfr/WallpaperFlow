@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"photo-rotator/internal/release"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ const (
 	pcInstall
 	pcHistory
 	pcFallback
+	pcSilent
 )
 
 type productUI struct {
@@ -116,8 +118,9 @@ func setupProduct(h uintptr) {
 	combo(pcFiles, nil, 0, 44, 309, 422)
 	btn(pcRestore, "恢复选定版本", 499, 304, 210)
 	btn(pcFolder, "打开备份目录", 499, 355, 210)
-	check(pcCheck, "每天检查 GitHub 正式版", p.Check, 43, 193, 319)
-	check(pcDownload, "自动下载并校验更新包", p.Download, 379, 193, 325)
+	check(pcCheck, "每天检查 GitHub 正式版", p.Check, 43, 157, 319)
+	check(pcDownload, "自动下载并校验更新包", p.Download, 379, 157, 325)
+	check(pcSilent, "退出时安装同一发行者签名的更新", p.Silent && release.Pinned(), 43, 195, 561)
 	btn(pcNow, "检查更新", 44, 311, 180)
 	btn(pcFetch, "下载并校验", 235, 311, 201)
 	btn(pcInstall, "打开安装程序", 447, 311, 256)
@@ -179,6 +182,7 @@ func productRefresh(now time.Time) {
 	enable(pcSave, product.saving == nil)
 	enable(pcCheck, networkPolicy().allows(networkUpdate, false))
 	enable(pcDownload, product.conf.Check && networkPolicy().allows(networkUpdate, false))
+	enable(pcSilent, release.Pinned() && product.conf.Download && networkPolicy().allows(networkUpdate, false))
 	enable(pcNow, product.checking == nil)
 	enable(pcFetch, product.checking == nil)
 	enable(pcInstall, product.checking == nil && product.version.Path != "")
@@ -201,7 +205,7 @@ func (u *productUI) action(id uintptr) error {
 		return openJournal()
 	case pcHealth:
 		return openHealth()
-	case pcMode, pcCap, pcInterval, pcKeep, pcCheck, pcDownload, pcLow:
+	case pcMode, pcCap, pcInterval, pcKeep, pcCheck, pcDownload, pcLow, pcSilent:
 		p.Mode = selected(u.controls[pcMode])
 		p.CacheMiB = cacheSizes[selected(u.controls[pcCap])]
 		p.LowEffects = ticked(u.controls[pcLow])
@@ -209,6 +213,8 @@ func (u *productUI) action(id uintptr) error {
 		p.Keep = backupRetention[selected(u.controls[pcKeep])]
 		p.Check = ticked(u.controls[pcCheck])
 		p.Download = p.Check && ticked(u.controls[pcDownload])
+		p.Silent = p.Download && release.Pinned() && ticked(u.controls[pcSilent])
+		setTick(u.controls[pcSilent], p.Silent)
 		setTick(u.controls[pcDownload], p.Download)
 		if err := productApply(p); err != nil {
 			return err
@@ -275,7 +281,11 @@ func (u *productUI) paint(dc uintptr) {
 		card(179, 302)
 		text("性能模式", 44, 188, 200, boldFont, ink)
 		text([]string{"仅手动分析，限制后台速度并关闭特效", "后台分析等待空闲，手动任务按设置运行", "适度限速，保留电池与全屏保护", "解除额外限速，后台任务仍遵守暂停设置"}[productMode()], 44, 218, 655, smallFont, muted)
-		text(product.diskNote, 261, 255, 202, smallFont, teal)
+		noteBusy := product.diskNote
+		if productBusy() {
+			noteBusy = tr(productBusyReason())
+		}
+		text(noteBusy, 261, 255, 202, smallFont, teal)
 		card(314, 459)
 		d := product.disk
 		text("图片缓存上限", 44, 324, 187, boldFont, ink)
@@ -301,7 +311,11 @@ func (u *productUI) paint(dc uintptr) {
 	case pcUpdate:
 		card(72, 242)
 		text("WallpaperFlow   ·   "+productVersion, 44, 89, 648, boldFont, ink)
-		studioWrap(dc, rect{44, 131, 701, 186}, tr("启用后会访问 GitHub Releases，不上传图库。安装需要确认。关闭自动检查仍可手动查询。"), muted)
+		if release.Pinned() {
+			text("GitHub Releases  ·  SHA-256", 44, 123, 650, smallFont, muted)
+		} else {
+			text("此版本未签名，安装时需手动确认。", 44, 123, 650, smallFont, muted)
+		}
 		card(256, 459)
 		text(product.updateNote, 44, 267, 658, font, teal)
 		text("安装前再次核验 SHA-256。便携版将打开下载目录。", 44, 416, 659, smallFont, muted)

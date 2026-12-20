@@ -32,17 +32,23 @@ type tasteAnswer struct {
 	Choice      int
 }
 type tasteFile struct {
-	Trend       []tasteSnapshot `json:",omitempty"`
-	TagBoost    map[string]int  `json:",omitempty"`
-	Blocked     map[string]bool `json:",omitempty"`
-	Removed     map[string]bool `json:",omitempty"`
-	Audit       preferenceAudit `json:",omitempty"`
-	Daily       []tasteAnswer   `json:",omitempty"`
-	Day         string          `json:",omitempty"`
-	Predictions [3][]int        `json:",omitempty"`
-	DailyStart  int             `json:",omitempty"`
-	Ratings     []photoRating   `json:",omitempty"`
-	Portraits   []tasteAnswer   `json:",omitempty"`
+	Profile     string               `json:",omitempty"`
+	ProfileKey  string               `json:",omitempty"`
+	Profiles    map[string]tasteFile `json:",omitempty"`
+	Reasons     map[string]int       `json:",omitempty"`
+	Weights     [8]int               `json:",omitempty"`
+	Stable      bool                 `json:",omitempty"`
+	Trend       []tasteSnapshot      `json:",omitempty"`
+	TagBoost    map[string]int       `json:",omitempty"`
+	Blocked     map[string]bool      `json:",omitempty"`
+	Removed     map[string]bool      `json:",omitempty"`
+	Audit       preferenceAudit      `json:",omitempty"`
+	Daily       []tasteAnswer        `json:",omitempty"`
+	Day         string               `json:",omitempty"`
+	Predictions [3][]int             `json:",omitempty"`
+	DailyStart  int                  `json:",omitempty"`
+	Ratings     []photoRating        `json:",omitempty"`
+	Portraits   []tasteAnswer        `json:",omitempty"`
 	Answers     []tasteAnswer
 	Feedback    []tasteVote
 }
@@ -51,6 +57,7 @@ type taste4Feature struct {
 	labels []string
 }
 type tasteModel struct {
+	memory      taste5Memory
 	axes        *taste4Book
 	features    map[string]*taste4Feature
 	splitImages map[string]bool
@@ -78,7 +85,7 @@ func tasteFor(tags []string) *tasteModel {
 	return activeTaste.Load()
 }
 func tastePortraitTrain(f tasteFile) (*tasteModel, error) {
-	only := tasteFile{Answers: f.Portraits, Blocked: f.Blocked, Removed: f.Removed}
+	only := tasteFile{Answers: f.Portraits, Reasons: f.Reasons, Stable: f.Stable, Blocked: f.Blocked, Removed: f.Removed}
 	for _, v := range f.Feedback {
 		if v.Portrait {
 			only.Feedback = append(only.Feedback, v)
@@ -92,7 +99,11 @@ func tastePortraitTrain(f tasteFile) (*tasteModel, error) {
 	if len(only.Answers)+len(only.Feedback)+len(only.Ratings) == 0 {
 		return nil, nil
 	}
-	return tasteTrain(only)
+	m, e := tasteTrain(only)
+	if e == nil {
+		taste5Learn(m)
+	}
+	return m, e
 }
 
 func tasteTop(rank, total, percent int) bool {
@@ -110,11 +121,18 @@ func tasteStart() {
 	activeTaste.Store(nil)
 	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days)+len(f.TagBoost)+len(f.Trend) == 0 {
+	if readJSON("taste.json", &f) != nil || !taste5Valid(f) || f.Profile == "" && !f.Stable && len(f.Reasons)+len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days)+len(f.TagBoost)+len(f.Trend) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {
+		if auditExpire(&f, time.Now()) {
+			m.file = f
+			if e := atomicJSON(dataPath("taste.json"), f); e != nil {
+				loadWarning = "未能清理过期评测记录，请检查本机存储。"
+			}
+		}
 		m.axes = taste4Build(f)
+		taste5Learn(m)
 		activeTaste.Store(m)
 		if portrait, e := tastePortraitTrain(f); e == nil {
 			activePortrait.Store(portrait)
@@ -172,6 +190,17 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 	}
 	if e := m.indexRatings(f.Ratings); e != nil {
 		return nil, e
+	}
+	if len(f.Reasons) > 0 {
+		// The palette fallback also generalizes to other images. Keep
+		// direct scores available but exclude localized corrections.
+		m.palettes = nil
+		m.indexPalettes(slices.DeleteFunc(slices.Clone(f.Ratings), func(r photoRating) bool { return taste5Focused(f, r) }))
+		for d, r := range m.ratings {
+			if taste5Focused(f, r) {
+				delete(m.votes, d)
+			}
+		}
 	}
 	for k, v := range m.votes {
 		if v == 0 || feedbackHeld(k) || f.Blocked[k] || f.Removed[k] || sensitivePending(k) {
@@ -259,6 +288,11 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 
 func tasteStore(f tasteFile) error { return tasteStoreProfile(f, true) }
 func tasteStoreProfile(f tasteFile, record bool) error {
+	if !taste5Valid(f) {
+		return errors.New("无效的审美档案")
+	}
+	f = taste5Prune(f)
+	auditExpire(&f, time.Now())
 	m, e := tasteTrain(f)
 	if e != nil {
 		return e
@@ -268,6 +302,7 @@ func tasteStoreProfile(f tasteFile, record bool) error {
 		return e
 	}
 	m.axes = taste4Build(f)
+	taste5Learn(m)
 	if record {
 		f.Trend = reportRecord(f, m.axes, time.Now())
 		m.file.Trend = f.Trend
@@ -329,7 +364,7 @@ func tasteVectorScore(m *tasteModel, digest string, v [512]int8, prior int) int 
 		return prior
 	}
 	delta := dot/math.Sqrt(norm) - m.midpoint
-	score := aiBound(50 + 46*math.Tanh(3*delta))
+	score := aiBound(50 + 46*math.Tanh(3*delta) + float64(taste5Local(m, v)))
 	m.mu.Lock()
 	m.scores[digest] = uint8(score)
 	m.mu.Unlock()

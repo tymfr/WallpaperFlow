@@ -24,6 +24,8 @@ const (
 )
 
 var hub struct {
+	operations, questions, topic, article                                                          uintptr
+	section                                                                                        int
 	backdrop, tint, glow, motion, fixed                                                            uintptr
 	registered                                                                                     bool
 	window, page, folder, minutes, auto, split, independent, theme, language, notice, device, mode uintptr
@@ -110,18 +112,7 @@ func setupHub(h, page uintptr) {
 	case idDisplaySettings:
 		setupDisplayHub()
 	case idHelp:
-		hubLabel("拾景   ·   WallpaperFlow     "+productVersion, 26, 22, 560, true)
-		hubLabel("本地图库、智能甄选和多屏壁纸。", 26, 59, 560, false)
-		hubLabel("使用说明", 26, 105, 160, true)
-		hubLabel("从轮换设置添加文件夹。选中屏幕可收藏，双击迷你视图返回。", 26, 141, 565, false)
-		hubLabel("快捷键", 26, 185, 170, true)
-		hubLabel(shortcutHelp(), 26, 218, 565, false)
-		hubLabel("常见问题", 26, 258, 150, true)
-		hubLabel("没有换图？检查暂停、场景、屏幕锁定和收藏筛选。", 26, 292, 565, false)
-		hubBtn(hubUpdates, "版本与更新", 26, 387, 133)
-		hubBtn(hubReport, "导出诊断", 171, 387, 131)
-		hubBtn(hubFeedback, "反馈", 314, 387, 121)
-		hubBtn(hubSettings, "数据与恢复", 447, 387, 143)
+		setupOfflineGuide()
 	case hubSettings:
 		setupDataHub()
 	case hubDaylight:
@@ -183,6 +174,10 @@ func hubAction(id uintptr) error {
 		return welcomeAction(id)
 	}
 	switch id {
+	case guideHow, guideFAQ:
+		if hub.page == idHelp {
+			showOfflineSection(int(id - guideHow))
+		}
 	case hubApply:
 		if err := hubSave(); err != nil {
 			return err
@@ -244,6 +239,8 @@ func hubProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			if err := hubAction(w & 0xffff); err != nil && h == hub.window {
 				setText(hub.notice, err.Error())
 			}
+		} else if hub.page == idHelp && w&0xffff == guideTopic && w>>16 == 1 {
+			updateOfflineArticle()
 		} else if w&0xffff == hubDisplays && w>>16 == 1 {
 			loadDisplayHub()
 		}

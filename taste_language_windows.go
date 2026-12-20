@@ -2,8 +2,8 @@ package main
 
 func init() {
 	for zh, en := range map[string]string{
-		"拾景 · 审美训练营 4.0": "WallpaperFlow · Taste training 4.0",
-		"审美训练营 4.0":      "Taste training 4.0", "只学习「%s」偏好": "Learning only %s", "优先比较模型难以取舍的图片": "Focusing on uncertain pairs", "暂无可对比的样本": "No distinct pairs available", "需要两张该维度有区别的图片，请更换候选或切换维度。": "Refresh samples or switch focus to find two different examples.", "请先在「我的审美 DNA」授权精细比例学习，并分析两张不同的单人人像。": "Enable detailed proportions in Taste DNA and analyze two distinct portraits.",
+		"拾景 · 审美训练营 5.0": "WallpaperFlow · Taste training 5.0",
+		"审美训练营 5.0":      "Taste training 5.0", "只学习「%s」偏好": "Learning only %s", "优先比较模型难以取舍的图片": "Focusing on uncertain pairs", "暂无可对比的样本": "No distinct pairs available", "需要两张该维度有区别的图片，请更换候选或切换维度。": "Refresh samples or switch focus to find two different examples.", "请先在「我的审美 DNA」授权精细比例学习，并分析两张不同的单人人像。": "Enable detailed proportions in Taste DNA and analyze two distinct portraits.",
 		"整体感觉": "Overall", "脸型轮廓": "Face shape", "眉眼": "Eyes", "五官比例": "Proportions", "神态表情": "Expression", "气质氛围": "Mood", "眼神方向": "Gaze", "下颌曲线": "Jawline", "服装": "Outfit", "摄影风格": "Photography", "色彩": "Color", "构图": "Composition", "场景": "Scene", "姿态": "Pose", "妆容": "Makeup", "发型": "Hair", "光线": "Light",
 		"拾景 · 审美训练":   "WallpaperFlow · Taste training",
 		"哪张图更适合你的桌面？": "Which would you choose for your desktop?",

@@ -44,7 +44,7 @@ func (v *viewerRating) reveal(h uintptr) {
 		v.hidden = false
 		v.redraw(h)
 	}
-	user.NewProc("SetTimer").Call(h, ratingTimer, 3600, 0)
+	user.NewProc("SetTimer").Call(h, ratingTimer, 2700, 0)
 }
 func (v *viewerRating) start(path string) {
 	*v = viewerRating{path: path}
@@ -98,6 +98,9 @@ func (v *viewerRating) save(h uintptr, reset bool) {
 			v.notice = tr("个人评分低于 60 分，已退出主动推荐")
 		} else {
 			v.notice = tr("已保存，后续推荐会参考你的评分")
+			if v.value != v.source.Original {
+				v.notice = tr("评分已保存 · 按 I 可补充原因")
+			}
 		}
 		v.source.Score = v.value
 	}
@@ -138,6 +141,10 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 			return true
 		}
 	case 0x201, 0x203:
+		if v.hidden {
+			v.reveal(h)
+			return false
+		}
 		v.reveal(h)
 		if catViewer.sequence.click(h, p) {
 			return true
@@ -301,6 +308,7 @@ func (v *viewerRating) paint(dc uintptr) {
 	label(dc, r.exit, "×", headingFont, bright, 1)
 	catViewer.frame.paint(dc)
 	catViewer.sequence.paint(dc)
+	drawViewerTools(dc)
 	if u := v.undoButton(); u.Right > 0 {
 		box(dc, u, bgc, edge, 19)
 		label(dc, u, tr("撤销评分 · Ctrl+Z"), smallFont, accent, 1)

@@ -167,7 +167,14 @@ func taste4Learn(f tasteFile, prev *taste4Book, labels func(string, map[string]t
 		}
 	}
 	for _, r := range f.Ratings {
-		vote(r.Digest, 0, taste4Vote(r))
+		if !taste5Focused(f, r) {
+			vote(r.Digest, 0, taste4Vote(r))
+		}
+	}
+	for d, axis := range f.Reasons {
+		if tagFocus(axis) {
+			vote(d, axis, -5)
+		}
 	}
 	if prev != nil {
 		for d, x := range prev.examples {

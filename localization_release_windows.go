@@ -10,6 +10,10 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.6.0", []string{"仅迁移审美档案，保留本机目录和授权。", "游戏和会议期间降低后台负载，新增异常启动恢复和离线帮助。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"2.5.0", []string{"智能整理支持虚拟分类、深度查重、画质诊断和整理阶段。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"2.4.0", []string{"私人精选、全屏对比和瀑布流图库新增框选与时间轴。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"2.3.0", []string{"个人审美 5.0 支持多套档案、近期纠偏和逐图分析。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.2.0", []string{"审美训练营和报告支持按维度学习、查看趋势和调整标签。", "任务中心支持每日增量甄选、系列优选与按审美重评。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.1.0", []string{"全屏左右切图，Ctrl+Z 撤销上次评分。", "按 Ctrl+K 查找图片、相册和功能。", "资源中心新增分析用时估算和数据库检查。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"2.0.3", []string{"工作台图片与右侧预览均支持双击全屏。", "先显示预览，后台载入原图并自动构图。", "调整评分后，精选重新排序期间仍可看图。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -93,6 +97,11 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"智能整理支持虚拟分类、深度查重、画质诊断和整理阶段。":    "Organize by category and stage, review duplicate candidates and check quality.",
+		"私人精选、全屏对比和瀑布流图库新增框选与时间轴。":      "Private picks, full-screen comparisons, gallery drag selection and timeline.",
+		"个人审美 5.0 支持多套档案、近期纠偏和逐图分析。":    "Taste 5.0 adds profiles, recent feedback and individual photo explanations.",
+		"仅迁移审美档案，保留本机目录和授权。":            "Transfer taste profiles without replacing local folders or permissions.",
+		"游戏和会议期间降低后台负载，新增异常启动恢复和离线帮助。":  "Reduce background work during games and meetings. Added startup recovery and offline help.",
 		"审美训练营和报告支持按维度学习、查看趋势和调整标签。":    "Train by dimension, review trends and adjust tags in Taste report.",
 		"任务中心支持每日增量甄选、系列优选与按审美重评。":      "Schedule daily curation, keep top photos per series, and re-evaluate past jobs.",
 		"全屏左右切图，Ctrl+Z 撤销上次评分。":         "Browse with arrow keys and undo your last rating with Ctrl+Z.",

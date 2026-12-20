@@ -77,14 +77,16 @@ func fetch(u *url.URL, dst io.Writer, limit int64) error {
 	}
 }
 
-func signedFile(path string) error {
+func signedFile(path string) error { return verifyTrust(path, 0) }
+func verifyTrust(path string, flags uint32) error {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return err
 	}
 	file := windows.WinTrustFileInfo{Size: uint32(unsafe.Sizeof(windows.WinTrustFileInfo{})), FilePath: p}
 	data := windows.WinTrustData{
-		Size: uint32(unsafe.Sizeof(windows.WinTrustData{})), UIChoice: windows.WTD_UI_NONE,
+		ProvFlags: flags,
+		Size:      uint32(unsafe.Sizeof(windows.WinTrustData{})), UIChoice: windows.WTD_UI_NONE,
 		RevocationChecks: windows.WTD_REVOKE_WHOLECHAIN, UnionChoice: windows.WTD_CHOICE_FILE,
 		StateAction: windows.WTD_STATEACTION_VERIFY, FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&file),
 	}

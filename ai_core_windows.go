@@ -303,6 +303,7 @@ func aiPickVector(digest string) (v [512]int8, ok bool) {
 }
 
 type aiAnalyzer struct {
+	lastInference                  time.Time
 	people, checkHead, skipContour bool
 	ctx                            context.Context
 	db                             *catDatabase
@@ -340,6 +341,7 @@ func (a *aiAnalyzer) beforeDecode(path string) {
 	}
 }
 func (a *aiAnalyzer) release() {
+	a.lastInference = time.Time{}
 	if a.clip != nil {
 		a.verified = false
 		a.clip.close()
@@ -358,6 +360,20 @@ func (a *aiAnalyzer) release() {
 		a.held = false
 	}
 }
+
+// Only the worker that owns the native sessions can close them. Check at
+// image boundaries, including cached rows that do not need a forward pass.
+func (a *aiAnalyzer) releaseIdle(now time.Time) {
+	if a.held && (productBusy() && aiPressureApplies(aiStatus()) || aiWaiting.Load() > 0 || !a.lastInference.IsZero() && now.Sub(a.lastInference) >= 3*time.Second) {
+		a.release()
+	}
+}
+func (a *aiAnalyzer) settle(begin time.Time) error {
+	now := time.Now()
+	a.lastInference = now
+	a.releaseIdle(now)
+	return productAIWait(a.ctx, now.Sub(begin))
+}
 func (a *aiAnalyzer) close() { a.release(); a.db.close(); dnaFlush() }
 func (a *aiAnalyzer) enter() error {
 	if !a.held {
@@ -373,6 +389,7 @@ func (a *aiAnalyzer) enter() error {
 	return a.ctx.Err()
 }
 func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, error) {
+	a.releaseIdle(time.Now())
 	var r aiResult
 	if err := a.ctx.Err(); err != nil {
 		return r, err
@@ -489,7 +506,7 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		if e = a.db.query("INSERT OR REPLACE INTO features(hash,data) VALUES(?,?)", nil, aiFeatureKey(digest), string(b)); e != nil {
 			return r, e
 		}
-		if e = productAIWait(a.ctx, time.Since(begin)); e != nil {
+		if e = a.settle(begin); e != nil {
 			return r, e
 		}
 	}
@@ -515,6 +532,7 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 }
 
 func (a *aiAnalyzer) chineseOnly(path, digest string, stamp int64) error {
+	a.releaseIdle(time.Now())
 	f, e := aiRead(a.db, digest)
 	if e != nil {
 		return e
@@ -550,5 +568,5 @@ func (a *aiAnalyzer) chineseOnly(path, digest string, stamp int64) error {
 	if e = a.db.query("INSERT OR REPLACE INTO features(hash,data) VALUES(?,?)", nil, aiFeatureKey(digest), string(b)); e != nil {
 		return e
 	}
-	return productAIWait(a.ctx, time.Since(begin))
+	return a.settle(begin)
 }

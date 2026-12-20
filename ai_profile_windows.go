@@ -61,11 +61,12 @@ func aiLearn(tags []string, change int) {
 	if c.Affinity == nil {
 		c.Affinity = map[string]int{}
 	}
+	prefix := taste5Prefix(tasteCurrent())
 	for _, t := range tags {
 		if t == "" || t == "横屏" || t == "竖屏" || t == "4K" {
 			continue
 		}
-		c.Affinity[t] = min(50, max(-50, c.Affinity[t]+change))
+		c.Affinity[prefix+t] = min(50, max(-50, c.Affinity[prefix+t]+change))
 	}
 	c.Revision++
 	aiService.dirty = true
@@ -102,7 +103,12 @@ func aiProfile() map[string]int {
 	aiService.Lock()
 	defer aiService.Unlock()
 	out := map[string]int{}
+	prefix := taste5Prefix(tasteCurrent())
 	for tag, v := range aiService.conf.Affinity {
+		if !strings.HasPrefix(tag, prefix) || prefix == "" && strings.HasPrefix(tag, "\x00") {
+			continue
+		}
+		tag = strings.TrimPrefix(tag, prefix)
 		if v != 0 {
 			out[tag] = 50 + v
 		}
@@ -115,7 +121,7 @@ func aiProfile() map[string]int {
 			if x == 0 {
 				continue
 			}
-			out[tag] = min(100, max(0, 50+aiService.conf.Affinity[tag]+x))
+			out[tag] = min(100, max(0, 50+aiService.conf.Affinity[prefix+tag]+x))
 		}
 	}
 	return out
@@ -131,10 +137,12 @@ func aiResetProfile() error {
 		return err
 	}
 	aiService.Lock()
-	defer aiService.Unlock()
 	aiService.conf.Affinity = nil
 	aiService.conf.Revision++
-	return aiWriteLocked()
+	err := aiWriteLocked()
+	aiService.Unlock()
+	taste5ClearDisplays()
+	return err
 }
 func aiInterest(tags []string, p map[string]int) int {
 	sum, count := 0, 0
@@ -150,8 +158,9 @@ func aiAffinity(tags []string) int {
 	aiService.Lock()
 	defer aiService.Unlock()
 	sum, n := 0, 0
+	prefix := taste5Prefix(tasteCurrent())
 	for _, t := range tags {
-		x := aiService.conf.Affinity[t]
+		x := aiService.conf.Affinity[prefix+t]
 		if m := tasteFor(tags); m != nil {
 			x = min(50, max(-50, x+m.tags[t]))
 		}

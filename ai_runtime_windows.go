@@ -147,12 +147,20 @@ func aiModelReady(kind string) bool {
 	return (kind == "nima" || kind == "chinese") && aiKitReady(kind)
 }
 
+func aiPressureApplies(s aiState) bool {
+	return s.Background || s.Fullscreen || activePressure.Load() == pressureMemory
+}
 func aiWaitReason(s aiState) string {
 	if sceneSuspendAI() {
 		return "场景已暂停分析"
 	}
 	if aiPrivate.Load() {
 		return "安全模式下暂停分析"
+	}
+	if aiPressureApplies(s) {
+		if reason := productBusyReason(); reason != "" {
+			return reason
+		}
 	}
 	if s.Battery {
 		var b struct {
@@ -172,7 +180,9 @@ func aiWaitReason(s aiState) string {
 			return "等待电脑空闲 1 分钟"
 		}
 	}
-	if s.Fullscreen {
+	// The regular UI timer already covers foreground checks. Only probe
+	// locally before its initial sample or in standalone analysis.
+	if s.Fullscreen && !pressureSampling.Load() {
 		front, full := foregroundRuleApp()
 		if appMatches(meetingApps, front) {
 			return "会议应用在前台，已暂停"
@@ -200,9 +210,7 @@ func (a *aiAnalyzer) wait(managed bool, progress func(string)) error {
 			reason = "已暂停"
 		}
 		if reason == "" {
-			if aiWaiting.Load() > 0 && a.held {
-				a.release()
-			}
+			a.releaseIdle(time.Now())
 			return nil
 		}
 		a.release()
@@ -349,7 +357,7 @@ func aiRuntimeTick() {
 	enabled := (aiService.conf.Auto || aiService.conf.Resume) && productMode() != 0
 	ready := !aiService.state.Running && !aiService.conf.Paused
 	aiService.Unlock()
-	if !ready || privateMode() || !catalogReady || needsSetup {
+	if !ready || privateMode() || !catalogReady || needsSetup || productBusy() {
 		return
 	}
 	if aiNewPhotos.Load() && galleryAI.task == nil {
@@ -444,6 +452,14 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 		for i, key := range keys {
 			if ctx.Err() != nil {
 				return "", ctx.Err()
+			}
+			if i%32 == 0 {
+				a.releaseIdle(time.Now())
+				if managed && productBusy() {
+					if err = a.wait(managed, progress); err != nil {
+						return "", err
+					}
+				}
 			}
 			c.mu.RLock()
 			row := c.rows[key]

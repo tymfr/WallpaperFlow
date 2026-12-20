@@ -17,6 +17,7 @@ type productResult struct {
 type productState struct {
 	conf                             productPolicy
 	nextInspect                      time.Time
+	autoInspect                      bool
 	inspecting                       chan databaseReport
 	stopInspect                      context.CancelFunc
 	report                           databaseReport
@@ -33,6 +34,7 @@ type productState struct {
 var product productState
 
 func productStart() {
+	productPressureReset()
 	privacyStart(appBase)
 	p := defaultPolicy
 	if readJSON("resources.json", &p) != nil || !p.valid() {
@@ -85,6 +87,8 @@ func productPrivate() {
 	closeSensitive()
 	closeVault()
 	closeJournal()
+	closeSpot()
+	closeOrganizer()
 	closeTaste()
 	closeHealth()
 	if h := productCenterWindow(); h != 0 {
@@ -110,10 +114,14 @@ func productStop() {
 	}
 	product = productState{}
 	performance.Store(nil)
+	productPressureReset()
 }
 func productApply(p productPolicy) error {
 	if !p.valid() {
 		return errors.New(tr("配置数值超出范围。"))
+	}
+	if !p.Download || !p.Check {
+		p.Silent = false
 	}
 	old := product.conf
 	if p == old {
@@ -229,6 +237,7 @@ func productTick() {
 		return
 	}
 	now := time.Now()
+	productPressureTick(now)
 	select {
 	case r := <-product.sizing:
 		product.sizing = nil
@@ -309,9 +318,17 @@ func productTick() {
 	if privateMode() || needsSetup {
 		return
 	}
+	if productBusy() {
+		if product.autoInspect && product.stopInspect != nil {
+			product.stopInspect()
+		}
+		productRefresh(now)
+		return
+	}
 	if now.After(product.nextInspect) && product.inspecting == nil && jobs.worker == nil && product.saving == nil && !aiStatus().Running && !vaultLocked() && productMode() != 0 {
 		if done, total, _ := catalogTaskStatus(); done >= total {
 			productInspect()
+			product.autoInspect = product.inspecting != nil
 		}
 	}
 	p := product.conf
@@ -340,6 +357,7 @@ func productInspect() {
 	ctx, cancel := context.WithCancel(product.ctx)
 	ch := make(chan databaseReport, 1)
 	base := appBase
+	product.autoInspect = false
 	product.stopInspect, product.inspecting = cancel, ch
 	go func() { defer cancel(); ch <- databaseCheck(ctx, base) }()
 }

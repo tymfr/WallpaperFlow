@@ -112,7 +112,7 @@ func (v *galleryView) paintCompare(dc uintptr, paths *[]string) {
 		}
 		*paths = append(*paths, path)
 		if img := v.thumbs.get(path); img != nil {
-			flowRound(dc, pic, 10, func() { drawGalleryImage(dc, img, pic) })
+			flowRound(dc, pic, 10, func() { drawViewerFit(dc, pic, renderSize{img.Rect.Dx(), img.Rect.Dy()}, img.Pix) })
 		}
 		label(dc, rect{b.Left + 9, b.Bottom - 42, b.Right - 109, b.Bottom - 2}, filepath.Base(it.Path), smallFont, ink, 0x8000)
 		label(dc, rect{b.Right - 109, b.Bottom - 42, b.Right - 9, b.Bottom - 2}, galleryMatchText(it), boldFont, teal, 2)

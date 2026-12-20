@@ -104,6 +104,7 @@ func importOffline(path string, password []byte) (archiveEnvelope, error) {
 }
 
 func (u *privacyUI) offline(restore bool) error {
+	only := ticked(u.controls[pvOnlyTaste])
 	pass := vaultEntry(u.controls[pvPassword])
 	defer clear(pass)
 	repeat := vaultEntry(u.controls[pvRepeat])
@@ -129,15 +130,27 @@ func (u *privacyUI) offline(restore bool) error {
 		if e != nil {
 			return e
 		}
+		if only && a.Payload.Version != portableTaste {
+			return errors.New(tr("所选文件是完整备份，请取消仅迁移审美后再恢复。"))
+		}
 		return stageRestore(appBase, a, catalogLive.Load(), product.conf.Keep, func(favs, notes int) bool {
-			if !albumConfirm(u.h, fmt.Sprintf(tr("备份含 %d 项收藏和 %d 条图片记录。将先备份当前配置，再于下次启动恢复设置及匹配的图片记录。继续吗？"), favs, notes)) || privacyView != u || privateMode() || vaultLocked() || product.saving != nil {
+			prompt := fmt.Sprintf(tr("备份含 %d 项收藏和 %d 条图片记录。将先备份当前配置，再于下次启动恢复设置及匹配的图片记录。继续吗？"), favs, notes)
+			if a.Payload.Version == portableTaste {
+				prompt = tr("仅替换所有审美档案、评分和偏好？恢复前会备份，重启后生效。")
+			}
+			if !albumConfirm(u.h, prompt) || privacyView != u || privateMode() || vaultLocked() || product.saving != nil {
 				return false
 			}
 			u.status = tr("已安排下次启动恢复。")
 			return true
 		})
 	}
-	a, e := archiveCollect(appBase, catalogLive.Load())
+	var a archiveEnvelope
+	if only {
+		a, e = collectTaste()
+	} else {
+		a, e = archiveCollect(appBase, catalogLive.Load())
+	}
 	if e != nil {
 		return e
 	}

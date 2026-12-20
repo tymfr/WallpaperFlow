@@ -438,6 +438,9 @@ func paintWelcome(dc uintptr) {
 	flowBlit(dc, 0, 0, coverW, welcomeH, preview)
 	box(dc, rect{22, 23, 155, 56}, 0x0b283e, 0x234457, 16)
 	label(dc, rect{22, 23, 155, 56}, tr("壁纸预览"), smallFont, 0x78e5d8, 1)
+	offline := rect{162, 23, 331, 56}
+	box(dc, offline, 0x0b283e, 0x234457, 16)
+	label(dc, offline, tr("本机处理 · 离线可用"), smallFont, 0x78e5d8, 1|0x8000)
 	label(dc, rect{28, 395, 330, 444}, name, desk.title, white, 0x8000)
 	label(dc, rect{28, 442, 330, 475}, desc, smallFont, white, 0x8000)
 	text := func(y int32, s string, f, color uintptr) { label(dc, rect{384, y, 866, y + 34}, s, f, color, 0x8000) }
@@ -472,7 +475,27 @@ func paintWelcome(dc uintptr) {
 	}
 	box(dc, rect{384, hintY, 866, hintY + 46}, fill, fill, 10)
 	label(dc, rect{397, hintY, 856, hintY + 46}, welcomeHint(), smallFont, fg, 0x8000)
+	if tip := welcomeFirstTip(); tip != "" {
+		y := int32(395)
+		if wizard.second {
+			y = 383
+		}
+		label(dc, rect{384, y, 866, 420}, tip, smallFont, muted, 0x8000)
+	}
 	box(dc, rect{384, 421, 866, 422}, 0xdce6ea, 0xdce6ea, 0)
+}
+
+func welcomeFirstTip() string {
+	if wizard.second {
+		if wizard.more {
+			return ""
+		}
+		return tr("首次使用可先用默认值，开始后按 Ctrl+K 查找功能。")
+	}
+	if len(wizard.dirs) == 0 {
+		return tr("首次使用可先试用示例，随时能添加自己的图片。")
+	}
+	return tr("在「设置 → 帮助与关于」查看离线说明。")
 }
 
 func drawWelcomeButton(d *drawItem) {

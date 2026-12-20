@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,8 +21,8 @@ import (
 // The UI publishes immutable policy snapshots. Catalog, curation and inference
 // workers only read these snapshots and never touch native window state.
 type productPolicy struct {
-	Mode, CacheMiB, BackupHours, Keep int
-	LowEffects, Check, Download       bool
+	Mode, CacheMiB, BackupHours, Keep   int
+	LowEffects, Check, Download, Silent bool
 }
 
 var performance atomic.Pointer[productPolicy]
@@ -46,7 +47,7 @@ func productMode() int {
 }
 func productLowEffects() bool {
 	p := performance.Load()
-	return sceneEconomyActive() || p != nil && (p.LowEffects || p.Mode == 0)
+	return productBusy() || sceneEconomyActive() || p != nil && (p.LowEffects || p.Mode == 0)
 }
 func productRenderBudget() int64 {
 	if p := performance.Load(); p != nil {
@@ -55,7 +56,7 @@ func productRenderBudget() int64 {
 	return 256 << 20
 }
 func productLimit() int32 {
-	if sceneEconomyActive() {
+	if productBusy() || sceneEconomyActive() {
 		return 2
 	}
 	if p := performance.Load(); p != nil {
@@ -179,37 +180,60 @@ func safeFolder(dir string) error {
 	}
 	return nil
 }
-func cacheFiles(dir string, models bool, visit func(os.FileInfo)) error {
+func cacheFiles(ready func() error, dir string, models bool, visit func(os.FileInfo)) error {
+	if err := ready(); err != nil {
+		return err
+	}
 	if err := safeFolder(dir); err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
 	}
-	entries, err := os.ReadDir(dir)
+	f, err := os.Open(dir)
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
-		if models && entry.IsDir() {
-			if e := cacheFiles(filepath.Join(dir, entry.Name()), false, visit); e != nil {
-				return e
+	defer f.Close()
+	for {
+		if err := ready(); err != nil {
+			return err
+		}
+		entries, err := f.ReadDir(64)
+		if err != nil && err != io.EOF {
+			return err
+		}
+		for _, entry := range entries {
+			if models && entry.IsDir() {
+				if e := cacheFiles(ready, filepath.Join(dir, entry.Name()), false, visit); e != nil {
+					return e
+				}
+				continue
 			}
-			continue
+			if !entry.Type().IsRegular() {
+				continue
+			}
+			if v, e := entry.Info(); e == nil && v.Mode().IsRegular() {
+				visit(v)
+			}
 		}
-		if !entry.Type().IsRegular() {
-			continue
-		}
-		if v, e := entry.Info(); e == nil && v.Mode().IsRegular() {
-			visit(v)
+		if err == io.EOF {
+			return nil
 		}
 	}
-	return nil
 }
 
 // Only evict content-addressed thumbnails. A removed thumbnail switches to
 // lazy decoding from its source without invalidating AI marks or user tags.
 func measureCaches(ctx context.Context, base string, budget int64, c *localCatalog) (out cacheTotals, err error) {
+	// Explicit thumbnail cleanup is a user action, not scheduled maintenance.
+	ready := ctx.Err
+	if budget > 0 {
+		ready = func() error { return waitMaintenance(ctx) }
+	}
+	if err = ready(); err != nil {
+		return
+	}
 	dir := filepath.Join(base, "thumbs-v1")
 	if err = safeFolder(base); err != nil {
 		return
@@ -219,14 +243,14 @@ func measureCaches(ctx context.Context, base string, budget int64, c *localCatal
 			out.Features += st.Size()
 		}
 	}
-	if err = cacheFiles(filepath.Join(base, "models"), true, func(v os.FileInfo) { out.Models += v.Size() }); err != nil {
+	if err = cacheFiles(ready, filepath.Join(base, "models"), true, func(v os.FileInfo) { out.Models += v.Size() }); err != nil {
 		return
 	}
-	if err = cacheFiles(filepath.Join(base, "render"), false, func(v os.FileInfo) { out.Wall += v.Size() }); err != nil {
+	if err = cacheFiles(ready, filepath.Join(base, "render"), false, func(v os.FileInfo) { out.Wall += v.Size() }); err != nil {
 		return
 	}
 	var thumbs []cachedThumb
-	err = cacheFiles(dir, false, func(v os.FileInfo) {
+	err = cacheFiles(ready, dir, false, func(v os.FileInfo) {
 		n := v.Name()
 		if len(n) != 68 || !strings.HasSuffix(n, ".jpg") || strings.Trim(n[:64], "0123456789abcdef") != "" {
 			return
@@ -256,8 +280,8 @@ func measureCaches(ctx context.Context, base string, budget int64, c *localCatal
 		if out.Thumbs+out.Wall <= budget {
 			break
 		}
-		if ctx.Err() != nil {
-			return out, ctx.Err()
+		if e := ready(); e != nil {
+			return out, e
 		}
 		if i%64 == 0 {
 			if e := safeFolder(dir); e != nil {

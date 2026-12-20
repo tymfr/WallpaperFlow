@@ -14,6 +14,7 @@ type album struct {
 	Paths       []string
 }
 type albumBook struct {
+	Stages  map[string]string `json:",omitempty"`
 	Albums  []album
 	Playing string
 }
@@ -48,7 +49,7 @@ func (b *albumBook) save(index int, a album) error {
 	if _, _, err := galleryQuery(a.Query); err != nil {
 		return err
 	}
-	next := albumBook{Albums: slices.Clone(b.Albums), Playing: b.Playing}
+	next := albumBook{Albums: slices.Clone(b.Albums), Playing: b.Playing, Stages: b.Stages}
 	for i, prior := range b.Albums {
 		if i != index && strings.EqualFold(prior.Name, a.Name) {
 			return fmt.Errorf("已存在同名相册。")
@@ -74,7 +75,7 @@ func (b *albumBook) remove(index int) error {
 	if index < 0 || index >= len(b.Albums) {
 		return fmt.Errorf("请选择相册。")
 	}
-	next := albumBook{Albums: slices.Delete(slices.Clone(b.Albums), index, index+1), Playing: b.Playing}
+	next := albumBook{Albums: slices.Delete(slices.Clone(b.Albums), index, index+1), Playing: b.Playing, Stages: b.Stages}
 	if next.Playing == b.Albums[index].Name {
 		next.Playing = ""
 	}

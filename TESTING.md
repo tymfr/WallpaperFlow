@@ -70,3 +70,7 @@ go test -race -count=1 -shuffle=on -timeout 8m ./...
 - 运行 `go test -shuffle=on -count=1 ./...`，并在有 C 编译器的环境运行 `go test -race ./...`。包含分项反馈、评测留出、比例迁移、虚拟甄选、多屏组合和损坏增量包回退用例。
 - 运行 `./release-check.ps1 -Catalog500k -Pictures 500 -Seconds 315 -EnforceTargets`。50 万条是内存数据库的合成元数据。驻留测试独立使用合成 PNG、模拟双屏及屏幕外窗口，不代表 50 万张实图分析耗时。
 - 在 Windows 10 和 11 分别传入 -RequireWindows 10 或 11。长时间驻留另加 -SevenDays。短测不能替代长测。Windows Hello 成功解锁需要在支持设备上由用户操作确认。
+
+## 2.3 至 2.6 回归
+
+使用 `go test -count=1 -timeout 5m -run '^Test(Taste5|Visual24|Spotlight|Organizer|Pressure|TransferOnly|OfflineGuide|ExitUpgrade)' .` 验证多档案切换、盲测、新查看器、私密筛选、查重样本、跨设备恢复和压力策略。配合完整 go test、竞态检测、隔离 MSI 生命周期与本机检查。连续驻留使用 `.\release-check.ps1 -SevenDays`，需测试进程持续运行七天。

@@ -25,11 +25,25 @@ var feedbackChoices = []struct {
 }
 
 type preferenceDay struct {
+	Graded, At80, At90, Below60, LowAgain, SimilarAgain                       int
+	Paired, ModelHits, BaseHits                                               int
 	Day                                                                       string
 	Correct, Decisive, Reviewed, Liked, Repeated, Reappeared, Recommendations int
 }
 type preferenceAudit struct {
 	Days []preferenceDay `json:",omitempty"`
+	Low  []auditLow      `json:",omitempty"`
+}
+
+type auditLow struct{ Day, Digest string }
+
+func (d *preferenceDay) addGrades(other preferenceDay) {
+	d.Graded += other.Graded
+	d.At80 += other.At80
+	d.At90 += other.At90
+	d.Below60 += other.Below60
+	d.LowAgain += other.LowAgain
+	d.SimilarAgain += other.SimilarAgain
 }
 
 func copyFlag(m map[string]bool, d string, on bool) map[string]bool {
@@ -170,7 +184,11 @@ func auditSummary(f tasteFile, now time.Time) preferenceDay {
 	var total preferenceDay
 	for _, d := range f.Audit.Days {
 		if d.Day >= first && d.Day <= last {
+			total.addGrades(d)
 			total.Correct += d.Correct
+			total.Paired += d.Paired
+			total.ModelHits += d.ModelHits
+			total.BaseHits += d.BaseHits
 			total.Decisive += d.Decisive
 			total.Reviewed += d.Reviewed
 			total.Liked += d.Liked

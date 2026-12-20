@@ -33,7 +33,9 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 	g.width, g.height = max(1, width), max(1, height)
 	g.zoom = min(2, max(-2, g.zoom))
 	const gap = 12
-	n := max(1, (g.width+gap)/(206+int32(g.zoom)*34+gap))
+	// A size step always changes the column count, including the
+	// minimum-width window where two pixel-width presets can round alike.
+	n := max(1, (g.width+gap)/(206+gap)-int32(g.zoom))
 	g.columns = int(n)
 	w := (g.width+gap)/n - gap
 	bottoms := make([]int32, n)
@@ -52,7 +54,9 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 		x, y := int32(col)*(w+gap), bottoms[col]
 		h := w * 9 / 16
 		if t := &items[i]; g.waterfall && len(t.group) == 0 && t.item.Width > 0 && t.item.Height > 0 {
-			h = int32(min(float64(w)*1.6, max(float64(w)*.45, float64(w)*float64(t.item.Height)/float64(t.item.Width))))
+			// Normal photos keep the exact source ratio. Extreme panoramas
+			// fit inside a bounded card so one malformed image cannot invalidate virtualization.
+			h = 2 + int32(min(2048., max(76., float64(w-6)*float64(t.item.Height)/float64(t.item.Width)+.5)))
 		}
 		h += 32
 		g.boxes[i] = rect{x, y, x + w, y + h}

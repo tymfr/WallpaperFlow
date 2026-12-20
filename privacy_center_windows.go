@@ -47,6 +47,7 @@ const (
 	pvPin
 	pvSamples
 	pvRatings
+	pvOnlyTaste
 )
 
 type privacyUI struct {
@@ -130,6 +131,7 @@ func setupPrivacy(h uintptr) {
 		u.controls[id] = formControl(h, "EDIT", "", 0x8100a0, 220, 203+int32(i)*55, 460, 36, id)
 		send(u.controls[id], 0xc5, 128, 0)
 	}
+	u.controls[pvOnlyTaste] = formControl(h, "BUTTON", tr("仅迁移审美"), 0x10003, 462, 100, 217, 32, pvOnlyTaste)
 	btn(pvExport, "保存密码备份", 64, 353, 218)
 	btn(pvImport, "从备份恢复", 292, 353, 218)
 	btn(pvBack, "返回", 520, 353, 160)
@@ -144,7 +146,7 @@ func (u *privacyUI) refresh() {
 	}
 	p := networkPolicy()
 	for id, h := range u.controls {
-		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && id > pvTransfer && id <= pvBack || u.page == pvNetwork && id == pvPin || u.page == pvData && (id == pvSamples || id == pvRatings)
+		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && (id > pvTransfer && id <= pvBack || id == pvOnlyTaste) || u.page == pvNetwork && id == pvPin || u.page == pvData && (id == pvSamples || id == pvRatings)
 		deskShow(h, show)
 		if id >= pvOverview && id <= pvData {
 			user.NewProc("InvalidateRect").Call(h, 0, 0)
@@ -183,7 +185,7 @@ func (u *privacyUI) action(id uintptr) error {
 	}
 	p := networkPolicy()
 	u.status = ""
-	if u.page == pvTransfer && id != pvExport && id != pvImport {
+	if u.page == pvTransfer && id != pvExport && id != pvImport && id != pvOnlyTaste {
 		clear(vaultEntry(u.controls[pvPassword]))
 		clear(vaultEntry(u.controls[pvRepeat]))
 	}
@@ -191,7 +193,7 @@ func (u *privacyUI) action(id uintptr) error {
 	case pvSamples:
 		return openTasteLab()
 	case pvRatings:
-		if confirm("清除全部手动评分和审美趋势？保留原始 AI 分、对比偏好和收藏。") {
+		if confirm("清除所有审美档案的手动评分、分项负反馈、评测统计和趋势？保留原始 AI 分、对比训练和收藏。") {
 			if err := clearRatingsAndTrend(); err != nil {
 				return err
 			}
@@ -201,7 +203,7 @@ func (u *privacyUI) action(id uintptr) error {
 				c.revision.Add(1)
 			}
 			refreshPanel()
-			u.status = tr("已清除手动评分。")
+			u.status = tr("所有档案的评分和评测已清除。")
 		}
 	case pvContour:
 		if confirm("清除本机加密的脸型轮廓比例？照片、评分和其他偏好将保留。") {
@@ -210,7 +212,9 @@ func (u *privacyUI) action(id uintptr) error {
 			}
 			u.status = tr("已清除本机脸型数据。")
 		}
+	case pvOnlyTaste:
 	case pvTransfer:
+		setTick(u.controls[pvOnlyTaste], false)
 		u.page = pvTransfer
 	case pvBack:
 		u.page = pvData
@@ -255,6 +259,7 @@ func (u *privacyUI) action(id uintptr) error {
 			if center != nil {
 				setTick(center.controls[pcCheck], false)
 				setTick(center.controls[pcDownload], false)
+				setTick(center.controls[pcSilent], false)
 			}
 		}
 		u.status = tr("已应用网络权限，旧授权已撤销。")
@@ -297,7 +302,7 @@ func (u *privacyUI) action(id uintptr) error {
 			return aiClearCache()
 		}
 	case pvTaste:
-		if confirm("清空审美训练、反馈与预提取样本？下次人像甄选将重新学习。") {
+		if confirm("重置所有审美档案、评分、训练、反馈、评测和人像参考数据？照片、收藏与已有备份保留。") {
 			closeTaste()
 			return aiResetProfile()
 		}
@@ -362,7 +367,11 @@ func (u *privacyUI) paint(dc uintptr) {
 		text("记录请求域名和 HTTP 状态，不保存网址参数或个人路径。", 46, 425, 672, smallFont, muted)
 	case pvTransfer:
 		text("密码备份与恢复", 62, 103, 606, boldFont, ink)
-		text("包含设置、收藏、偏好及图片记录，不含照片、私人空间或脸型轮廓。", 62, 149, 638, smallFont, muted)
+		if ticked(u.controls[pvOnlyTaste]) {
+			text("仅包含审美档案、评分与训练。不会覆盖新电脑的目录、收藏或权限。", 62, 149, 638, smallFont, muted)
+		} else {
+			text("包含设置、收藏、偏好及图片记录，不含照片、私人空间或脸型轮廓。", 62, 149, 638, smallFont, muted)
+		}
 		text("备份密码", 62, 205, 150, font, ink)
 		text("再次输入", 62, 260, 150, font, ink)
 		text("至少 8 个字符，忘记密码无法恢复。恢复时只需填写第一行。", 62, 305, 633, smallFont, muted)
@@ -466,10 +475,10 @@ func init() {
 	english["解除离线锁"] = "Unlock offline"
 	english["学习样本"] = "Samples"
 	english["清除评分"] = "Clear ratings"
-	english["已清除手动评分。"] = "Manual ratings removed."
+	english["所有档案的评分和评测已清除。"] = "Manual ratings removed."
 	english["连接失败"] = "Connection failed"
 	english["解除离线锁？仍保持完全离线，直到你另外选择联网权限。"] = "Unlock offline mode? You will remain offline until you change network permissions."
-	english["清除全部手动评分和审美趋势？保留原始 AI 分、对比偏好和收藏。"] = "Delete all manual ratings and taste trends? Original AI scores, comparisons and favorites will be kept."
+	english["清除所有审美档案的手动评分、分项负反馈、评测统计和趋势？保留原始 AI 分、对比训练和收藏。"] = "Delete ratings, reasons, evaluations and trends in all profiles? Original AI scores, comparisons and favorites will be kept."
 	english["离线已锁定，后台检查与模型下载已阻止。"] = "Offline lock is on. Background checks and model downloads are blocked."
 	english["记录请求域名和 HTTP 状态，不保存网址参数或个人路径。"] = "Only host names and HTTP results are recorded. No URL parameters or private paths."
 	english["启用 Hello"] = "Enable Hello"

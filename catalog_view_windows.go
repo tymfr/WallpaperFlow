@@ -21,6 +21,9 @@ var aiViewed struct {
 	start time.Time
 }
 var catViewer struct {
+	comparison           *viewerCompare
+	faces                []subjectBox
+	face                 int
 	window, token, image uintptr
 	canvas               catViewport
 	rating               viewerRating
@@ -217,6 +220,13 @@ func releaseCatalogViewer() {
 	catViewer.window = 0
 }
 func releaseViewerImage() {
+	if c := catViewer.comparison; c != nil {
+		close(c.stop)
+		catViewer.comparison = nil
+		user.NewProc("KillTimer").Call(catViewer.window, viewerCompareTimer)
+	}
+	catViewer.faces = nil
+	catViewer.face = 0
 	catViewer.sequence.cancelNeighbors()
 	if job := catViewer.loading; job != nil {
 		user.NewProc("KillTimer").Call(catViewer.window, viewerLoadTimer)
@@ -290,11 +300,15 @@ func paintCatalogViewer(hwnd uintptr) {
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
-	if err := drawCatalogViewer(mem); err != nil {
-		box(mem, rect{0, 0, int32(w), int32(h)}, ink, ink, 0)
-		label(mem, rect{0, 0, int32(w), int32(h)}, err.Error()+tr("，按 Esc 返回"), font, white, 1)
+	if c := catViewer.comparison; c != nil {
+		c.paint(mem)
+	} else {
+		if err := drawCatalogViewer(mem); err != nil {
+			box(mem, rect{0, 0, int32(w), int32(h)}, ink, ink, 0)
+			label(mem, rect{0, 0, int32(w), int32(h)}, err.Error()+tr("，按 Esc 返回"), font, white, 1)
+		}
+		catViewer.rating.paint(mem)
 	}
-	catViewer.rating.paint(mem)
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
 }
 
@@ -308,6 +322,9 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	}
 	if hwnd == catViewer.window && msg == wmTimer && w == viewerLoadTimer {
 		pollPhotoViewer(hwnd)
+		return 0
+	}
+	if hwnd == catViewer.window && viewerToolEvent(hwnd, msg, w, l, p) {
 		return 0
 	}
 	if hwnd == catViewer.window && catViewer.rating.event(hwnd, msg, w, p) {
@@ -327,12 +344,17 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		switch w {
 		case 27:
 			requestViewerExit(hwnd)
-		case 32:
+		case 0x6a:
 			catViewer.frame.notice = ""
 			v.reset(v.w, v.h)
 			refresh()
 		}
-	case 0x203, wmClose:
+	case 0x203:
+		if catViewer.image != 0 {
+			v.actualSize(p)
+			refresh()
+		}
+	case wmClose:
 		requestViewerExit(hwnd)
 	case 0x20a:
 		catViewer.frame.notice = ""

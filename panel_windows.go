@@ -117,6 +117,9 @@ func runPanel(mode string) error {
 		}
 		clearMarker()
 	}()
+	if recovered, err := offerRecovery(base); err != nil || recovered {
+		return err
+	}
 	s, e := readSettings()
 	if e != nil {
 		alert(fmt.Sprintf(tr("读取设置失败，将使用默认值。\n%v"), e))

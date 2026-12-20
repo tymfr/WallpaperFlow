@@ -107,7 +107,7 @@ func archiveValid(name string, b []byte) bool {
 }
 func archiveSeal(data archivePayload) (archiveEnvelope, error) {
 	raw, e := json.Marshal(data)
-	if e != nil || len(raw) > archiveMax-1024 || data.Version != 1 || data.Files["settings.json"] == nil {
+	if e != nil || len(raw) > archiveMax-1024 || !(data.Version == 1 && data.Files["settings.json"] != nil || validTastePayload(data)) {
 		return archiveEnvelope{}, errors.New("备份为空、过大或版本不受支持。")
 	}
 	for name, b := range data.Files {
@@ -261,8 +261,15 @@ func applyScheduledRestore(base string) error {
 	if e != nil {
 		return e
 	}
+	onlyTaste := a.Payload.Version == portableTaste
+	if onlyTaste {
+		a.Payload.Files, e = matchingTasteFiles(base, a.Payload)
+		if e != nil {
+			return e
+		}
+	}
 	var db *catDatabase
-	if _, err := os.Stat(filepath.Join(base, "catalog.sqlite3")); err == nil {
+	if _, err := os.Stat(filepath.Join(base, "catalog.sqlite3")); !onlyTaste && err == nil {
 		db, e = openCatDatabase(filepath.Join(base, "catalog.sqlite3"))
 		if e != nil {
 			return e
@@ -286,7 +293,7 @@ func applyScheduledRestore(base string) error {
 				return e
 			}
 		}
-	} else if !os.IsNotExist(err) {
+	} else if !onlyTaste && !os.IsNotExist(err) {
 		return err
 	}
 	type prior struct {
@@ -309,6 +316,9 @@ func applyScheduledRestore(base string) error {
 	for _, name := range archiveFiles {
 		path := filepath.Join(base, name)
 		b := a.Payload.Files[name]
+		if onlyTaste && b == nil {
+			continue
+		}
 		old, err := privacyReadFile(path)
 		if err != nil && !os.IsNotExist(err) {
 			return errors.Join(err, undo())

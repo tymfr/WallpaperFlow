@@ -48,9 +48,9 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	selected := i == gallery.pick || v.sel.paths[t.item.Path]
 	color, edge := uintptr(white), uintptr(0xdce6ea)
 	if selected {
-		color, edge = pale, teal
+		color, edge = flowMix(white, galleryAccent(), 32), galleryAccent()
 	} else if i == v.hover {
-		edge = teal
+		edge = galleryAccent()
 	}
 	box(dc, b, color, edge, 13)
 	pic := rect{b.Left + 3, b.Top + 3, b.Right - 3, b.Bottom - 31}
@@ -66,7 +66,11 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 		}
 		*paths = append(*paths, path)
 		if img := v.thumbs.get(path); img != nil {
-			drawGalleryImage(dc, img, r)
+			if v.grid.waterfall && len(t.group) == 0 {
+				drawViewerFit(dc, r, renderSize{img.Rect.Dx(), img.Rect.Dy()}, img.Pix)
+			} else {
+				drawGalleryImage(dc, img, r)
+			}
 		} else {
 			icon := "\ueb9f"
 			if item.Broken {
@@ -76,7 +80,7 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 		}
 	}
 	if len(t.group) == 0 {
-		if i == v.hover && flowMotion() {
+		if i == v.hover && flowMotion() && !v.grid.waterfall {
 			pic = flowInset(pic, -5)
 		}
 		draw(t.item, pic)
@@ -111,7 +115,7 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	}
 	fg := uintptr(ink)
 	if selected {
-		fg = teal
+		fg = galleryAccent()
 	}
 	label(dc, rect{b.Left + 11, b.Bottom - 31, b.Right - 9, b.Bottom - 1}, name, smallFont, fg, 0x8000)
 	if i == v.hover || i == gallery.pick {
@@ -159,9 +163,10 @@ func paintGallery(hwnd uintptr) {
 	box(mem, rect{0, 0, v.width, v.height}, white, white, 0)
 	right := v.width - gallerySide
 	label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
-	box(mem, rect{0, 58, right, v.height - 43}, bg, bg, 0)
+	tint := flowMix(bg, galleryAccent(), 15)
+	box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
 	label(mem, rect{18, 61, 175, 103}, "我的图库", desk.title, ink, 0)
-	label(mem, rect{133, 61, right - 358, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
+	label(mem, rect{133, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
 	if len(gallery.tiles) == 0 {
 		y := v.height / 2
 		label(mem, rect{0, y - 42, right, y}, "暂无匹配图片", desk.title, ink, 1)
@@ -178,6 +183,7 @@ func paintGallery(hwnd uintptr) {
 			for i := start; i < min(end, len(gallery.tiles)); i++ {
 				v.drawTile(mem, i, &paths)
 			}
+			v.dragOutline(mem)
 		}
 		gdi.NewProc("RestoreDC").Call(mem, state)
 	}
@@ -198,7 +204,7 @@ func paintGallery(hwnd uintptr) {
 			box(mem, rect{x, y, v.width - 18, y + 1}, 0xdce6ea, 0xdce6ea, 0)
 		}
 		label(mem, rect{x, 318, v.width - 14, 344}, "标签用逗号分隔", smallFont, muted, 0)
-		label(mem, rect{x, v.height - 45, v.width - 14, v.height - 6}, "Ctrl 多选   ·   Shift 连选   ·   右键更多", smallFont, muted, 0x8000)
+		label(mem, rect{x, v.height - 45, v.width - 14, v.height - 6}, "拖动框选 · Ctrl 多选 · 右键批量操作", smallFont, muted, 0x8000)
 	}
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
 }

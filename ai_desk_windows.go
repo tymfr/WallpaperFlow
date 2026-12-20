@@ -91,6 +91,7 @@ const (
 	adDNA
 	adLab
 	adReport
+	adProfiles
 )
 
 var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "图片甄选"}
@@ -228,9 +229,10 @@ func setupStudio(h uintptr, find studioQuery) {
 	}
 	btn(adNeutral, "偏好反馈 ▾", 724, 550, 115, 33)
 	btn(adDislike, "不感兴趣", 847, 550, 115, 33)
-	btn(adReport, "审美报告", 380, 14, 154, 39)
-	btn(adLab, "样本与评测", 548, 14, 178, 39)
-	btn(adDNA, "我的审美 DNA", 742, 14, 202, 39)
+	btn(adProfiles, "审美档案", 350, 14, 135, 39)
+	btn(adReport, "审美报告", 494, 14, 135, 39)
+	btn(adLab, "样本与评测", 638, 14, 147, 39)
+	btn(adDNA, "我的审美 DNA", 794, 14, 164, 39)
 	btn(adTrain, "审美训练营", 205, 495, 183, 40)
 	btn(adPortrait, "人像专训", 400, 495, 156, 40)
 	btn(adSample, "更换样本", 691, 103, 124, 33)
@@ -727,6 +729,8 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		closeAIDesk()
+	case adProfiles:
+		return openTaste5("")
 	case adReport:
 		return openReport()
 	case adLab:
@@ -902,7 +906,7 @@ func (u *studioUI) action(id uintptr) error {
 			return singleScreen(flowSlot(), path)
 		}
 	case adReset:
-		if albumConfirm(u.h, tr("重置 AI 审美偏好？")) && studio == u {
+		if albumConfirm(u.h, tr("重置所有审美档案？将清除档案、评分、训练、偏好、评测和人像参考数据。原图与收藏保留。")) && studio == u {
 			if err := aiResetProfile(); err != nil {
 				return err
 			}

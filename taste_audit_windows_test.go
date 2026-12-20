@@ -163,9 +163,18 @@ func TestTasteLabNative(t *testing.T) {
 	if len(lab.rows) == 0 {
 		t.Fatal(lab.notice)
 	}
+	if stats := auditSummary(tasteCurrent(), time.Now()); stats.Graded+stats.Recommendations != 0 {
+		t.Fatal("opening a batch counted as feedback")
+	}
 	send(h, wmCommand, labLeft, 0)
 	if auditSummary(tasteCurrent(), time.Now()).Liked != 1 {
 		t.Fatal("review")
+	}
+	for _, id := range []uintptr{labHigh, labMid, labRight, labSkip} {
+		send(h, wmCommand, id, 0)
+	}
+	if stats := auditSummary(tasteCurrent(), time.Now()); stats.Graded != 4 || stats.At80 != 2 || stats.At90 != 1 || stats.Below60 != 1 || len(lab.graded) != 4 {
+		t.Fatal("grade controls or denominator", stats, lab.notice)
 	}
 	closeTasteLab()
 	if auditHold.Load() != nil || tasteLabWindow() != 0 {
