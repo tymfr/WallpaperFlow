@@ -60,3 +60,9 @@ go test -race -count=1 -shuffle=on -timeout 8m ./...
 ## 个人审美模型 2.0
 
 `go test -count=1 -run '^Test(Mesh|DNA)' -v .` 检查几何质量、多个偏好组、分项反馈、加密存储、旧版升级、关闭清除、排序、甄选和原生人像专训控件。WF_CROP_FIXTURE 可指定公开 NASA astronaut PNG，运行 YuNet 和 478 点实际推理测试。测试在临时配置目录中完成。转换数值校验见 [模型说明](tools/models/README.md)。
+
+## 2.0.0 发布前验证
+
+- 运行 `go test -shuffle=on -count=1 ./...`，并在有 C 编译器的环境运行 `go test -race ./...`。包含分项反馈、评测留出、比例迁移、虚拟甄选、多屏组合和损坏增量包回退用例。
+- 运行 `./release-check.ps1 -Catalog500k -Pictures 500 -Seconds 315 -EnforceTargets`。50 万条是内存数据库的合成元数据。驻留测试独立使用合成 PNG、模拟双屏及屏幕外窗口，不代表 50 万张实图分析耗时。
+- 在 Windows 10 和 11 分别传入 -RequireWindows 10 或 11。长时间驻留另加 -SevenDays。短测不能替代长测。Windows Hello 成功解锁需要在支持设备上由用户操作确认。

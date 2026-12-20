@@ -18,7 +18,7 @@ var meshVerified = sync.OnceValue(func() bool {
 	return fmt.Sprintf("%x", sha256.Sum256(meshModel)) == "d7de5cfbe64f77c605c4cdf0b8ec4d086d181b8062c4ab9a9f917f8d6a85c0c2"
 })
 
-type meshShape [4][4]uint8
+type meshShape [6][4]uint8
 
 const meshSide = 256
 
@@ -121,5 +121,31 @@ func meshRatios(p [478 * 3]float32, presence float32) (empty meshShape) {
 			shape[i][j] = uint8(math.Round(a * 50))
 		}
 	}
+	// Eyes and jaw are optional: obscured irises must not invalidate
+	// geometry elsewhere. Project iris centers into a roll-aligned frame.
+	put := func(axis int, v [4]float64) {
+		var bins [4]uint8
+		for j, x := range v {
+			if !(x >= 0 && x <= 1.5) {
+				return
+			}
+			bins[j] = uint8(math.Round(x * 50))
+		}
+		shape[axis] = bins
+	}
+	iris := func(center, outer, inner, upper, lower int) (float64, float64) {
+		span := along(inner) - along(outer)
+		aperture := height(lower) - height(upper)
+		if span <= 0 || aperture < eye*.12 {
+			return -1, -1
+		}
+		return (along(center) - along(outer)) / span, (height(center) - height(upper)) / aperture
+	}
+	lx, ly := iris(468, 33, 133, 159, 145)
+	rx, ry := iris(473, 362, 263, 386, 374)
+	if math.Abs(lx-rx) < .36 && math.Abs(ly-ry) < .38 && max(lx, rx, ly, ry) <= 1 {
+		put(4, [4]float64{lx, ly, rx, ry})
+	}
+	put(5, [4]float64{dist(150, 379) / width, dist(149, 378) / width, dist(176, 400) / width, (dist(172, 152) + dist(397, 152)) / (2 * width)})
 	return shape
 }

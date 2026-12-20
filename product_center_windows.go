@@ -119,7 +119,7 @@ func setupProduct(h uintptr) {
 	btn(pcFetch, "下载并校验", 235, 311, 201)
 	btn(pcInstall, "打开安装程序", 447, 311, 256)
 	btn(pcHistory, "离线更新与版本记录", 44, 371, 275)
-	btn(pcFallback, "打开已验证的旧版（隔离）", 334, 371, 369)
+	btn(pcFallback, "一键回退 · 隔离运行上一版", 334, 371, 369)
 	productArchives()
 	u.layout()
 	productMeasure(false)
@@ -238,7 +238,7 @@ func (u *productUI) action(id uintptr) error {
 	case pcInstall:
 		return launchGithubUpdate(u.h, product.version)
 	case pcFallback:
-		return openFallback()
+		return rollbackAction()
 	case pcHistory:
 		return openRelease()
 	}

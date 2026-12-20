@@ -28,6 +28,7 @@ const (
 	jSave
 	jStart
 	jTab
+	jMix = jTab + 50
 )
 
 var journalRegistered bool
@@ -111,6 +112,7 @@ func setupJournal(h uintptr) {
 	if e := readJSON(journalArchiveFile, &u.book); e != nil {
 		u.book = journalBook{}
 	}
+	btn(jMix, u.book.Mix.caption(), 238, 14, 180, 38)
 	u.book.Issues = u.book.Issues[:min(len(u.book.Issues), journalKeep)]
 	if len(u.book.Issues) > 0 && u.book.Issues[0].Date == time.Now().Format(time.DateOnly) && len(journalPage(u.book.Issues[0], jCover)) > 0 {
 		u.choices()
@@ -137,6 +139,8 @@ func (u *journalUI) generate(again bool) {
 		prev = u.book.Issues[0]
 	}
 	req := journalMakeRequest(time.Now(), prev)
+	req.mix = u.book.Mix
+	req.recent = u.book.recent(req.at.Format(time.DateOnly))
 	u.paths = nil
 	u.covers = [2]deskPreview{}
 	u.info = ""
@@ -349,6 +353,8 @@ func (u *journalUI) action(id uintptr) error {
 	case id == jDate:
 		u.date = selected(u.controls[jDate])
 		u.openPage(u.section)
+	case id == jMix:
+		return u.adjustMix()
 	case id == jSwitch:
 		u.generate(true)
 	case id >= jTab && id < jTab+jPageCount:

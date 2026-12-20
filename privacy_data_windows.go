@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -185,6 +186,14 @@ func privacyLogText() string {
 		state := "已阻止"
 		if event.Allowed {
 			state = "已授权"
+		}
+		if event.Host != "" {
+			res := fmt.Sprintf("HTTP %d", event.Status)
+			if event.Status == 0 {
+				res = tr("连接失败")
+			}
+			lines = append(lines, event.At.Local().Format(time.DateTime)+"   "+event.Host+"   "+tr(what)+"   "+res)
+			continue
 		}
 		lines = append(lines, event.At.Local().Format(time.DateTime)+"     GitHub     "+tr(what)+"     "+tr(state))
 	}

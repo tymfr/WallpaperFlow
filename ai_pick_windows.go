@@ -33,9 +33,12 @@ var pickWeights = [7]int{30, 15, 15, 10, 10, 10, 10}
 
 func (s jobSpec) aiEnabled() bool { return s.AI != pickOff && s.Approval == "" }
 func (s jobSpec) pickRanked() bool {
-	return s.Approval == "" && (s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
+	return s.Approval == "" && (s.Virtual || s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
 }
 func (s jobSpec) title() string {
+	if s.Virtual {
+		return tr("虚拟甄选")
+	}
 	if s.AI != pickOff {
 		return "AI · " + tr(s.Kind)
 	}
@@ -86,6 +89,11 @@ func (r *jobRecord) setPickResult(a aiResult, s jobSpec) {
 }
 func (r *jobRecord) scorePick(s jobSpec) {
 	p := r.AI
+	if feedbackBlocked(r.Digest) {
+		r.Reason, r.Error = resultReject, "已屏蔽推荐"
+		p.Score = 0
+		return
+	}
 	if s.AI == pickPortrait && (portraitRisk(r.Source.Path, p.Tags) || strings.Contains(r.Quality.Notes, "水印")) {
 		r.Reason = resultReject
 		r.Error = "疑似水印、证件或文档"
@@ -327,6 +335,7 @@ func (e *jobEngine) selectAI() error {
 		groups.db = d
 	}
 	chosen := 0
+	virtualSeen := map[string]bool{}
 	e.stats.Total += len(paths)
 	for _, path := range paths {
 		if err := e.awaitAI(); err != nil {
@@ -349,6 +358,8 @@ func (e *jobEngine) selectAI() error {
 			}
 		}
 		switch {
+		case e.spec.Virtual && virtualSeen[r.Digest]:
+			r.Reason = resultDuplicate
 		case chosen >= limit:
 			r.Reason, r.Error = resultReject, pickQuota
 		case r.Similar != "":
@@ -358,6 +369,9 @@ func (e *jobEngine) selectAI() error {
 			if err == nil && r.Reason != resultReject {
 				if e.spec.Series {
 					groups.keepSeries(r)
+				}
+				if e.spec.Virtual {
+					virtualSeen[r.Digest] = true
 				}
 				chosen++
 			}
@@ -449,7 +463,7 @@ func pickAlbumPaths(ctx context.Context, base, id string) ([]string, error) {
 		if r.Target.Path != "" {
 			path = r.Target.Path
 		}
-		if path == "" || vaultHidden(path) || vaultHidden(r.Source.Path) || sensitivePending(r.Digest) || !privacyLocalPath(path) || seen[catKey(path)] {
+		if feedbackBlocked(r.Digest) || path == "" || vaultHidden(path) || vaultHidden(r.Source.Path) || sensitivePending(r.Digest) || !privacyLocalPath(path) || seen[catKey(path)] {
 			return
 		}
 		seen[catKey(path)] = true

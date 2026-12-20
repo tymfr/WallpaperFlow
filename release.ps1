@@ -4,7 +4,9 @@ param(
  [uri]$TimestampServer,
  [uri]$FeedURL,
  [switch]$ValidateOnly,
- [string]$Notes='全屏查看、个人评分与本地审美学习，横图交由系统显示，竖图保留完整画面。'
+ [switch]$RequireSignature,
+ [string]$DeltaFrom,
+ [string]$Notes='个人审美 3.0、盲测评估、私人精选、虚拟甄选、隐私与多屏体验升级。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -15,6 +17,7 @@ try {
  if ($source -notmatch 'const productVersion = "([0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[0-9]+)?)"'){throw 'Set a valid productVersion in release_windows.go'}
  $version=$Matches[1]
  if ([Text.Encoding]::UTF8.GetByteCount($Notes) -gt 160) {throw 'Notes too long'}
+ if($RequireSignature -and (!$CertificateThumbprint -or !$TimestampServer)){throw 'Signed release requires a trusted certificate and timestamp URL'}
  $cert=$null
  if ($CertificateThumbprint) {
   if($CertificateThumbprint -notmatch '^[0-9a-f]{40}$'){throw 'Invalid certificate thumbprint'}
@@ -93,9 +96,19 @@ try {
   go test -tags packaged -count=1 -timeout 55s -v -run '^TestPackaged(Preview|Binary)$' .
   if($LASTEXITCODE -ne 0){throw 'Packaged preview test failed'}
  } finally { $env:WF_RELEASE_STAGE=$priorStage }
+ $deltaName="WallpaperFlow-$version-x64.wfdiff"
+ if($DeltaFrom){
+  $prev=Get-Content -Raw -LiteralPath (Join-Path $DeltaFrom 'WallpaperFlow.json') | ConvertFrom-Json
+  if($prev.Version -notmatch '^\d+\.\d+\.\d+(-beta\.\d+)?$' -or $prev.File -ne "WallpaperFlow-$($prev.Version)-x64.msi"){throw 'Invalid delta base'}
+  $prevMSI=Join-Path $DeltaFrom $prev.File
+  if((Get-FileHash -LiteralPath $prevMSI).Hash -ne $prev.SHA256){throw 'Invalid delta base digest'}
+  go run ./cmd/delta $prevMSI $msi (Join-Path $stage $deltaName)
+  if($LASTEXITCODE){throw 'Incremental update test failed'}
+ }
  if($ValidateOnly){Write-Host "Validation passed for $version. Distribution files unchanged.";return}
  $out=Join-Path $PSScriptRoot 'dist'
  [void][IO.Directory]::CreateDirectory($out)
+ if(Test-Path -LiteralPath (Join-Path $stage $deltaName)){Copy-Item -LiteralPath (Join-Path $stage $deltaName) -Destination (Join-Path $out $deltaName) -Force}
  foreach ($file in 'PhotoRotator.exe','PhotoRotator.scr','WallpaperFlow-portable.zip',$msiName,'WallpaperFlow.json'){
   Copy-Item -LiteralPath (Join-Path $stage $file) -Destination (Join-Path $out $file) -Force
   Get-Item -LiteralPath (Join-Path $out $file) | Select-Object FullName,Length

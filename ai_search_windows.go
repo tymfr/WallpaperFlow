@@ -133,6 +133,9 @@ func aiMakeCard(r *catalogRow, interest int) aiCard {
 	v.Personal = interest
 	v.Tags = slices.Clone(r.AutoTags)
 	var reasons []string
+	if reason := feedbackExplain(r); reason != "" {
+		reasons = append(reasons, reason)
+	}
 	if _, why := dnaAdjustment(r.Digest, r.AutoTags); why != "" {
 		reasons = append(reasons, why)
 	}
@@ -173,6 +176,10 @@ type aiHit struct {
 }
 
 func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
+	auditTop := mode == "audit100"
+	if auditTop {
+		mode = "like"
+	}
 	if aiPrivate.Load() {
 		return nil, errors.New("安全模式已暂停 AI。")
 	}
@@ -258,7 +265,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		r, fav := *row, c.favorites[key]
 		c.mu.RUnlock()
-		if sensitivePending(r.Digest) || mode == "portrait" && (r.HealthMark || portraitRisk(r.Path, r.AutoTags) || portraitRisk(r.Path, r.Tags)) {
+		if feedbackBlocked(r.Digest) || sensitivePending(r.Digest) || mode == "portrait" && (r.HealthMark || portraitRisk(r.Path, r.AutoTags) || portraitRisk(r.Path, r.Tags)) {
 			continue
 		}
 		p := tasteInterest(tasteFor(r.AutoTags), db, r.Digest, aiInterest(r.AutoTags, weights))
@@ -351,6 +358,9 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 	if mode == "like" || mode == "daily" {
 		hits = portraitMix(hits, func(h aiHit) int { return h.match }, func(h aiHit) int { return h.fresh }, func(h *aiHit, source int) { h.source = source })
 	}
+	if auditTop {
+		hits = hits[:min(100, len(hits))]
+	}
 	if mode == "best" {
 		var err error
 		hits, err = aiBest(ctx, db, hits)
@@ -382,7 +392,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 		}
 		c.mu.RLock()
 		r := c.rows[hit.key]
-		if r == nil || r.AI == nil || r.Digest != hit.digest {
+		if r == nil || r.AI == nil || r.Digest != hit.digest || feedbackBlocked(hit.digest) {
 			c.mu.RUnlock()
 			continue
 		}

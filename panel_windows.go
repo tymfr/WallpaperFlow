@@ -110,6 +110,13 @@ func runPanel(mode string) error {
 	loadAppearance()
 	logEvent(base, "INFO", "start")
 	defer logEvent(base, "INFO", "exit")
+	clearMarker := sessionMarker(base)
+	defer func() {
+		if fault := recover(); fault != nil {
+			panic(fault)
+		}
+		clearMarker()
+	}()
 	s, e := readSettings()
 	if e != nil {
 		alert(fmt.Sprintf(tr("读取设置失败，将使用默认值。\n%v"), e))

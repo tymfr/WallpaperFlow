@@ -89,6 +89,7 @@ const (
 	adSample
 	adSampleDefault
 	adDNA
+	adLab
 )
 
 var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "图片甄选"}
@@ -96,7 +97,7 @@ var studioIcons = []string{"\ue734", "\ue8a9", "\ue721", "\ue77b", "\ue768", "\u
 var studioModes = []string{"daily", "like", "explore", "score", "elite", "top100", "best", "S+", "S", "A", "B", "C", "D", "best5", "best20", "portrait"}
 var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "95–100", "90–94", "80–89", "70–79", "60–69", "< 60", "前 5%", "前 20%", "我的人像精选"}
 var studioRotation = []string{"按原规则播放", "每日精选", "猜你喜欢", "探索发现"}
-var studioPairs = []string{"关闭智能搭配", "同色系", "同主题", "同风格", "昼夜呼应", "情绪一致", "智能构图", "同系列 · 不同构图", "同主题 · 不同场景", "色彩和谐", "主屏人像 · 副屏风景", "主屏收藏 · 副屏探索"}
+var studioPairs = []string{"关闭智能搭配", "同色系", "同主题", "同风格", "昼夜呼应", "情绪一致", "智能构图", "同系列 · 不同构图", "同主题 · 不同场景", "色彩和谐", "主屏人像 · 副屏风景", "主屏收藏 · 副屏探索", "多屏统一色调"}
 var studioAxes = []string{"内容主体", "艺术风格", "情绪氛围", "时间季节", "色彩风格", "桌面用途", "图片质量", "个人偏好"}
 
 type studioResult struct {
@@ -220,8 +221,9 @@ func setupStudio(h uintptr, find studioQuery) {
 	for i, s := range []string{"找相似", "看原图", "非常喜欢", "减少此类推荐", "收藏", "设为壁纸"} {
 		btn(adSimilar+uintptr(i), s, 724+int32(i%2)*123, 436+int32(i/2)*38, 115, 33)
 	}
-	btn(adNeutral, "一般", 724, 550, 115, 33)
+	btn(adNeutral, "偏好反馈 ▾", 724, 550, 115, 33)
 	btn(adDislike, "不感兴趣", 847, 550, 115, 33)
+	btn(adLab, "我的审美 · 评测", 493, 14, 232, 39)
 	btn(adDNA, "我的审美 DNA", 742, 14, 202, 39)
 	btn(adTrain, "审美训练 · 20 轮", 205, 495, 183, 40)
 	btn(adPortrait, "人像专训", 400, 495, 156, 40)
@@ -627,6 +629,8 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		closeAIDesk()
+	case adLab:
+		return openTasteLab()
 	case adDNA:
 		return openDNA()
 	case adTrain, adPortrait:
@@ -765,9 +769,19 @@ func (u *studioUI) action(id uintptr) error {
 		case adView:
 			return viewPhoto(path)
 		case adMore, adLess, adNeutral, adDislike:
-			level := map[uintptr]int{adMore: 2, adLess: -1, adDislike: -2, adNeutral: 0}[id]
-			if err := tasteFeedback(path, level); err != nil {
+			level := map[uintptr]int{adMore: 2, adLess: -1, adDislike: -2}[id]
+			if id == adNeutral {
+				var ok bool
+				level, ok = feedbackMenu(u.h)
+				if !ok || studio != u || privateMode() {
+					return nil
+				}
+			}
+			if err := recordFeedback(path, level); err != nil {
 				return err
+			}
+			if level == feedbackNever {
+				u.query(u.mode, u.param)
 			}
 			u.notice = tr("已更新偏好，下次推荐时生效。")
 		case adFav:

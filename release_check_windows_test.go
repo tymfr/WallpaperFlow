@@ -71,7 +71,15 @@ func releaseReport(t *testing.T, m map[string]any) {
 // Exercise the full index schema and query path in SQLite's in-memory DB.
 // This does not synthesize a misleading disk-throughput or image decode rate.
 func TestReleaseCatalogScale(t *testing.T) {
-	const n = 100000
+	releaseCatalogRows(t, 100000)
+}
+
+func TestReleaseCatalog500k(t *testing.T) {
+	releaseCatalogRows(t, 500000)
+}
+
+func releaseCatalogRows(t *testing.T, n int) {
+	t.Helper()
 	db, err := openCatDatabase(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -136,6 +144,9 @@ func TestReleaseCatalogScale(t *testing.T) {
 		"insertMs": written.Sub(started).Milliseconds(), "readMs": read.Sub(written).Milliseconds(), "indexMs": indexed.Sub(read).Milliseconds(),
 		"rankMs": sorted.Sub(indexed).Milliseconds(), "filterMs": time.Since(sorted).Milliseconds(), "sample": releaseSampleNow(t),
 	})
+	runtime.KeepAlive(&c)
+	runtime.KeepAlive(items)
+	runtime.KeepAlive(filtered)
 }
 
 func releaseMonitorScale(t *testing.T, h uintptr) (uint32, int) {
@@ -167,6 +178,37 @@ func releaseCheckLayout(t *testing.T, h uintptr) {
 		if c == 0 || child.Left < r.Left || child.Right > r.Right || child.Top < r.Top || child.Bottom > r.Bottom || child.Right <= child.Left || child.Bottom <= child.Top {
 			t.Fatalf("button %d outside panel %+v %+v", id, child, r)
 		}
+	}
+}
+
+// Render the real dashboard into a private bitmap, never showing a
+// window or taking a screenshot of the user's desktop.
+func releaseDashboardBytes(t *testing.T) uint64 {
+	t.Helper()
+	dc, _, _ := user.NewProc("GetDC").Call(mainWindow)
+	defer user.NewProc("ReleaseDC").Call(mainWindow, dc)
+	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
+	defer gdi.NewProc("DeleteDC").Call(mem)
+	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, panelW, panelH)
+	defer gdi.NewProc("DeleteObject").Call(bmp)
+	if dc == 0 || mem == 0 || bmp == 0 {
+		t.Fatal("offscreen bitmap allocation failed")
+	}
+	prior, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
+	defer gdi.NewProc("SelectObject").Call(mem, prior)
+	desk.settings = false
+	deadline := time.Now().Add(8 * time.Second)
+	var peak uint64
+	for {
+		paintDashboard(mem)
+		peak = max(peak, releaseSampleNow(t).WorkingSet)
+		if len(desk.previews[0].pixels) > 0 && len(flowDecoders) == 0 {
+			return peak
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("synthetic preview unavailable")
+		}
+		time.Sleep(30 * time.Millisecond)
 	}
 }
 
@@ -334,12 +376,24 @@ func TestReleaseResidence(t *testing.T) {
 	}
 	syncCatalog()
 	serviceTick()
+	panelPeak := releaseDashboardBytes(t)
+	flowEvent(0x18, 0, 0)
+	if len(desk.previews[0].pixels) != 0 || len(flow.queue[0].pixels) != 0 || len(glass.frame) > 0 {
+		t.Fatal("preview retained after hiding")
+	}
+	waitUntil := time.Now().Add(10 * time.Second)
+	for panelReclaiming.Load() {
+		if time.Now().After(waitUntil) {
+			t.Fatal("tray reclamation stalled")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	start := releaseSampleNow(t)
 	last := start
 	beat := start.At
 	lastRotation := start.At
 	rotations := 0
-	var maxWorking uint64
+	maxWorking := start.WorkingSet
 	var samples int
 	peakHandles := start.Handles
 	for time.Since(start.At) < duration {
@@ -380,7 +434,7 @@ func TestReleaseResidence(t *testing.T) {
 	maxWorking = max(maxWorking, end.WorkingSet)
 	elapsed := end.At.Sub(start.At)
 	releaseReport(t, map[string]any{
-		"kind": "residence", "seconds": elapsed.Seconds(), "writes": writes, "items": len(catalogItems()), "first": start, "last": end,
+		"kind": "residence", "dashboardSampleBytes": panelPeak, "seconds": elapsed.Seconds(), "writes": writes, "items": len(catalogItems()), "first": start, "last": end,
 		"cpuPercent": cpuPercent(elapsed, end.CPU100ns-start.CPU100ns, runtime.NumCPU()), "peakSampleBytes": maxWorking, "peakSampleHandles": peakHandles,
 		"processors": runtime.NumCPU(), "samples": samples, "rotations": rotations, "tasks": len(jobs.List),
 	})

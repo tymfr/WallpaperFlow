@@ -124,6 +124,7 @@ func tasteWindow() uintptr {
 	return 0
 }
 func closeTaste() {
+	closeTasteLab()
 	closeDNA()
 	if h := tasteWindow(); h != 0 {
 		user.NewProc("DestroyWindow").Call(h)
@@ -174,7 +175,7 @@ func (u *tasteUI) axis() int {
 	if !u.portrait() {
 		return 0
 	}
-	return max(0, min(focusMood, selected(u.focus)))
+	return max(0, min(focusJaw, selected(u.focus)))
 }
 func (u *tasteUI) training() tasteFile {
 	f := tasteCurrent()
@@ -211,7 +212,7 @@ func (u *tasteUI) action(id uintptr) error {
 	case trainFocus:
 		// Keep the visible pair if the user chooses a reason after looking.
 		u.photos = candidatesByFocus(u.portrait(), u.axis())
-		if u.pair[0].digest != "" && (!detailFocus(u.axis()) || meshAvailable(u.pair[0].digest) && meshAvailable(u.pair[1].digest)) {
+		if u.pair[0].digest != "" && (!detailFocus(u.axis()) || meshEligible(u.pair[0].digest, u.axis()) && meshEligible(u.pair[1].digest, u.axis())) {
 			u.redraw()
 			return nil
 		}
@@ -316,7 +317,7 @@ func (u *tasteUI) paint(dc uintptr) {
 	}
 	if u.portrait() && detailFocus(u.axis()) {
 		if u.pair[0].digest == "" && n < limit {
-			note = "请先在「我的审美 DNA」开启 2.0 并分析图库，至少需要两张可用的单人人像。"
+			note = "请先在「我的审美 DNA」开启 3.0 并分析图库，至少需要两张可用的单人人像。"
 		} else {
 			note = "只学习" + focusNames[u.axis()] + "偏好   ·   " + agreement(f.Predictions[1])
 		}

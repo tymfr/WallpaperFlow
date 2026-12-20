@@ -156,6 +156,20 @@ func (v *viewerRating) event(h uintptr, msg uint32, w uintptr, p point) bool {
 		if w == 27 || w == 32 {
 			return false
 		}
+		if w == 'B' && v.ready && !privateMode() {
+			before := v.path
+			if level, ok := feedbackMenu(h); ok && v.path == before && catViewer.window == h && !privateMode() {
+				if e := recordFeedback(v.path, level); e != nil {
+					v.notice = e.Error()
+				} else {
+					v.notice = "已保存偏好反馈"
+					v.edited = true
+				}
+			}
+			v.reveal(h)
+			v.redraw(h)
+			return true
+		}
 		if w == 'F' {
 			viewerToggleFit()
 			v.reveal(h)
@@ -272,7 +286,7 @@ func (v *viewerRating) paint(dc uintptr) {
 	box(dc, rect{pos - 8, mid - 8, pos + 9, mid + 9}, bright, accent, 9)
 	info := v.notice
 	if info == "" {
-		info = tr("拖动或键入评分  ·  回车保存  ·  H 隐藏  ·  Esc 返回")
+		info = tr("拖动或键入评分  ·  回车保存  ·  B 偏好反馈  ·  H 隐藏")
 		if v.changed() {
 			info = tr("未保存 · 回车保存，Esc 放弃并返回")
 		}
@@ -286,7 +300,7 @@ func init() {
 	for zh, en := range map[string]string{
 		"铺满屏幕": "Fill", "我的评分": "My score", "保存评分": "Save", "恢复原分": "Reset", "评分已保存": "Saved", "已恢复原分": "Original restored",
 		"已保存，后续推荐会参考你的评分":                      "Saved for future recommendations",
-		"拖动或键入评分  ·  回车保存  ·  H 隐藏  ·  Esc 返回": "Drag or type   ·   Enter to save   ·   H to hide   ·   Esc to return",
+		"拖动或键入评分  ·  回车保存  ·  B 偏好反馈  ·  H 隐藏": "Drag or type   ·   Enter to save   ·   B feedback   ·   H to hide",
 		"未保存 · 回车保存，Esc 放弃并返回":                 "Unsaved   ·   Enter to save   ·   Esc to discard",
 		"暂时无法评分": "Rating unavailable", "暂无可评分的图库记录": "No indexed photo available for rating",
 		"图片已变化，请重新打开": "Photo changed. Open it again.", "保存失败，请重试": "Could not save. Try again.",

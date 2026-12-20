@@ -414,3 +414,15 @@ func (u *studioUI) paintEditor(dc uintptr) {
 	label(dc, rect{205, 430, 664, 462}, tr("手动标签"), boldFont, ink, 0)
 	label(dc, rect{205, 523, 664, 551}, tr("模型与启发式评分仅供参考。"), smallFont, muted, 0)
 }
+
+func init() {
+	for zh, en := range map[string]string{
+		"自然妆": "Natural makeup", "精致妆": "Polished makeup", "淡妆": "Light makeup", "长发": "Long hair", "短发": "Short hair", "盘发": "Updo", "披发": "Hair down", "马尾": "Ponytail", "汉服": "Hanfu", "旗袍": "Qipao", "时装": "Fashion", "休闲装": "Casual wear", "西装": "Suit", "礼服": "Formal wear", "电影感": "Cinematic", "环境人像": "Environmental portrait", "特写": "Close-up", "写真": "Portrait shoot", "古典": "Classical", "温柔": "Gentle", "冷淡": "Austere", "文艺": "Artistic",
+		"我的审美 · 评测": "Taste review", "样本与评测": "Review", "偏好反馈 ▾": "Feedback ▾",
+		"代表图片": "Examples", "盲测对比": "Blind pairs", "前 100 评测": "Top 100", "手选参考": "References", "已移出样本": "Removed examples", "永不推荐": "Blocked items", "开始评测": "Start review", "清空统计": "Reset totals", "更喜欢左图": "Prefer left", "更喜欢右图": "Prefer right",
+		"恢复参考": "Restore", "恢复推荐": "Unblock", "移出参考样本": "Remove example",
+		"永远不要推荐": "Never recommend", "喜欢人物，不喜欢这张照片": "Like the portrait style, dislike this shot", "喜欢构图，不喜欢人物风格": "Like the composition, dislike the portrait style",
+	} {
+		english[zh] = en
+	}
+}

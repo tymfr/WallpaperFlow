@@ -21,7 +21,8 @@ const (
 var errOffline = errors.New("当前为完全离线模式，请在隐私中心调整网络权限，或使用离线文件。")
 
 type privacyPolicy struct {
-	Mode                       int // 0 offline, 1 ask every time, 2 individual permissions
+	Pinned                     bool `json:",omitempty"`
+	Mode                       int  // 0 offline, 1 ask every time, 2 individual permissions
 	Models, Updates, Automatic bool
 	Days                       int
 }
@@ -29,6 +30,8 @@ type privacyEvent struct {
 	At      time.Time
 	Purpose int
 	Allowed bool
+	Host    string `json:",omitempty"`
+	Status  int    `json:",omitempty"`
 }
 type networkPermit struct {
 	purpose int
@@ -49,10 +52,10 @@ var netGate struct {
 
 func defaultPrivacy() privacyPolicy { return privacyPolicy{Days: 7} }
 func (p privacyPolicy) valid() bool {
-	return p.Mode >= 0 && p.Mode < 3 && slices.Contains([]int{1, 7, 30}, p.Days)
+	return (!p.Pinned || p.Mode == 0) && p.Mode >= 0 && p.Mode < 3 && slices.Contains([]int{1, 7, 30}, p.Days)
 }
 func (p privacyPolicy) allows(kind int, manual bool) bool {
-	if kind != networkModel && kind != networkUpdate {
+	if p.Pinned || kind != networkModel && kind != networkUpdate {
 		return false
 	}
 	if p.Mode == 1 {
@@ -99,12 +102,16 @@ func persistAuditLocked() error {
 	}
 	return atomicJSON(filepath.Join(netGate.base, "privacy-audit.json"), netGate.events)
 }
-func privacySave(p privacyPolicy) error {
+func privacySave(p privacyPolicy) error { return saveNetworkPolicy(p, false) }
+func saveNetworkPolicy(p privacyPolicy, unlock bool) error {
 	if !p.valid() {
 		return errors.New("无效隐私选项")
 	}
 	netGate.Lock()
 	defer netGate.Unlock()
+	if netGate.prefs.Pinned && !p.Pinned && !unlock {
+		return errOffline
+	}
 	if p.Mode != 2 {
 		p.Models = false
 		p.Updates = false
@@ -151,7 +158,7 @@ func issuePermit(purpose int, manual bool, confirm func() bool) (networkPermit, 
 	netGate.Lock()
 	defer netGate.Unlock()
 	allowed = allowed && netGate.ctx != nil && p == netGate.prefs
-	netGate.events = append(netGate.events, privacyEvent{time.Now(), purpose, allowed})
+	netGate.events = append(netGate.events, privacyEvent{At: time.Now(), Purpose: purpose, Allowed: allowed})
 	trimAuditLocked()
 	if err := persistAuditLocked(); err != nil {
 		return networkPermit{}, err
@@ -193,7 +200,15 @@ func networkFirstRequest(kind int, addr string) bool {
 			return false
 		}
 		version, _, ok := strings.Cut(v, "/")
-		return ok && len(version) <= 13 && strings.Trim(version, "0123456789.") == "" && strings.Count(version, ".") == 2 && v == version+"/WallpaperFlow-"+version+"-x64.msi"
+		if !ok {
+			return false
+		}
+		for _, field := range strings.Split(version, ".") {
+			if field == "" {
+				return false
+			}
+		}
+		return len(version) <= 13 && strings.Trim(version, "0123456789.") == "" && strings.Count(version, ".") == 2 && (v == version+"/WallpaperFlow-"+version+"-x64.msi" || v == version+"/WallpaperFlow-"+version+"-x64.wfdiff")
 	}
 	return false
 }
@@ -238,12 +253,29 @@ func privateRoundTrip(rt http.RoundTripper, r *http.Request) (*http.Response, er
 		return nil, errOffline
 	}
 	resp, e := rt.RoundTrip(req)
+	code := 0
+	if resp != nil {
+		code = resp.StatusCode
+	}
+	auditRequest(grant, r.URL.Hostname(), code)
 	if e != nil {
 		end()
 		return nil, e
 	}
 	resp.Body = &privacyStream{resp.Body, end}
 	return resp, nil
+}
+
+// Never persist request URLs, headers, redirects or query strings.
+func auditRequest(g networkPermit, host string, status int) {
+	netGate.Lock()
+	defer netGate.Unlock()
+	if g.epoch != netGate.epoch || netGate.ctx == nil {
+		return
+	}
+	netGate.events = append(netGate.events, privacyEvent{At: time.Now(), Purpose: g.purpose, Allowed: true, Host: host, Status: status})
+	trimAuditLocked()
+	_ = persistAuditLocked()
 }
 func privacyClearAudit() error {
 	netGate.Lock()

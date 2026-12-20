@@ -315,7 +315,7 @@ func (s *renderService) prepareMonitor(path string, m monitor, opt RenderOptions
 			return path, nil
 		}
 	}
-	return s.prepareFile(path, size, opt, framingSetting{})
+	return s.prepareFile(path, size, opt, framingSetting{}, m)
 }
 
 func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
@@ -336,12 +336,15 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 	defer func() { src.close() }()
 	canvas := renderSize{int(all.Right - all.Left), int(all.Bottom - all.Top)}
 	var frame subjectFrame
-	var layout []subjectBox
+	var layout, work []subjectBox
 	if j.opt.Subject {
 		layout = subjectScreens(all, j.screens)
+		for _, mon := range j.screens {
+			work = append(work, monitorSubjectArea(mon))
+		}
 	}
 	for i, m := range j.screens {
-		key := sha256.Sum256([]byte(fmt.Sprintf("span-v4|%s|%d|%d|%v|%v|%d|%v|%t", path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout, j.opt.Portrait)))
+		key := sha256.Sum256([]byte(fmt.Sprintf("span-v5|%v|%s|%d|%d|%v|%v|%d|%v|%t", work, path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout, j.opt.Portrait)))
 		name := filepath.Join(s.dir, fmt.Sprintf("wall-%x.jpg", key[:16]))
 		if stat, e := os.Stat(name); e == nil && stat.Mode().IsRegular() && stat.Size() > 0 {
 			out[i] = name
@@ -359,7 +362,7 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 					frame = fitSingleScreen(src.size, canvas, layout)
 				} else {
 					analysis := analyzeSubject(path, src)
-					frame = frameSubjects(src.size, canvas, analysis, layout)
+					frame = frameWithWork(src.size, canvas, analysis, layout, work)
 				}
 			} else {
 				frame.from, frame.to = renderLayout(src.size, canvas, "fill")
@@ -397,7 +400,7 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 	return out, nil
 }
 
-func (s *renderService) prepareFile(path string, size renderSize, opt RenderOptions, frame framingSetting) (string, error) {
+func (s *renderService) prepareFile(path string, size renderSize, opt RenderOptions, frame framingSetting, screens ...monitor) (string, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", err
@@ -406,6 +409,11 @@ func (s *renderService) prepareFile(path string, size renderSize, opt RenderOpti
 		return "", fmt.Errorf("图片路径指向目录")
 	}
 	mode := opt.Mode
+	var safe subjectBox
+	if opt.Mode == "subject" && len(screens) > 0 {
+		safe = monitorSubjectArea(screens[0])
+		mode += fmt.Sprint("work-v1", safe)
+	}
 	if frame.Mode != "" {
 		mode = fmt.Sprintf("custom|%v", frame)
 	}
@@ -416,7 +424,7 @@ func (s *renderService) prepareFile(path string, size renderSize, opt RenderOpti
 		os.Chtimes(name, now, now)
 		return name, nil
 	}
-	b, err := renderCompose(path, size, opt, frame)
+	b, err := renderCompose(path, size, opt, frame, safe)
 	if err != nil {
 		return "", err
 	}

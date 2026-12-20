@@ -130,7 +130,7 @@ func jobRulesKey(s jobSpec, screens []renderSize) string {
 	b, _ := json.Marshal(s)
 	key := fmt.Sprintf("q2-%s-%v", b, screens)
 	if s.aiEnabled() {
-		key += fmt.Sprintf("-ai2-%d-%t", aiVersion, aiModelReady("nima"))
+		key += fmt.Sprintf("-ai3-%d-%t", aiVersion, aiModelReady("nima"))
 		if s.AI == pickPortrait {
 			key += "-head1"
 		}
@@ -328,6 +328,10 @@ func (e *jobEngine) inspect(path string, r *jobRecord) error {
 	return nil
 }
 func (e *jobEngine) publish(r *jobRecord) error {
+	if e.spec.aiEnabled() && feedbackBlocked(r.Digest) {
+		r.Reason, r.Error = resultReject, "已屏蔽推荐"
+		return nil
+	}
 	if vaultHidden(r.Source.Path) || !privacyLocalPath(r.Source.Path) || e.dest != "" && !privacyLocalPath(e.dest) || sensitivePending(r.Digest) {
 		r.Reason = resultReject
 		r.Error = "私密或待复核图片"
@@ -382,6 +386,7 @@ func (e *jobEngine) record(r jobRecord, err error) error {
 		e.stats.Message = err.Error()
 		e.stats.Failed++
 	}
+	e.stats.Breakdown.add(r)
 	switch r.Reason {
 	case resultDuplicate:
 		e.stats.Duplicate++
@@ -399,7 +404,7 @@ type jobEntry struct {
 }
 
 func (e *jobEngine) collect() ([]jobEntry, error) {
-	if !privacyLocalPath(e.spec.Source) || e.spec.Kind == jobCuration && !privacyLocalPath(e.spec.Destination) {
+	if !privacyLocalPath(e.spec.Source) || e.spec.Kind == jobCuration && !e.spec.Virtual && !privacyLocalPath(e.spec.Destination) {
 		return nil, errors.New("请选择本机非同步文件夹。")
 	}
 	src, err := filepath.EvalSymlinks(e.spec.Source)
@@ -410,7 +415,7 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 		return nil, errors.New("来源目录不可用")
 	}
 	var destInfo os.FileInfo
-	if e.spec.Kind == jobCuration {
+	if e.spec.Kind == jobCuration && !e.spec.Virtual {
 		parent, err := filepath.EvalSymlinks(filepath.Dir(e.spec.Destination))
 		if err != nil {
 			return nil, err
@@ -488,7 +493,7 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			return nil
 		}
 		if d.IsDir() {
-			if !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+			if e.spec.Virtual && strings.EqualFold(d.Name(), "甄选") || !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
 				return fs.SkipDir
 			}
 			if destInfo != nil {
@@ -571,10 +576,13 @@ func (e *jobEngine) run() (jobStats, error) {
 			e.stats.Rejected++
 			continue
 		}
+		if err == nil && e.spec.aiEnabled() && feedbackBlocked(r.Digest) {
+			r.Reason, r.Error = resultReject, "已屏蔽推荐"
+		}
 		if err == nil && r.Reason == resultCandidate && !best {
 			err = e.publish(&r)
 		}
-		if err == nil && e.stats.Skipped != old && e.spec.Auto && !best {
+		if err == nil && e.stats.Skipped != old && e.spec.Auto && !best && !e.spec.Virtual {
 			// Watch events may be caused by our own writes. A no-op pass
 			// should not persist a second report for every unchanged image.
 			e.stats.Scanned++
@@ -701,5 +709,9 @@ func managedJob(ctx context.Context, w *jobWork, base string, s jobSpec, screens
 	for _, v := range excluded {
 		e.excluded[catKey(v)] = true
 	}
-	return e.run()
+	stats, err := e.run()
+	if err == nil && s.Virtual && stats.Review > 0 {
+		w.virtual, err = virtualPickPaths(ctx, d, w.id)
+	}
+	return stats, err
 }

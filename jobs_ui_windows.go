@@ -60,6 +60,8 @@ const (
 )
 
 var jobView struct {
+	breakdown                                                                   uintptr
+	virtual                                                                     uintptr
 	level, maxPicks, series                                                     uintptr
 	ai, aiHelp                                                                  uintptr
 	criteria                                                                    [7]uintptr
@@ -170,7 +172,8 @@ func setupJobs(h uintptr) {
 	btn(jDefaults, "恢复权重", 619, 146, 137)
 	jobView.flat = check("跳过近纯色", 22, 193, 158)
 	jobView.best = check("相似组优先最高分", 193, 193, 219)
-	jobView.review = check("先复核，再复制", 432, 193, 280)
+	jobView.review = check("先复核，再复制", 421, 193, 156)
+	jobView.virtual = check("仅建虚拟相册", 590, 193, 166)
 	label("甄选强度", 22, 235, 90)
 	jobView.level = combo(jLevel, pickLevels, 117, 231, 120)
 	label("上限（0 不限）", 250, 235, 127)
@@ -191,7 +194,7 @@ func setupJobs(h uintptr) {
 	jobView.watches = combo(jWatchList, nil, 22, 438, 450)
 	btn(jWatch, "启用监听", 484, 434, 132)
 	btn(jUnwatch, "停止监听", 627, 434, 129)
-	makeControl("STATIC", "复制目标始终为首个已保存壁纸目录的“甄选”子目录。\r\n模板仅保存评分和筛选条件。", 0x80, 22, 512, 529, 61, 0)
+	makeControl("STATIC", "虚拟相册不复制文件。图库外照片绑定目录后可见。\r\n模板仅保存评分和筛选条件。", 0x80, 22, 512, 529, 61, 0)
 	btn(jRun, "加入任务队列", 565, 520, 191)
 	page = 2
 	jobView.heading = head("", 22, 70, 734)
@@ -208,7 +211,7 @@ func setupJobs(h uintptr) {
 	btn(jApprove, "复制所选", 307, 512, 115)
 	btn(jApproveAll, "通过全部待复核", 430, 512, 162)
 	btn(jSavePick, "保存虚拟相册", 600, 512, 156)
-	label("补选和去选仅更新待复核名单。开启自动学习后，AI 会参考你的选择。", 22, 558, 734)
+	jobView.breakdown = label("", 22, 558, 734)
 	loadJobSpec(jobs.Defaults)
 	resetJobMenus()
 	jobPage(0)
@@ -260,7 +263,8 @@ func loadJobSpec(spec jobSpec) {
 	}
 	setTick(jobView.flat, spec.SkipFlat)
 	setTick(jobView.best, spec.Quality.Best)
-	setTick(jobView.review, spec.Quality.Review)
+	setTick(jobView.review, spec.Quality.Review && !spec.Virtual)
+	setTick(jobView.virtual, spec.Virtual)
 	setText(jobView.cutoff, strconv.Itoa(spec.Quality.Minimum))
 	for i, h := range jobView.weights {
 		setText(h, strconv.Itoa(spec.Quality.Weights[i]))
@@ -269,7 +273,8 @@ func loadJobSpec(spec jobSpec) {
 func readJobSpec() (jobSpec, error) {
 	spec := jobSpec{AI: selected(jobView.ai), Source: strings.Trim(editText(jobView.src), "\""), Destination: curatedDir(current.Directories), Full: selected(jobView.mode) == 1, SkipFlat: ticked(jobView.flat), Rule: selected(jobView.rule), Kind: []string{jobCuration, jobQuality, jobDuplicates}[selected(jobView.kind)]}
 	spec.Quality.Best = ticked(jobView.best)
-	spec.Quality.Review = ticked(jobView.review)
+	spec.Virtual = ticked(jobView.virtual)
+	spec.Quality.Review = ticked(jobView.review) || spec.Virtual
 	var err error
 	spec.Selectivity = selected(jobView.level)
 	spec.Series = ticked(jobView.series)
@@ -426,6 +431,7 @@ func showJobReport() error {
 	}
 	setText(jobView.pageLabel, fmt.Sprintf(tr("%d / %d   共 %d 项"), jobView.offset+1, max(1, (count+pageSize-1)/pageSize), count))
 	setText(jobView.heading, tr(j.Spec.Kind)+" · "+tr(j.State)+"    "+j.Spec.Source)
+	setText(jobView.breakdown, j.reportSummary())
 	jobListSet(jobView.report, lines, 0)
 	jobReportDetail()
 	jobPage(2)

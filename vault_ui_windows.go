@@ -62,12 +62,15 @@ const (
 	vaultRemove
 	vaultList
 	vaultEncryptButton
+	vaultPrivateHello
 )
 const vaultClass = "WallpaperFlowPrivateAccess"
 
 var vaultRegistered bool
 
 type vaultDialog struct {
+	busy                                                                       bool
+	privateButton                                                              uintptr
 	page                                                                       int
 	window, password, confirm, note, hello, auto, session, tray, gallery, list uintptr
 	hotkey                                                                     keyRow
@@ -159,6 +162,10 @@ func setupVaultDialog(h uintptr, page int, key []byte) {
 		btn(vaultExportButton, "解密另存", 499, 318, 150)
 		btn(vaultReveal, "取消隐藏", 307, 411, 148)
 		btn(vaultRemove, "删除加密副本", 467, 411, 182)
+		d.privateButton = btn(vaultPrivateHello, "启用 Hello", 154, 411, 145)
+		if cfg.Passport.ID != "" {
+			setText(d.privateButton, tr("停用 Hello"))
+		}
 		d.reload(0)
 	case vaultSettings:
 		d.hello = tick("允许使用 Windows Hello", 28, 75, 319, cfg.Hello)
@@ -177,7 +184,7 @@ func setupVaultDialog(h uintptr, page int, key []byte) {
 		d.hotkey = keyRow{formCombo(h, 28, 245, 260, items(modifiers), 0), formCombo(h, 310, 245, 137, items(primaryKeys), 0)}
 		d.hotkey.selectKey(cfg.Key)
 		labelAt("快捷保护会切换安全壁纸、关闭预览并锁定。普通锁定继续轮换公开图片。", 28, 292, 634, smallFont)
-		labelAt("私密相册每次都需单独输入访问密码。", 28, 325, 634, smallFont)
+		labelAt("私密相册可在密码验证后另行启用 Hello。", 28, 325, 634, smallFont)
 		if !vaultState.registered {
 			setText(d.note, tr("快捷保护未注册，请启用快捷键或更换组合。"))
 		}
@@ -209,6 +216,8 @@ func setupVaultDialog(h uintptr, page int, key []byte) {
 			labelAt("请再次输入", 28, 181, 634, font)
 			d.confirm = edit(218)
 			labelAt("验证信息仅在本机保存，请妥善保管密码。", 28, 282, 634, smallFont)
+		} else if page == vaultPrivate && cfg.Passport.ID != "" {
+			btn(vaultPrivateHello, "Windows Hello", 28, 196, 220)
 		} else if cfg.Hello && page != vaultPrivate && page != vaultDisable {
 			btn(vaultHelloButton, "Windows Hello", 28, 196, 220)
 		}
@@ -295,8 +304,13 @@ func (d *vaultDialog) authorize(hello bool) error {
 		}
 		cfg.Private, cfg.Access = vaultCredential{}, vaultCredential{}
 		cfg.Hello = false
+		oldPassport := cfg.Passport.ID
+		cfg.Passport = passportWrap{}
 		if e := vaultSave(cfg); e != nil {
 			return e
+		}
+		if oldPassport != "" {
+			_ = passportWithKey(d.window, oldPassport, false, true, nil)
 		}
 		closeVault()
 		return nil
@@ -345,8 +359,11 @@ func (d *vaultDialog) action(id uintptr) error {
 		closeVault()
 		return nil
 	}
-	if d.verifying != nil {
+	if d.verifying != nil || d.busy {
 		return nil
+	}
+	if id == vaultPrivateHello {
+		return d.privateHello()
 	}
 	if id == 1 {
 		id = vaultOK

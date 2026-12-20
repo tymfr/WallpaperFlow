@@ -27,6 +27,9 @@ func (v *galleryView) hit(p point) (int, uintptr) {
 	i := v.grid.hit(point{p.X - galleryLeft, p.Y - galleryTop})
 	if i >= 0 && (i == v.hover || i == gallery.pick) {
 		b := v.bounds(i)
+		if matchBadge(b).contains(p) && len(gallery.tiles[i].group) == 0 {
+			return i, gQuickRating
+		}
 		for j, a := range galleryQuickActions {
 			if galleryQuickRect(b, j).contains(p) {
 				return i, a.id
@@ -73,6 +76,9 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 		}
 	}
 	if len(t.group) == 0 {
+		if i == v.hover && flowMotion() {
+			pic = flowInset(pic, -5)
+		}
 		draw(t.item, pic)
 	} else {
 		w := (pic.Right - pic.Left) / int32(len(t.group))
@@ -109,6 +115,11 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	}
 	label(dc, rect{b.Left + 11, b.Bottom - 31, b.Right - 9, b.Bottom - 1}, name, smallFont, fg, 0x8000)
 	if i == v.hover || i == gallery.pick {
+		if len(t.group) == 0 {
+			badge := matchBadge(b)
+			box(dc, badge, studioNavy, studioNavy, 14)
+			label(dc, badge, galleryMatchText(t.item), smallFont, studioTeal, 1)
+		}
 		for j, a := range galleryQuickActions {
 			r := galleryQuickRect(b, j)
 			icon, fill, fg := a.icon, uintptr(0x162532), uintptr(0xf6fcff)
@@ -150,7 +161,7 @@ func paintGallery(hwnd uintptr) {
 	label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
 	box(mem, rect{0, 58, right, v.height - 43}, bg, bg, 0)
 	label(mem, rect{18, 61, 175, 103}, "我的图库", desk.title, ink, 0)
-	label(mem, rect{133, 61, right - 240, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
+	label(mem, rect{133, 61, right - 358, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
 	if len(gallery.tiles) == 0 {
 		y := v.height / 2
 		label(mem, rect{0, y - 42, right, y}, "暂无匹配图片", desk.title, ink, 1)
@@ -160,9 +171,13 @@ func paintGallery(hwnd uintptr) {
 	if !privateMode() {
 		state, _, _ := gdi.NewProc("SaveDC").Call(mem)
 		gdi.NewProc("IntersectClipRect").Call(mem, 0, galleryTop, uintptr(right), uintptr(galleryTop+v.grid.height))
-		start, end := v.grid.visible()
-		for i := start; i < min(end, len(gallery.tiles)); i++ {
-			v.drawTile(mem, i, &paths)
+		if len(v.compare) > 0 {
+			v.paintCompare(mem, &paths)
+		} else {
+			start, end := v.grid.visible()
+			for i := start; i < min(end, len(gallery.tiles)); i++ {
+				v.drawTile(mem, i, &paths)
+			}
 		}
 		gdi.NewProc("RestoreDC").Call(mem, state)
 	}

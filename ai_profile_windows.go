@@ -49,7 +49,7 @@ func aiCacheKey() string {
 	aiService.Lock()
 	v := aiService.conf.Revision
 	aiService.Unlock()
-	return fmt.Sprintf("ai-v%d-%t-%d", aiVersion, aiModelReady("nima"), v)
+	return fmt.Sprintf("ai-style3-v%d-%t-%d", aiVersion, aiModelReady("nima"), v)
 }
 func aiLearn(tags []string, change int) {
 	if change == 0 || len(tags) == 0 || !portraitRecord(tags, change, false) {
@@ -362,7 +362,7 @@ func aiPairChoice(mode, slot int, chosen, shown photoSet, paths []string) int {
 			continue
 		}
 		it := c.rows[catKey(p)]
-		if it == nil || it.Broken {
+		if it == nil || it.Broken || feedbackBlocked(it.Digest) {
 			continue
 		}
 		if it.Digest != "" && slices.ContainsFunc(chosen, func(other string) bool {
@@ -374,7 +374,7 @@ func aiPairChoice(mode, slot int, chosen, shown photoSet, paths []string) int {
 		}) {
 			continue
 		}
-		if score := aiPairScore(mode, slot, len(chosen), first, it); score > value {
+		if score := pairGroupScore(mode, slot, chosen, c, first, it); score > value {
 			value, best = score, i
 		}
 		if value == 100 {
@@ -400,8 +400,13 @@ func aiRank(mode, path, day string, score, interest, plays int) int {
 func aiOrder(paths []string) []string {
 	mode := aiPlayingMode()
 	c := catalogLive.Load()
-	if mode == "" || c == nil || len(paths) < 2 {
+	if mode == "" || c == nil {
 		return paths
+	}
+	if len(tasteCurrent().Blocked) > 0 {
+		c.mu.RLock()
+		paths = slices.DeleteFunc(slices.Clone(paths), func(p string) bool { r := c.rows[catKey(p)]; return r != nil && feedbackBlocked(r.Digest) })
+		c.mu.RUnlock()
 	}
 	weights := aiProfile()
 	day := time.Now().Format(time.DateOnly)
@@ -430,12 +435,13 @@ func aiOrder(paths []string) []string {
 	if mode == "daily" || mode == "like" {
 		rank = portraitMix(rank, func(r ranked) int { return r.match }, func(r ranked) int { return r.fresh }, nil)
 	}
-	if mode == "daily" {
-		rank = rank[:min(len(rank), max(20, screenCount()*2))]
-	}
+
 	out := make([]string, len(rank))
 	for i, it := range rank {
 		out[i] = it.path
+	}
+	if mode == "daily" {
+		return dailyPrivateOrder(out)
 	}
 	return out
 }

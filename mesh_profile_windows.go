@@ -13,11 +13,25 @@ const (
 	focusBalance
 	focusExpression
 	focusMood
+	focusGaze
+	focusJaw
 )
 
-var focusNames = []string{"整体感觉", "脸型轮廓", "眉眼", "五官比例", "神态表情", "气质氛围"}
+var focusNames = []string{"整体感觉", "脸型轮廓", "眉眼", "五官比例", "神态表情", "气质氛围", "眼神方向", "下颌曲线"}
 
-func detailFocus(f int) bool { return f >= focusContour && f <= focusExpression }
+func detailFocus(f int) bool { return f >= focusContour && f <= focusJaw && f != focusMood }
+func axisFocus(i int) int {
+	if i >= 4 {
+		return i + 2
+	}
+	return i + 1
+}
+func focusAxis(i int) int {
+	if i > focusMood {
+		return i - 2
+	}
+	return i - 1
+}
 
 type meshCluster struct {
 	center [4]float64
@@ -25,14 +39,14 @@ type meshCluster struct {
 }
 type meshModes []meshCluster
 type meshProfile struct {
-	references, like, avoid [4]meshModes
+	references, like, avoid [6]meshModes
 	samples                 int
 }
 
 // Different scales keep mouth opening from swamping small eye ratios.
 // All numbers are in quantized units. Model is rebuilt from encrypted
 // observations, never serialized as a second source of private data.
-var meshScale = [4][4]float64{{3, 2, 3, 2}, {1, 1.5, 5, 3}, {2, 1.5, 2, 2}, {3, 6, 3, 5}}
+var meshScale = [6][4]float64{{3, 2, 3, 2}, {1, 1.5, 5, 3}, {2, 1.5, 2, 2}, {3, 6, 3, 5}, {4, 7, 4, 7}, {3, 3, 3, 3}}
 
 func (m meshModes) nearest(axis int, v [4]uint8) (int, float64) {
 	k, best := -1, math.Inf(1)
@@ -78,7 +92,7 @@ func (p *meshProfile) train(cache contourCache, f tasteFile) {
 	}
 	var ids []string
 	for d, ref := range cache.References {
-		if ref && cache.Details[d] != (meshShape{}) {
+		if ref && !feedbackInvalidSample(d) && cache.Details[d] != (meshShape{}) {
 			ids = append(ids, d)
 		}
 	}
@@ -86,16 +100,21 @@ func (p *meshProfile) train(cache contourCache, f tasteFile) {
 	p.samples = len(ids)
 	for _, d := range ids {
 		for i, v := range cache.Details[d] {
-			p.references[i].add(i, v, 1)
+			if v != ([4]uint8{}) {
+				p.references[i].add(i, v, 1)
+			}
 		}
 	}
 	vote := func(d string, focus, level int) {
 		shape := cache.Details[d]
-		if level == 0 || shape == (meshShape{}) || focus == focusMood {
+		if feedbackInvalidSample(d) || level == 0 || shape == (meshShape{}) || focus == focusMood {
 			return
 		}
 		for i, v := range shape {
-			if focus != focusOverall && focus != i+1 {
+			if v == ([4]uint8{}) {
+				continue
+			}
+			if focus != focusOverall && focus != axisFocus(i) {
 				continue
 			}
 			dst := &p.like[i]
@@ -117,7 +136,11 @@ func (p *meshProfile) train(cache contourCache, f tasteFile) {
 		}
 	}
 	for _, feedback := range f.Feedback {
-		vote(feedback.Digest, 0, feedback.Level)
+		if feedback.Aspect == feedbackPerson {
+			vote(feedback.Digest, 0, 1)
+		} else if feedback.Aspect == 0 {
+			vote(feedback.Digest, 0, feedback.Level)
+		}
 	}
 	for _, rating := range f.Ratings {
 		delta := rating.Score - rating.Original
@@ -137,15 +160,18 @@ func (p *meshProfile) adjust(shape meshShape, focus int) (int, string) {
 	sum, weight, strongest := 0., 0., 0.
 	why := ""
 	for i, v := range shape {
-		if focus != 0 && focus != i+1 {
+		if v == ([4]uint8{}) {
+			continue
+		}
+		if focus != 0 && focus != axisFocus(i) {
 			continue
 		}
 		prior := 0.
-		if p.samples >= 4 {
+		if p.samples >= 4 && len(p.references[i]) > 0 {
 			prior = 7*p.references[i].match(i, v) - 3
 		}
 		explicit := len(p.like[i])+len(p.avoid[i]) != 0
-		if !explicit && p.samples < 4 {
+		if !explicit && (p.samples < 4 || len(p.references[i]) == 0) {
 			continue
 		}
 		scale := 1.
@@ -157,9 +183,9 @@ func (p *meshProfile) adjust(shape meshShape, focus int) (int, string) {
 		weight += scale
 		if math.Abs(value) > strongest {
 			strongest = math.Abs(value)
-			why = focusNames[i+1] + "接近偏好"
+			why = focusNames[axisFocus(i)] + "接近偏好"
 			if value < 0 {
-				why = focusNames[i+1] + "匹配偏低"
+				why = focusNames[axisFocus(i)] + "匹配偏低"
 			}
 		}
 	}
@@ -173,6 +199,14 @@ func meshAvailable(d string) bool {
 	dna.RLock()
 	defer dna.RUnlock()
 	return dna.cfg.Enabled && dna.cache.Advanced && dna.cache.Details[d] != (meshShape{})
+}
+func meshEligible(d string, focus int) bool {
+	if !detailFocus(focus) {
+		return true
+	}
+	dna.RLock()
+	defer dna.RUnlock()
+	return dna.cfg.Enabled && dna.cache.Advanced && dna.cache.Details[d][focusAxis(focus)] != ([4]uint8{})
 }
 func meshAxisScore(d string, focus int) int {
 	dna.RLock()
@@ -189,11 +223,20 @@ func meshSet(on bool) error {
 	if !dna.cfg.Enabled || !localProtection.Load() {
 		return errors.New("请先启用本机加密轮廓学习")
 	}
-	old := dna.cache.Advanced
+	old, rev, pending := dna.cache.Advanced, dna.cache.Revision, dna.cache.Pending
+	if on && rev < 3 {
+		dna.cache.Pending = map[string]bool{}
+		for d, v := range dna.cache.Details {
+			if v != (meshShape{}) {
+				dna.cache.Pending[d] = true
+			}
+		}
+	}
 	dna.cache.Advanced = on
+	dna.cache.Revision = 3
 	dna.dirty++
 	if err := dnaSaveLocked(); err != nil {
-		dna.cache.Advanced = old
+		dna.cache.Advanced, dna.cache.Revision, dna.cache.Pending = old, rev, pending
 		return err
 	}
 	dna.generation++

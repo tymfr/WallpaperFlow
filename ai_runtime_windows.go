@@ -454,6 +454,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			a.skipContour = row.HealthMark || portraitRisk(row.Path, row.AutoTags) || portraitRisk(row.Path, row.Tags)
 			digest, stamp, file, thumb, width, height := row.Digest, row.Stamp, row.Path, row.Thumb, row.Width, row.Height
 			prior := row.AI
+			stylePending := prior != nil && !prior.Styled && portraitTag(row.AutoTags) && !a.skipContour
 			c.mu.RUnlock()
 			if !privacyLocalPath(file) {
 				notify(i + 1)
@@ -492,7 +493,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 			if wantChinese && (prior == nil || !prior.HasChinese) {
 				secondary = append(secondary, key)
 			}
-			if managed && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && !a.skipContour && contourMissing(digest) && !sensitivePending(digest)) {
+			if managed && !stylePending && prior != nil && prior.Version == aiVersion && (!a.needNima || prior.HasNima) && (!a.people || prior.People != 0 || aiStatus().Background) && !((prior.People == 2 || prior.People == 0) && !a.skipContour && contourMissing(digest) && !sensitivePending(digest)) {
 				indexed++
 				notify(i + 1)
 				continue
@@ -524,7 +525,7 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 				if e != nil {
 					return e
 				}
-				marks := &aiMarks{People: res.People, Aesthetic: res.Aesthetic, Technical: res.Technical, Fit: res.Fit, Composition: res.Composition, Color: res.Color, Clean: res.Clean, HasNima: res.HasNima, HasChinese: prior != nil && prior.HasChinese, Version: aiVersion}
+				marks := &aiMarks{Styled: true, People: res.People, Aesthetic: res.Aesthetic, Technical: res.Technical, Fit: res.Fit, Composition: res.Composition, Color: res.Color, Clean: res.Clean, HasNima: res.HasNima, HasChinese: prior != nil && prior.HasChinese, Version: aiVersion}
 				tags := aiDesktopLabels(res.Tags, width, height, marks)
 				c.mu.Lock()
 				defer c.mu.Unlock()
@@ -537,6 +538,9 @@ func aiAnalyzeCatalog(ctx context.Context, path string, selection []CatalogItem,
 					next.AutoTags = tags
 				} else if row.AI.People == 0 && res.People > 1 {
 					next.AutoTags = portraitExtend(slices.Clone(next.AutoTags), portraitOnly(res.Tags))
+				}
+				if stylePending {
+					next.AutoTags = styleMerge(next.AutoTags, styleLabels(res.Vector, next.AutoTags, res.People))
 				}
 				next.AI = marks
 				next.Balance = aiBalance(img)

@@ -74,8 +74,8 @@ func activeCompareFocus(pair [2]tastePhoto, photos []tastePhoto, f tasteFile, fo
 			left, right := dna.cache.Details[pair[0].digest], dna.cache.Details[p.digest]
 			dna.RUnlock()
 			distance := 0.
-			for j, x := range left[focus-1] {
-				distance += math.Abs(float64(x)-float64(right[focus-1][j])) / meshScale[focus-1][j]
+			for j, x := range left[focusAxis(focus)] {
+				distance += math.Abs(float64(x)-float64(right[focusAxis(focus)][j])) / meshScale[focusAxis(focus)][j]
 			}
 			score += int(min(6., distance) * 10)
 		}

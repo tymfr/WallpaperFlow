@@ -13,7 +13,7 @@ import (
 	"photo-rotator/internal/release"
 )
 
-const productVersion = "1.8.0"
+const productVersion = "2.0.0"
 
 // Only release builds configured by the publisher have an online endpoint.
 var productFeed string
@@ -142,6 +142,9 @@ func releaseAction(h, id uintptr) error {
 			user.NewProc("EnableWindow").Call(releaseForm.install, 0)
 			setText(releaseForm.status, releaseFailure(err))
 			return nil
+		}
+		if err := rememberVersion(); err != nil {
+			return err
 		}
 		sys, err := windows.GetSystemDirectory()
 		if err != nil {

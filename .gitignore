@@ -60,3 +60,5 @@ Desktop.ini
 /PrivateVault/
 /Backups/
 *.wfbak
+!/internal/art/style.bin
+*.wfdiff

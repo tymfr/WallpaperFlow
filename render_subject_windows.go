@@ -298,7 +298,34 @@ func pixelFrame(chosen subjectBox, src, dst renderSize) subjectFrame {
 
 // Evaluate composition in display coordinates. A face is protected only
 // when one monitor contains it. Two half faces across a seam do not count.
+func usableSubjectArea(bounds, work rect) subjectBox {
+	w, h := float64(bounds.Right-bounds.Left), float64(bounds.Bottom-bounds.Top)
+	x, y := max(bounds.Left, work.Left), max(bounds.Top, work.Top)
+	r, b := min(bounds.Right, work.Right), min(bounds.Bottom, work.Bottom)
+	if w <= 0 || h <= 0 || float64(r-x) < .65*w || float64(b-y) < .65*h {
+		return subjectBox{0, 0, 1, 1}
+	}
+	return subjectBox{float64(x-bounds.Left) / w, float64(y-bounds.Top) / h, float64(r-x) / w, float64(b-y) / h}
+}
+func monitorSubjectArea(m monitor) subjectBox {
+	work, ok := workForRect(m.bounds)
+	if !ok {
+		return subjectBox{0, 0, 1, 1}
+	}
+	return usableSubjectArea(m.bounds, work)
+}
 func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox) subjectFrame {
+	return frameWithWork(src, dst, a, screens, nil)
+}
+func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subjectBox) subjectFrame {
+	usable := make([]subjectBox, len(screens))
+	for i, s := range screens {
+		usable[i] = s
+		if i < len(work) && work[i].w > 0 && work[i].h > 0 {
+			b := work[i]
+			usable[i] = subjectBox{s.x + b.x*s.w, s.y + b.y*s.h, b.w * s.w, b.h * s.h}
+		}
+	}
 	fit := min(float64(dst.w)/float64(src.w), float64(dst.h)/float64(src.h))
 	fill := max(float64(dst.w)/float64(src.w), float64(dst.h)/float64(src.h))
 	zooms := []float64{1}
@@ -332,11 +359,12 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 					for _, f := range a.faces {
 						box := subjectBox{x + f.x*w, y + f.y*h, f.w * w, f.h * h}
 						keep := 0.
-						for _, s := range screens {
+						for idx, s := range screens {
+							free := box.intersection(usable[idx]) / (box.w * box.h)
 							full := box.intersection(s) / (box.w * box.h)
 							icon := box.intersection(subjectBox{s.x, s.y, .16 * s.w, s.h}) / (box.w * box.h)
 							cx, cy := (box.x+box.w/2-s.x)/s.w, (box.y+box.h/2-s.y)/s.h
-							keep = max(keep, full*12-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
+							keep = max(keep, full*12+free*2-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
 						}
 						score += keep
 					}
@@ -347,12 +375,16 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 						}
 						px := x + (float64(k%24)+.5)*w/24
 						py := y + (float64(k/24)+.5)*h/24
-						for _, s := range screens {
+						for idx, s := range screens {
 							u, v := (px-s.x)/s.w, (py-s.y)/s.h
 							if u < 0 || u > 1 || v < 0 || v > 1 {
 								continue
 							}
 							reward := 1 - .8*((u-.56)*(u-.56)+(v-.47)*(v-.47))
+							safe := usable[idx]
+							if px < safe.x || px > safe.x+safe.w || py < safe.y || py > safe.y+safe.h {
+								reward *= .20
+							}
 							if u < .16 {
 								reward *= .44
 							}

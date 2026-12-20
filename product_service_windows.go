@@ -38,10 +38,10 @@ func productStart() {
 	product = productState{conf: p, nextSave: now.Add(time.Minute), nextCache: now.Add(45 * time.Second), nextCheck: now.Add(30 * time.Second)}
 	var last struct{ Check, Save time.Time }
 	if readJSON("maintenance.json", &last) == nil {
-		if last.Check.Before(now) {
+		if !last.Check.After(now) {
 			product.nextCheck = maxDate(product.nextCheck, last.Check.Add(24*time.Hour))
 		}
-		if last.Save.Before(now) {
+		if !last.Save.After(now) {
 			product.nextSave = maxDate(product.nextSave, last.Save.Add(time.Duration(p.BackupHours)*time.Hour))
 		}
 	}
@@ -257,6 +257,9 @@ func productTick() {
 				product.updateNote = fmt.Sprintf(tr("发现新版本 %s，可下载更新。"), r.version.Version)
 				if r.version.Path != "" {
 					product.updateNote = fmt.Sprintf(tr("发现新版本 %s，已通过 SHA-256 校验。"), r.version.Version)
+					if r.version.incremental {
+						product.updateNote = fmt.Sprintf("已增量更新至安装包 %s，完整校验通过。", r.version.Version)
+					}
 				}
 				if !privateMode() {
 					trayNotice("WallpaperFlow", product.updateNote)

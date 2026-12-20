@@ -6,6 +6,7 @@ param(
  [ValidateSet('10','11')][string]$RequireWindows,
  [ValidateRange(100,500)][int]$RequireScale,
  [switch]$Catalog,
+ [switch]$Catalog500k,
  [switch]$SevenDays,
  [switch]$EnforceTargets,
  [string]$ReportDir
@@ -34,7 +35,9 @@ try{
  go test -c -tags releasecheck -trimpath -ldflags '-s -w' -o $exe .
  if($LASTEXITCODE -ne 0){throw 'Release gate compilation failed'}
  $cases=@('TestReleaseResidence')
- if($Catalog){$cases=@('TestReleaseCatalogScale')+$cases}
+ $expectedRecords=100000
+ if($Catalog500k){$cases=@('TestReleaseCatalog500k')+$cases;$expectedRecords=500000}
+ elseif($Catalog){$cases=@('TestReleaseCatalogScale')+$cases}
  $results=@()
  foreach($caseName in $cases){
   $timeout=if($caseName -eq 'TestReleaseResidence'){$Seconds+300}else{300}
@@ -52,7 +55,7 @@ try{
  $panel=$results | Where-Object kind -eq 'isolated-panel'
  $sample=$results | Where-Object kind -eq 'residence'
  $scale=$results | Where-Object kind -eq 'sqlite-memory-synthetic'
- if(!$sample -or !$panel -or $sample.seconds -lt $Seconds -or $sample.items -ne $Pictures -or $panel.items -ne $Pictures -or ($Catalog -and $scale.records -ne 100000)){throw 'Incomplete measurements'}
+ if(!$sample -or !$panel -or $sample.seconds -lt $Seconds -or $sample.items -ne $Pictures -or $panel.items -ne $Pictures -or (($Catalog -or $Catalog500k) -and $scale.records -ne $expectedRecords) -or !$sample.dashboardSampleBytes){throw 'Incomplete measurements'}
  $summary=[ordered]@{
   scope="Isolated native test app, local temporary SQLite, two simulated monitors, $Pictures synthetic PNGs, no live wallpaper writes or global hooks"
   pictures=$Pictures
@@ -69,7 +72,9 @@ try{
   observedSeconds=$sample.seconds
   simulatedWallpaperWrites=$sample.writes
   completedSevenDays=($sample.seconds -ge 604800)
-  sampledTargetsMet=($panel.coldMs -le 2000 -and $panel.warmMs -le 2000 -and $sample.cpuPercent -lt 0.5 -and $sample.peakSampleBytes -lt 80MB)
+  dashboardSampledWorkingSetMiB=[math]::Round(($sample.dashboardSampleBytes/1MB),2)
+  targetLimits=[ordered]@{initializationMs=1000;idleCPUPercent=0.1;trayMiB=40;dashboardMiB=150}
+  sampledTargetsMet=($panel.coldMs -le 1000 -and $panel.warmMs -le 1000 -and $sample.cpuPercent -le 0.1 -and $sample.peakSampleBytes -le 40MB -and $sample.dashboardSampleBytes -le 150MB)
   largeMetadataCatalog=$scale
   measurements=$results
  }

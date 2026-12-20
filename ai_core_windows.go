@@ -27,6 +27,7 @@ var aiB32 string
 
 // Scores use a fixed 0..100 scale. Keep the vectors off the resident catalog.
 type aiMarks struct {
+	Styled                                               bool  `json:",omitempty"`
 	People                                               uint8 `json:",omitempty"`
 	Aesthetic, Technical, Fit, Composition, Color, Clean int
 	HasNima, HasChinese                                  bool
@@ -52,6 +53,7 @@ type aiCard struct {
 	Similarity                                                              float64
 }
 type aiFeature struct {
+	Styled          bool  `json:",omitempty"`
 	HeadChecked     bool  `json:",omitempty"`
 	People          uint8 `json:",omitempty"`
 	Vision, Chinese string
@@ -140,6 +142,7 @@ var aiGroups = sync.OnceValue(func() map[string][]string {
 			m[group] = append(m[group], name)
 		}
 	}
+	styleCategories(m)
 	m["内容主体"] = append(m["内容主体"], "风景", "动物")
 	m["桌面用途"] = append(m["桌面用途"], "横屏", "竖屏", "超宽屏", "多屏", "4K", "夜间桌面")
 	m["图片质量"] = []string{"S+", "S", "A", "B", "C", "D"}
@@ -424,6 +427,8 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 					return err
 				}
 			}
+			f.Labels = styleMerge(f.Labels, styleLabels(r.Vector, f.Labels, f.People))
+			f.Styled = true
 			if a.needNima && !f.HasNima {
 				full, err = renderSample(img, img.size.box(), renderSize{224, 224})
 			}
@@ -484,6 +489,17 @@ func (a *aiAnalyzer) analyze(path, digest string, q qualityResult) (aiResult, er
 		}
 		if e = productAIWait(a.ctx, time.Since(begin)); e != nil {
 			return r, e
+		}
+	}
+	if !f.Styled && portraitTag(f.Labels) {
+		f.Labels = styleMerge(f.Labels, styleLabels(r.Vector, f.Labels, f.People))
+		f.Styled = true
+		raw, err := json.Marshal(f)
+		if err != nil {
+			return r, err
+		}
+		if err = a.db.query("INSERT OR REPLACE INTO features(hash,data) VALUES(?,?)", nil, aiFeatureKey(digest), string(raw)); err != nil {
+			return r, err
 		}
 	}
 	m := aiMetrics(f, q)

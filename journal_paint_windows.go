@@ -111,7 +111,6 @@ func (u *journalUI) paint() {
 func (u *journalUI) compose(dc uintptr) {
 	drawBrand(dc, 22, 14)
 	label(dc, rect{74, 8, 215, 55}, tr("今日画报"), desk.title, ink, 0)
-	label(dc, rect{211, 10, 428, 57}, "W A L L P A P E R   /   D A I L Y", smallFont, muted, 0)
 	label(dc, rect{430, 9, 543, 57}, tr("往期画报"), smallFont, muted, 2)
 	note := u.info
 	if len(u.paths) == 0 {
@@ -158,6 +157,9 @@ func (u *journalUI) compose(dc uintptr) {
 		}
 		if note == "" {
 			note = tr("滚轮或方向键翻页    ·    F 收藏    ·    点击画面欣赏原图")
+			if u.section == jTen {
+				note = "每日 10 张   ·   偏好 / 未看 / 旧藏 / 探索   ·   名额不足时由高匹配图片补齐"
+			}
 			if u.section == jPair {
 				note = tr("点击左右画面选中图片，应用双屏可同步设置这一对壁纸。")
 			}

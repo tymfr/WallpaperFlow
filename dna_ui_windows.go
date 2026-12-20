@@ -17,6 +17,7 @@ const (
 	dnaDetail
 	dnaPractice
 	dnaAnalyzeNow
+	dnaLab
 )
 
 type dnaUI struct {
@@ -72,8 +73,9 @@ func setupDNA(h uintptr) {
 		u.button(uintptr(9001+i*2), "+", 359, y, 34, 30)
 	}
 	u.button(dnaToggle, "开启基础", 463, 188, 110, 35)
-	u.button(dnaDetail, "启用 2.0", 580, 188, 124, 35)
+	u.button(dnaDetail, "启用 3.0", 580, 188, 124, 35)
 	u.button(dnaClear, "清除比例", 711, 188, 108, 35)
+	u.button(dnaLab, "样本与评测", 374, 15, 149, 42)
 	u.button(dnaPractice, "人像专训", 696, 15, 142, 42)
 	u.button(dnaAnalyzeNow, "分析图库", 539, 15, 144, 42)
 	u.refreshMode()
@@ -83,12 +85,12 @@ func setupDNA(h uintptr) {
 	u.button(dnaSave, "保存权重", 646, 496, 192, 42)
 }
 func (u *dnaUI) refreshMode() {
-	basic, advanced := "开启基础", "启用 2.0"
+	basic, advanced := "开启基础", "启用 3.0"
 	if dnaOptions().Enabled {
 		basic = "全部关闭"
 	}
 	if on, _, _ := meshStatus(); on {
-		advanced = "停用 2.0"
+		advanced = "停用 3.0"
 	}
 	if editText(u.buttons[dnaToggle]) != basic {
 		setText(u.buttons[dnaToggle], basic)
@@ -116,7 +118,7 @@ func (u *dnaUI) paint(dc uintptr) {
 	if len(tags) > 0 {
 		top = strings.Join(tags[:min(5, len(tags))], " · ")
 	}
-	label(dc, rect{252, 14, 522, 59}, top, boldFont, teal, 2|0x8000)
+	label(dc, rect{224, 14, 365, 59}, top, boldFont, teal, 2|0x8000)
 	studioCard(dc, rect{28, 74, 426, 484}, "推荐权重   /   −3 到 +3")
 	for i, name := range dnaNames {
 		y := int32(136 + i*43)
@@ -144,7 +146,7 @@ func (u *dnaUI) paint(dc uintptr) {
 	}
 	hint := "精细分析需单独开启，比例仅保存在本机。"
 	if active, refs, total := meshStatus(); active {
-		status = fmt.Sprintf("2.0 已开启  ·  可用 %d 张", total)
+		status = fmt.Sprintf("3.0 已开启  ·  可用 %d 张", total)
 		hint = fmt.Sprintf("手选参考 %d 张  ·  仅加密保存比例", refs)
 	}
 	if warn {
@@ -202,6 +204,8 @@ func (u *dnaUI) action(id uintptr) error {
 	switch id {
 	case 2:
 		closeDNA()
+	case dnaLab:
+		return openTasteLab()
 	case dnaPractice:
 		if e := openTaste(); e != nil {
 			return e
@@ -218,7 +222,7 @@ func (u *dnaUI) action(id uintptr) error {
 	case dnaDetail:
 		on, _, _ := meshStatus()
 		if !on {
-			if !albumConfirm(u.h, "启用个人审美模型 2.0？仅在本机计算单人照片的脸型、眉眼、五官和表情比例。比例按 Windows 账户加密，不保存裁图和完整关键点，可随时关闭和清除。") || dnaView != u {
+			if !albumConfirm(u.h, "启用个人审美模型 3.0？仅在本机计算单人照片的脸型、眉眼、五官、表情、眼神方向和下颌比例。比例按 Windows 账户加密，不保存裁图和完整关键点，可随时关闭和清除。") || dnaView != u {
 				return nil
 			}
 			c := dnaOptions()
@@ -236,10 +240,10 @@ func (u *dnaUI) action(id uintptr) error {
 			u.notice = "点击「分析图库」补齐比例，或进行人像甄选。"
 			aiNewPhotos.Store(true)
 		} else {
-			u.notice = "已停用 2.0，仅使用基础轮廓。"
+			u.notice = "已停用 3.0，仅使用基础轮廓。"
 		}
 	case dnaClear:
-		if albumConfirm(u.h, "删除本机全部基础及 2.0 比例并停用？评分与对比选择保留。") && dnaView == u {
+		if albumConfirm(u.h, "删除本机全部基础及 3.0 比例并停用？评分与对比选择保留。") && dnaView == u {
 			if e := clearContours(); e != nil {
 				return e
 			}

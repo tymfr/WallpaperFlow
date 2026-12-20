@@ -90,7 +90,7 @@ func smartPairScore(mode, slot int, first, item *catalogRow) int {
 			return 0
 		}
 		return (subject*2 + min(100, int(distance*340))) / 3
-	case pairHarmony:
+	case pairHarmony, pairPalette:
 		if color == 0 {
 			return 0
 		}
@@ -137,7 +137,11 @@ func currentPairScore() (int, bool) {
 		} else if i == 0 {
 			continue
 		}
-		sum += aiPairScore(mode, slot, n, first, row)
+		if mode == pairPalette {
+			sum += pairGroupScore(mode, slot, paths[:i], c, first, row)
+		} else {
+			sum += aiPairScore(mode, slot, n, first, row)
+		}
 		count++
 	}
 	return sum / max(1, count), count > 0

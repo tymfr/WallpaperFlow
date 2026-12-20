@@ -188,7 +188,7 @@ func portraitBuildBatch(ctx context.Context, dir string, excluded map[string]boo
 	cat := catalogLive.Load()
 	references := map[string]bool{}
 	add := func(path, digest string, tags []string, v [512]int8) {
-		if !portraitTag(tags) || v == ([512]int8{}) || portraitRisk(path, tags) || sensitivePending(digest) {
+		if feedbackInvalidSample(digest) || !portraitTag(tags) || v == ([512]int8{}) || portraitRisk(path, tags) || sensitivePending(digest) {
 			return
 		}
 		references[digest] = true

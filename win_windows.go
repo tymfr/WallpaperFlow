@@ -170,6 +170,12 @@ func main() {
 	runtime.LockOSThread()
 	localProtection.Store(true)
 	instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
+	if len(os.Args) == 3 && os.Args[1] == "--previous" {
+		if e := runPrevious(os.Args[2]); e != nil {
+			alert(e.Error())
+		}
+		return
+	}
 	mode, parent := parseMode(os.Args[1:])
 	if handled, e := shellWallpaperArgs(os.Args[1:]); handled {
 		if e != nil {

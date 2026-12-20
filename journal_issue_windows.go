@@ -24,7 +24,7 @@ const (
 	jPageCount
 )
 
-var journalSections = [jPageCount]string{"封面", "每日十佳", "猜你喜欢", "遗忘的风景", "新发现", "风格探索", "双屏推荐"}
+var journalSections = [jPageCount]string{"封面", "私人精选", "猜你喜欢", "遗忘的风景", "新发现", "风格探索", "双屏推荐"}
 
 // Store references to the original files only. The archive is a snapshot,
 // not a fresh search against the current day's changed preferences.
@@ -33,7 +33,11 @@ type journalIssue struct {
 	Edition int
 	Pages   [jPageCount][]string
 }
-type journalBook struct{ Issues []journalIssue }
+type journalBook struct {
+	Issues []journalIssue
+	Mix    dailyMix
+	Scenes []pairSceneRecord
+}
 
 func (b *journalBook) add(issue journalIssue) {
 	b.Issues = slices.DeleteFunc(b.Issues, func(v journalIssue) bool { return v.Date == issue.Date })
@@ -135,6 +139,8 @@ type journalRequest struct {
 	previous                  journalIssue
 	dirs, excluded, favorites []string
 	onlyFavorites             bool
+	mix                       dailyMix
+	recent                    map[string]bool
 }
 
 func journalMakeRequest(at time.Time, previous journalIssue) journalRequest {
@@ -163,6 +169,7 @@ func journalCollect(ctx context.Context, req journalRequest) (journalIssue, erro
 	}
 	seed := fmt.Sprintf("%s-%d", out.Date, out.Edition)
 	var pools [jPageCount]journalPool
+	var personalized dailyPools
 	daily := map[string]int{}
 	if req.edition == 1 {
 		cards, err := aiQuery(ctx, "daily", "")
@@ -192,7 +199,7 @@ func journalCollect(ctx context.Context, req journalRequest) (journalIssue, erro
 		}
 		r := *row
 		c.mu.RUnlock()
-		if !pathUnder(r.Path, req.dirs) {
+		if vaultHidden(r.Path) || sensitivePending(r.Digest) || feedbackBlocked(r.Digest) || !pathUnder(r.Path, req.dirs) {
 			continue
 		}
 		taste := tasteInterest(model, nil, r.Digest, aiInterest(r.AutoTags, preferences))
@@ -210,6 +217,7 @@ func journalCollect(ctx context.Context, req journalRequest) (journalIssue, erro
 		}
 		bump := journalRandom(k, seed)
 		rank := score * 100
+		personalized.offer(&r, score, taste, bump, stars[k], r.LastPlayed > 0 && r.LastPlayed < cutoff, req.recent[r.Path] || slices.Contains(req.previous.Pages[jTen], r.Path), style)
 		if stars[k] {
 			taste += 20
 		}
@@ -243,6 +251,7 @@ func journalCollect(ctx context.Context, req journalRequest) (journalIssue, erro
 	for i, p := range pools {
 		out.Pages[i] = p.selectPaths(i == jStyles)
 	}
+	out.Pages[jTen] = personalized.selectMix(req.mix)
 	if len(out.Pages[jCover]) == 0 {
 		return out, errors.New("暂无可用图片，请先完成图库索引。")
 	}
@@ -265,7 +274,7 @@ func journalPage(issue journalIssue, section int) []string {
 	dirs := activeDirs()
 	var paths []string
 	allowedNow := func(path string) bool {
-		if !allowed(path) || !pathUnder(path, dirs) {
+		if !dailyVisible(path) || !allowed(path) || !pathUnder(path, dirs) {
 			return false
 		}
 		item, ok := catalogLookup(path)

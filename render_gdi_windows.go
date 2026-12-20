@@ -218,7 +218,7 @@ func (b renderBitmap) saveJPEG(path string, quality uint32) error {
 	return nil
 }
 
-func renderCompose(path string, size renderSize, opt RenderOptions, custom framingSetting) (renderBitmap, error) {
+func renderCompose(path string, size renderSize, opt RenderOptions, custom framingSetting, work ...subjectBox) (renderBitmap, error) {
 	src, err := renderOpen(path, true)
 	if err != nil {
 		return renderBitmap{}, err
@@ -240,7 +240,7 @@ func renderCompose(path string, size renderSize, opt RenderOptions, custom frami
 		opt.Mode = "blur"
 	}
 	if opt.Mode == "subject" {
-		frame := adaptiveFrame(path, src, size)
+		frame := adaptiveFrame(path, src, size, work...)
 		from, to = frame.from, frame.to
 	}
 	if opt.Mode == "smart" && from != src.size.box() {
@@ -269,7 +269,7 @@ func renderCompose(path string, size renderSize, opt RenderOptions, custom frami
 
 // Cover landscape screens when all detected heads fit. Portrait sources
 // keep the full foreground even when detection is unavailable.
-func adaptiveFrame(path string, img renderBitmap, size renderSize) subjectFrame {
+func adaptiveFrame(path string, img renderBitmap, size renderSize, work ...subjectBox) subjectFrame {
 	if img.size.h >= img.size.w {
 		from, to := renderLayout(img.size, size, "portrait-blur")
 		return subjectFrame{from, to}
@@ -278,7 +278,7 @@ func adaptiveFrame(path string, img renderBitmap, size renderSize) subjectFrame 
 	if from == img.size.box() {
 		return subjectFrame{from, to}
 	}
-	return frameSubjects(img.size, size, analyzeSubject(path, img), subjectScreens(rect{}, nil))
+	return frameWithWork(img.size, size, analyzeSubject(path, img), subjectScreens(rect{}, nil), work)
 }
 
 func displayPixels(img renderBitmap, size renderSize, mode string, subjectPath ...string) ([]byte, error) {

@@ -24,6 +24,7 @@ const (
 )
 
 type jobSpec struct {
+	Virtual               bool `json:",omitempty"`
 	MaxPicks              int  `json:",omitempty"`
 	Selectivity           int  `json:",omitempty"`
 	Series                bool `json:",omitempty"`
@@ -37,6 +38,7 @@ type jobSpec struct {
 	Auto                  bool
 }
 type jobStats struct {
+	Breakdown                                                            pickBreakdown `json:",omitempty"`
 	Scanned, Total, Skipped, Copied, Duplicate, Rejected, Failed, Review int
 	Message                                                              string
 }
@@ -58,16 +60,17 @@ type taskBook struct {
 	Limit     int
 }
 type jobWork struct {
-	sample string
-	cancel context.CancelFunc
-	done   chan struct{}
-	update chan jobStats
-	id     string
-	want   string
-	start  time.Time
-	limit  atomic.Int32
-	stats  jobStats
-	err    error
+	virtual []string
+	sample  string
+	cancel  context.CancelFunc
+	done    chan struct{}
+	update  chan jobStats
+	id      string
+	want    string
+	start   time.Time
+	limit   atomic.Int32
+	stats   jobStats
+	err     error
 }
 type jobsState struct {
 	taskBook
@@ -140,10 +143,16 @@ func (s jobSpec) validate() error {
 	}
 	switch s.Kind {
 	case jobCuration:
-		if !filepath.IsAbs(s.Destination) || filepath.Base(s.Destination) != "甄选" {
+		if s.Virtual && (!s.Quality.Review || s.Approval != "") {
+			return errors.New("虚拟相册任务仅支持先复核。")
+		}
+		if !s.Virtual && (!filepath.IsAbs(s.Destination) || filepath.Base(s.Destination) != "甄选") {
 			return errors.New("请先保存壁纸目录。")
 		}
 	case jobDuplicates, jobQuality:
+		if s.Virtual {
+			return errors.New("仅图片甄选支持虚拟相册。")
+		}
 	default:
 		return errors.New("未知任务类型。")
 	}
@@ -306,6 +315,14 @@ func (m *jobsState) finish(w *jobWork) {
 		j.Finished = time.Now()
 	}
 	m.notice = fmt.Sprintf("%s%s，新增 %d，待复核 %d，失败 %d", j.Spec.Kind, j.State, j.Stats.Copied, j.Stats.Review, j.Stats.Failed)
+	if j.Spec.Virtual && w.want == "" && w.err == nil && len(w.virtual) > 0 && !(j.Spec.Auto && j.Stats.Skipped == j.Stats.Scanned) {
+		if err := saveVirtualPicks(j, w.virtual); err != nil {
+			m.notice = "名单已保留，可在明细中重试保存相册。" + err.Error()
+			j.Stats.Message = m.notice
+		} else {
+			m.notice = fmt.Sprintf("已保存虚拟相册 · %d 张，未复制文件", len(w.virtual))
+		}
+	}
 	if j.Spec.Auto && j.State == jobDone && j.Stats.Skipped == j.Stats.Scanned && j.Stats.Copied == 0 && !j.Spec.Quality.Best {
 		m.List = slices.DeleteFunc(m.List, func(item diskJob) bool { return item.ID == w.id })
 		m.notice = "自动监听 · 无变化"

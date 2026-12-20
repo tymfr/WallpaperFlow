@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -99,6 +100,33 @@ type usageSample struct {
 	ticks  uint64
 	memory uintptr
 	cpu    float64
+}
+
+// Called on the UI thread only when the main window is hidden. Return
+// unused Go pages once, outside the window procedure, and rate-limit rapid
+// hide/show gestures. When idle, also let Windows reclaim cold code and
+// mapped pages once per transition. This does not lower the process limit.
+var panelReclaiming atomic.Bool
+var lastPanelReclaim time.Time
+var trimHiddenPanel = windows.NewLazySystemDLL("psapi.dll").NewProc("EmptyWorkingSet")
+
+func reclaimPanelMemory() {
+	if time.Since(lastPanelReclaim) < 30*time.Second || jobs.worker != nil || !panelReclaiming.CompareAndSwap(false, true) {
+		return
+	}
+	lastPanelReclaim = time.Now()
+	panel := mainWindow
+	idle := panel != 0 && !mini.active && !aiStatus().Running && gallery.window == 0 && aiDeskWindow() == 0
+	go func() {
+		defer panelReclaiming.Store(false)
+		debug.FreeOSMemory()
+		if idle && sampleUsage(usageSample{}).memory > 36<<20 {
+			visible, _, _ := user.NewProc("IsWindowVisible").Call(panel)
+			if visible == 0 && trimHiddenPanel.Find() == nil {
+				trimHiddenPanel.Call(uintptr(windows.CurrentProcess()))
+			}
+		}
+	}()
 }
 
 var processMemory = windows.NewLazySystemDLL("psapi.dll").NewProc("GetProcessMemoryInfo")

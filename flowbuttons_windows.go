@@ -218,6 +218,9 @@ func drawFlowButton(d drawItem) bool {
 		}
 		if hot && path != "" {
 			box(dc, rect{7, 7, 33, 33}, flowAccent(), flowAccent(), 13)
+			if r.Right >= 119 {
+				drawScoreBadge(dc, path, rect{r.Right - 84, 6, r.Right - 5, 33})
+			}
 			label(dc, rect{7, 7, 33, 33}, "\ue768", desk.symbol, 0x0a1c2c, 1)
 		}
 	case id == idFlowPair || id >= idDeskScreen && id < idDeskScreen+3:

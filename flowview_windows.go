@@ -32,15 +32,21 @@ type flowView struct {
 
 var flow flowView
 
+// Only the UI goroutine owns these frames. In-flight decoders publish to
+// their own buffered channels, so dropping a view never blocks a worker.
+func flowDropFrames() {
+	glass.clear()
+	systemPhotos = nil
+	clearVeil()
+	desk.previews = [3]deskPreview{}
+	flow.queue = [flowQueueSize]deskPreview{}
+}
 func flowReset() {
 	if flow.timing && mainWindow != 0 {
 		user.NewProc("KillTimer").Call(mainWindow, flowTimer)
 	}
-	glass.clear()
-	systemPhotos = nil
-	clearVeil()
+	flowDropFrames()
 	flow = flowView{}
-	desk.previews = [3]deskPreview{}
 }
 func flowClearLabels() {
 	if mainWindow == 0 {
@@ -77,9 +83,8 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 		redrawBehindPopup()
 	} // WM_ACTIVATE
 	if msg == 0x18 && w == 0 {
-		glass.clear()
-		systemPhotos = nil
-		clearVeil()
+		flowDropFrames()
+		reclaimPanelMemory()
 	} // WM_SHOWWINDOW
 	if msg == wmTimer && w == flowTimer {
 		user.NewProc("KillTimer").Call(mainWindow, flowTimer)

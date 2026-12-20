@@ -51,7 +51,7 @@ const (
 const curatedFilter = 16
 
 var galleryFilters = []string{"当前屏幕", "播放历史", "全部图片", "我的收藏", "已排除", "未播放", "最近播放", "完全重复", "近似图片", "横屏", "竖屏", "超宽屏", "4K 及以上", "智能推荐", "损坏图片", "已打标签", "图片甄选"}
-var gallerySort = []string{"默认顺序", "文件名", "像素从高到低", "文件从大到小", "最近修改", "播放次数", "最近播放", "推荐分数", "亮度", "最近添加", "画质评分"}
+var gallerySort = []string{"默认顺序", "文件名", "像素从高到低", "文件从大到小", "最近修改", "播放次数", "最近播放", "推荐分数", "亮度", "最近添加", "画质评分", "个人匹配度", "相似聚合"}
 
 const albumFilter = 17
 
@@ -76,7 +76,7 @@ var gallery struct {
 	sidebar                                                                     bool
 }
 
-const galleryHelp = "普通词可以搜索文件名、目录、标签、分类、分辨率和日期。多个条件用空格分隔，所有条件都满足时才显示。\n\n" +
+const galleryHelp = "输入 match>=80 可按个人匹配度筛选。点击匹配分可快速评分。Ctrl 多选 2 到 4 张后，按 C 对比。\n\n" + "普通词可以搜索文件名、目录、标签、分类、分辨率和日期。多个条件用空格分隔，所有条件都满足时才显示。\n\n" +
 	"数值可用 =、>、>=、<、<=。文件大小支持 B、KB、MB、GB，默认单位 MB，1 MB 按 1024 KB 计算。\n\n" +
 	"size>1.5MB size<=8MB    文件大小\n" +
 	"width>=1920 height>=1080    宽度和高度\n" +
@@ -107,7 +107,7 @@ func galleryQuery(search string) ([]string, []galleryRule, error) {
 	var rules []galleryRule
 	for _, word := range albumTerms(search) {
 		i := strings.IndexAny(word, "<>=")
-		if i < 1 || !slices.Contains([]string{"size", "width", "height", "pixels", "plays", "added", "quality"}, word[:i]) {
+		if i < 1 || !slices.Contains([]string{"size", "width", "height", "pixels", "plays", "added", "quality", "match"}, word[:i]) {
 			text = append(text, word)
 			continue
 		}
@@ -147,7 +147,8 @@ func galleryQuery(search string) ([]string, []galleryRule, error) {
 	return text, rules, nil
 }
 
-func (r galleryRule) matches(item CatalogItem) bool {
+func (r galleryRule) matches(item CatalogItem) bool { return r.matchesProfile(item, nil) }
+func (r galleryRule) matchesProfile(item CatalogItem, profile map[string]int) bool {
 	var v float64
 	switch r.field {
 	case "width", "height", "pixels":
@@ -165,6 +166,14 @@ func (r galleryRule) matches(item CatalogItem) bool {
 		v = float64(item.Size)
 	case "plays":
 		v = float64(item.Plays)
+	case "match":
+		if profile == nil {
+			profile = aiProfile()
+		}
+		v = float64(galleryMatch(item.Path, profile))
+		if v < 0 {
+			return false
+		}
 	case "quality":
 		v = float64(item.Quality)
 	case "added":
@@ -200,12 +209,22 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 	if err != nil {
 		return nil
 	}
+	var profile map[string]int
+	if order == 11 || slices.ContainsFunc(rules, func(v galleryRule) bool { return v.field == "match" }) {
+		profile = aiProfile()
+	}
+	// Collect row numbers for large, selective queries before allocating
+	// tiles. Repeatedly growing a []tile copies all photo metadata each time.
+	sparse := len(items) >= 4096 && filter >= 2 && filter != 3 && filter != 4 &&
+		(filter != 2 || len(query) > 0 || len(rules) > 0)
+	var positions []int
+	pos := 0
 	add := func(item CatalogItem, group photoSet, screen int) {
 		if item.Path == "" || vaultHidden(item.Path) || slices.ContainsFunc(group, vaultHidden) {
 			return
 		}
 		for _, rule := range rules {
-			if !rule.matches(item) {
+			if !rule.matchesProfile(item, profile) {
 				return
 			}
 		}
@@ -225,6 +244,10 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 					return
 				}
 			}
+		}
+		if sparse {
+			positions = append(positions, pos)
+			return
 		}
 		result = append(result, tile{item, group, screen})
 	}
@@ -266,7 +289,8 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 		for _, path := range prefs.Excluded {
 			excluded[strings.ToLower(path)] = true
 		}
-		for _, v := range items {
+		for index, v := range items {
+			pos = index
 			if len(excluded) > 0 && excluded[strings.ToLower(v.Path)] {
 				continue
 			}
@@ -304,6 +328,9 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 					continue
 				}
 			case 13:
+				if !dailyVisible(v.Path) {
+					continue
+				}
 				if v.Broken || v.DuplicateOf != "" {
 					continue
 				}
@@ -324,13 +351,29 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 			add(v, nil, -1)
 		}
 	}
+	if len(positions) > 0 {
+		result = make([]tile, len(positions))
+		for i, index := range positions {
+			result[i] = tile{items[index], nil, -1}
+		}
+	}
 	if filter == 6 && order == 0 {
 		order = 6
 	}
 	if filter == 13 && order == 0 {
 		order = 7
 	}
+	if order == 12 {
+		return gallerySeries(result)
+	}
 	if order != 0 {
+		var matches map[string]int
+		if order == 11 {
+			matches = make(map[string]int, len(result))
+			for _, t := range result {
+				matches[t.item.Path] = galleryMatch(t.item.Path, profile)
+			}
+		}
 		slices.SortStableFunc(result, func(a, b tile) int {
 			x, y := a.item, b.item
 			switch order {
@@ -354,6 +397,8 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 				return cmp.Compare(y.Added, x.Added)
 			case 10:
 				return cmp.Compare(y.Quality, x.Quality)
+			case 11:
+				return cmp.Compare(matches[y.Path], matches[x.Path])
 			}
 			return 0
 		})
@@ -373,6 +418,9 @@ func galleryReload(reset bool) {
 		return
 	}
 	v := gallery.view
+	if len(v.compare) > 0 {
+		_ = v.toggleCompare()
+	}
 	anchor, delta := v.grid.anchor()
 	var anchorPath string
 	if anchor < len(gallery.tiles) {
@@ -598,6 +646,10 @@ func galleryAction(id uintptr) error {
 	t, ok := selectedTile()
 	index := selected(gallery.target)
 	switch id {
+	case gCompare:
+		return gallery.view.toggleCompare()
+	case gQuickRating:
+		return gallery.view.quickRate(gallery.pick)
 	case gAlbums:
 		return openAlbums()
 	case gAI:
@@ -747,6 +799,7 @@ func galleryMenu(h uintptr) error {
 	for i := 0; i < screenCount(); i++ {
 		menuItem(menu, uintptr(1000+i), fmt.Sprintf(tr("设置到屏幕 %d"), i+1), 0)
 	}
+	menuItem(menu, gQuickRating, "快速评分", 0)
 	menuItem(menu, gView, "全屏查看", 0)
 	menuItem(menu, gFavorite, "切换收藏", 0)
 	menuItem(menu, gLocate, "打开图片位置", 0)

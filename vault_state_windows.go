@@ -32,6 +32,7 @@ type vaultRecord struct {
 	Size       int64
 }
 type vaultData struct {
+	Passport                            passportWrap
 	Version                             int
 	Access, Private                     vaultCredential
 	Hello, Gallery, Idle, Session, Tray bool

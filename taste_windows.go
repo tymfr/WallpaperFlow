@@ -19,7 +19,9 @@ const (
 )
 
 type tasteVote struct {
-	Portrait bool `json:",omitempty"`
+	Aspect   int      `json:",omitempty"`
+	Features []string `json:",omitempty"`
+	Portrait bool     `json:",omitempty"`
 	Digest   string
 	Level    int
 }
@@ -29,25 +31,30 @@ type tasteAnswer struct {
 	Choice      int
 }
 type tasteFile struct {
-	Daily       []tasteAnswer `json:",omitempty"`
-	Day         string        `json:",omitempty"`
-	Predictions [3][]int      `json:",omitempty"`
-	DailyStart  int           `json:",omitempty"`
-	Ratings     []photoRating `json:",omitempty"`
-	Portraits   []tasteAnswer `json:",omitempty"`
+	Blocked     map[string]bool `json:",omitempty"`
+	Removed     map[string]bool `json:",omitempty"`
+	Audit       preferenceAudit `json:",omitempty"`
+	Daily       []tasteAnswer   `json:",omitempty"`
+	Day         string          `json:",omitempty"`
+	Predictions [3][]int        `json:",omitempty"`
+	DailyStart  int             `json:",omitempty"`
+	Ratings     []photoRating   `json:",omitempty"`
+	Portraits   []tasteAnswer   `json:",omitempty"`
 	Answers     []tasteAnswer
 	Feedback    []tasteVote
 }
 type tasteModel struct {
-	file     tasteFile
-	ratings  map[string]photoRating
-	palettes []ratedPalette
-	weights  [512]float64
-	midpoint float64
-	votes    map[string]int
-	tags     map[string]int
-	mu       sync.RWMutex
-	scores   map[string]uint8
+	splitImages map[string]bool
+	file        tasteFile
+	splits      map[string]int
+	ratings     map[string]photoRating
+	palettes    []ratedPalette
+	weights     [512]float64
+	midpoint    float64
+	votes       map[string]int
+	tags        map[string]int
+	mu          sync.RWMutex
+	scores      map[string]uint8
 }
 
 var activeTaste atomic.Pointer[tasteModel]
@@ -94,7 +101,7 @@ func tasteStart() {
 	activeTaste.Store(nil)
 	activePortrait.Store(nil)
 	var f tasteFile
-	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily) == 0 {
+	if readJSON("taste.json", &f) != nil || len(f.Answers)+len(f.Feedback)+len(f.Portraits)+len(f.Ratings)+len(f.Daily)+len(f.Blocked)+len(f.Removed)+len(f.Audit.Days) == 0 {
 		return
 	}
 	if m, err := tasteTrain(f); err == nil {
@@ -104,7 +111,7 @@ func tasteStart() {
 		}
 	}
 }
-func tasteStop() { activeTaste.Store(nil); activePortrait.Store(nil) }
+func tasteStop() { auditHold.Store(nil); activeTaste.Store(nil); activePortrait.Store(nil) }
 func tasteCurrent() tasteFile {
 	if m := activeTaste.Load(); m != nil {
 		return m.file
@@ -140,7 +147,13 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 		m.votes[pair.Left] += l
 		m.votes[pair.Right] += r
 	}
+	m.splits = feedbackTerms(f.Feedback)
+	m.splitImages = map[string]bool{}
 	for _, vote := range f.Feedback {
+		if vote.Aspect != 0 {
+			m.splitImages[vote.Digest] = true
+			continue
+		}
 		if vote.Level == 0 {
 			delete(m.votes, vote.Digest)
 		} else {
@@ -234,7 +247,7 @@ func tasteStore(f tasteFile) error {
 }
 
 func tasteFeedback(path string, level int) error {
-	if privateMode() || vaultHidden(path) || level == 1 || level > 2 || level < -2 {
+	if privateMode() || vaultHidden(path) || level > 2 || level < -2 {
 		return errors.New("请选择一档反馈。")
 	}
 	c := catalogLive.Load()
@@ -244,7 +257,7 @@ func tasteFeedback(path string, level int) error {
 	c.mu.RLock()
 	var key string
 	var tags []string
-	if r := c.rows[catKey(path)]; r != nil && r.AI != nil && !r.Broken {
+	if r := c.rows[catKey(path)]; r != nil && r.AI != nil && !r.Broken && !sensitivePending(r.Digest) && !feedbackHeld(r.Digest) {
 		key = r.Digest
 		tags = slices.Clone(r.AutoTags)
 	}
@@ -253,6 +266,7 @@ func tasteFeedback(path string, level int) error {
 		return errors.New("请先分析此图。")
 	}
 	f := tasteCurrent()
+	f.Blocked = copyFlag(f.Blocked, key, false)
 	f.Feedback = slices.DeleteFunc(slices.Clone(f.Feedback), func(v tasteVote) bool { return v.Digest == key })
 	f.Feedback = append(f.Feedback, tasteVote{Digest: key, Level: level, Portrait: portraitTag(tags)})
 	if len(f.Feedback) > 96 {
@@ -334,10 +348,10 @@ func candidatesByFocus(only bool, focus int) []tastePhoto {
 	n := 0
 	for _, key := range c.paths {
 		r := c.rows[key]
-		if r == nil || vaultHidden(r.Path) || sensitivePending(r.Digest) || only && (!portraitTag(r.AutoTags) || r.HealthMark || portraitRisk(r.Path, r.AutoTags)) || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
+		if r == nil || feedbackBlocked(r.Digest) || feedbackHeld(r.Digest) || vaultHidden(r.Path) || sensitivePending(r.Digest) || only && (!portraitTag(r.AutoTags) || r.HealthMark || portraitRisk(r.Path, r.AutoTags)) || r.AI == nil || r.AI.Version != aiVersion || r.Broken || r.Digest == "" || r.Thumb == "" || skip != nil && (*skip)[key] {
 			continue
 		}
-		if detailFocus(focus) && !meshAvailable(r.Digest) {
+		if !meshEligible(r.Digest, focus) {
 			continue
 		}
 		n++
@@ -371,10 +385,10 @@ func tasteChooseMode(pair [2]tastePhoto, choice int, portrait bool) error {
 	return tasteChooseFocus(pair, choice, portrait, 0)
 }
 func tasteChooseFocus(pair [2]tastePhoto, choice int, portrait bool, focus int) error {
-	if focus < 0 || focus > focusMood || focus != 0 && !portrait {
+	if focus < 0 || focus > focusJaw || focus != 0 && !portrait {
 		return errors.New("无效的对比维度")
 	}
-	if detailFocus(focus) && (!meshAvailable(pair[0].digest) || !meshAvailable(pair[1].digest)) {
+	if detailFocus(focus) && (!meshEligible(pair[0].digest, focus) || !meshEligible(pair[1].digest, focus)) {
 		return errors.New("这组照片缺少精细比例，请刷新候选或选择整体感觉。")
 	}
 	f := tasteCurrent()

@@ -23,7 +23,10 @@ const ghAssets = "https://github.com/tymfr/WallpaperFlow/releases/download/"
 
 type githubVersion struct {
 	release.Result
-	size int64
+	size                 int64
+	deltaName, deltaHash string
+	deltaSize            int64
+	incremental          bool
 }
 
 func decodeGithub(raw []byte, current string) (githubVersion, error) {
@@ -43,6 +46,9 @@ func decodeGithub(raw []byte, current string) (githubVersion, error) {
 	v := info.Tag[1:]
 	name := "WallpaperFlow-" + v + "-x64.msi"
 	for _, a := range info.Assets {
+		if a.Name == "WallpaperFlow-"+v+"-x64.wfdiff" && a.State == "uploaded" && a.Size > 0 && a.Size <= 128<<20 && a.URL == ghAssets+info.Tag+"/"+a.Name && strings.HasPrefix(a.Digest, "sha256:") && len(a.Digest) == 71 {
+			out.deltaName, out.deltaSize, out.deltaHash = a.Name, a.Size, strings.TrimPrefix(a.Digest, "sha256:")
+		}
 		if a.Name != name {
 			continue
 		}
@@ -116,6 +122,16 @@ func checkGithub(ctx context.Context, client *http.Client, dir, current string, 
 	if err = safeFolder(dir); err != nil {
 		return result, err
 	}
+	if result.deltaName != "" && result.deltaSize < result.size {
+		if downloadDelta(ctx, client, dir, current, result) == nil {
+			result.Path = path
+			result.incremental = true
+			return result, nil
+		}
+		if ctx.Err() != nil {
+			return result, ctx.Err()
+		}
+	}
 	f, err := os.CreateTemp(dir, "update-*.tmp")
 	if err != nil {
 		return result, err
@@ -153,6 +169,9 @@ func launchGithubUpdate(h uintptr, v githubVersion) error {
 	if err := release.VerifyFile(v.Path, v.SHA256); err != nil {
 		return err
 	}
+	if err := rememberVersion(); err != nil {
+		return err
+	}
 	sys, err := windows.GetSystemDirectory()
 	if err != nil {
 		return err
@@ -162,4 +181,49 @@ func launchGithubUpdate(h uintptr, v githubVersion) error {
 	}
 	user.NewProc("PostMessageW").Call(mainWindow, wmCommand, idQuit, 0)
 	return nil
+}
+
+func downloadDelta(ctx context.Context, client *http.Client, dir, current string, v githubVersion) error {
+	baseName := filepath.Join(dir, "WallpaperFlow-"+current+"-x64.msi")
+	if !privacyLocalPath(baseName) || filepath.Dir(baseName) != filepath.Clean(dir) {
+		return errLocalOnly
+	}
+	base, err := os.Open(baseName)
+	if err != nil {
+		return err
+	}
+	defer base.Close()
+	patch, err := os.CreateTemp(dir, "delta-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(patch.Name())
+	n, e := githubRead(ctx, client, ghAssets+"v"+v.Version+"/"+v.deltaName, patch, v.deltaSize)
+	if err = patch.Close(); err != nil {
+		return err
+	}
+	if e != nil || n != v.deltaSize || release.VerifyFile(patch.Name(), v.deltaHash) != nil {
+		return errors.New("增量包下载校验失败")
+	}
+	src, err := os.Open(patch.Name())
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	out, err := os.CreateTemp(dir, "update-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	err = release.ApplyDelta(ctx, base, src, out, v.size, v.SHA256)
+	if e = out.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return os.Rename(out.Name(), filepath.Join(dir, v.File))
 }

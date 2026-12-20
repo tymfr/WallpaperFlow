@@ -271,6 +271,7 @@ func jobsAction(action uintptr) error {
 			return errors.New("请等待甄选任务结束再复核。")
 		}
 		spec := j.Spec
+		spec.Virtual = false
 		spec.Approval = j.ID
 		spec.Retry = ""
 		spec.Destination = curatedDir(current.Directories)
@@ -278,6 +279,9 @@ func jobsAction(action uintptr) error {
 			r, ok := selectedRecord()
 			if !ok || r.Reason != resultReview {
 				return errors.New("请选择待复核图片。")
+			}
+			if j.Spec.Virtual && !jobsConfirm("此任务原本只建立虚拟相册。现在复制所选文件到甄选目录？") {
+				return nil
 			}
 			spec.Only = r.Source.Path
 		} else if j.Stats.Review == 0 || !jobsConfirm(fmt.Sprintf(tr("复制本次任务全部 %d 张待复核图片到 %s？"), j.Stats.Review, spec.Destination)) {

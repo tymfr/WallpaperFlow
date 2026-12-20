@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"2.0.0", []string{"个人审美 3.0、新增分项反馈和盲测评估。", "私人精选、多屏组合与图库对比。", "虚拟甄选、隐私控制与增量更新。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.8.0", []string{"新增审美 DNA、每日训练与可清除的加密轮廓偏好。", "甄选分组、自然语言相册和图库迁移。", "多屏搭配、单图构图记忆与密码备份。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.3", []string{"双击总览图片全屏查看，按 F 切换铺满或完整显示。", "可保存个人评分，原 AI 分保留，偏好仅在本机学习。", "横图交给系统显示，竖图保留完整前景。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"1.2.2", []string{"双屏和多屏同览分别显示各张壁纸的 AI 评分。", "未分析的图片显示已有画质分。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -87,6 +88,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"个人审美 3.0、新增分项反馈和盲测评估。":         "Taste 3.0 with targeted feedback and blind evaluation.",
+		"私人精选、多屏组合与图库对比。":               "Personal picks, monitor sets and gallery comparisons.",
+		"虚拟甄选、隐私控制与增量更新。":               "Virtual picks, privacy controls and delta updates.",
 		"新增审美 DNA、每日训练与可清除的加密轮廓偏好。":     "Taste DNA, daily comparisons and erasable encrypted contours.",
 		"甄选分组、自然语言相册和图库迁移。":             "Grouped picks, natural language albums and library relocation.",
 		"多屏搭配、单图构图记忆与密码备份。":             "Display pairing, per-photo framing and password backups.",

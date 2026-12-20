@@ -14,6 +14,8 @@ type dnaConfig struct {
 	Weights [8]int
 }
 type contourCache struct {
+	Revision   int                  `json:",omitempty"`
+	Pending    map[string]bool      `json:",omitempty"`
 	Advanced   bool                 `json:",omitempty"`
 	Details    map[string]meshShape `json:",omitempty"`
 	Shapes     map[string]contourShape
@@ -66,13 +68,18 @@ func dnaLearnLocked() {
 		return
 	}
 	for d := range dna.cache.References {
-		dna.yes.add(dna.cache.Shapes[d], 1)
+		if !feedbackInvalidSample(d) {
+			dna.yes.add(dna.cache.Shapes[d], 1)
+		}
 	}
 	// User choices carry more weight than an unlabelled reference.
 	f := tasteCurrent()
 	dna.profile.train(dna.cache, f)
 	dna.training = map[string]bool{}
 	vote := func(d string, n int) {
+		if feedbackInvalidSample(d) {
+			return
+		}
 		if n != 0 {
 			dna.training[d] = true
 		}
@@ -129,6 +136,9 @@ func dnaStart() {
 			dna.warning = true
 			dna.cache = contourCache{}
 		}
+	}
+	if dna.cache.Advanced && dna.cache.Revision < 3 {
+		dna.cache.Advanced = false
 	}
 	for _, v := range dna.cache.Details {
 		if v != (meshShape{}) {
@@ -210,6 +220,9 @@ func dnaConfigure(c dnaConfig, erase bool) error {
 		}
 	}
 	if c.Enabled {
+		if dna.cache.Revision < 3 {
+			dna.cache.Advanced = false
+		}
 		dna.usable = 0
 		for _, v := range dna.cache.Details {
 			if v != (meshShape{}) {
@@ -229,6 +242,9 @@ func contourMissing(d string) bool {
 	_, found := dna.cache.Shapes[d]
 	if dna.cache.Advanced {
 		_, found = dna.cache.Details[d]
+		if dna.cache.Pending[d] {
+			found = false
+		}
 	}
 	return dna.cfg.Enabled && d != "" && !found
 }
@@ -261,9 +277,13 @@ func dnaAnalyze(d string, img renderBitmap, faces []subjectBox) {
 		if dna.cache.Details == nil {
 			dna.cache.Details = map[string]meshShape{}
 		}
-		if _, ok := dna.cache.Details[d]; ok {
+		if _, ok := dna.cache.Details[d]; ok && !dna.cache.Pending[d] {
 			return
 		}
+		if dna.cache.Details[d] != (meshShape{}) {
+			dna.usable--
+		}
+		delete(dna.cache.Pending, d)
 		dna.cache.Details[d] = detail
 		if detail != (meshShape{}) {
 			dna.usable++
@@ -288,8 +308,17 @@ func dnaReferences(ds map[string]bool) {
 	if !dna.cfg.Enabled {
 		return
 	}
+	oldRefs := dna.cache.References
 	dna.cache.References = map[string]bool{}
+	for d := range oldRefs {
+		if ds != nil && feedbackHeld(d) {
+			dna.cache.References[d] = true
+		}
+	}
 	for d := range ds {
+		if feedbackInvalidSample(d) {
+			continue
+		}
 		if dna.cache.Shapes[d] != (contourShape{}) || dna.cache.Details[d] != (meshShape{}) {
 			dna.cache.References[d] = true
 		}
@@ -310,7 +339,7 @@ var dnaTerms = sync.OnceValue(func() map[string]int {
 			}
 		}
 	}
-	for i, items := range []string{"人像 人物 单人 肖像 写真 人像摄影 古风", "汉服 旗袍 礼服 时装 连衣裙 制服 西装 服饰 古装", "站姿 坐姿 半身 全身 回眸 侧脸 正面 背影 自拍", "近景人像 环境人像 居中构图 偏侧构图 左侧留白 留白", "室内 户外 街景 自然", "黑白 暖色 冷色", "逆光 柔光 自然光 夜景 黄昏 日落 清晨"} {
+	for i, items := range []string{"人像 人物 单人 肖像 写真 人像摄影 古风 自然妆 淡妆 精致妆 披发 马尾 盘发 长发 短发 电影感 清新 古典 温柔 冷淡 文艺", "汉服 旗袍 礼服 时装 休闲装 连衣裙 制服 西装 服饰 古装", "站姿 坐姿 半身 全身 回眸 侧脸 正面 背影 自拍", "近景人像 环境人像 居中构图 偏侧构图 左侧留白 留白", "室内 户外 街景 自然", "黑白 暖色 冷色", "逆光 柔光 自然光 夜景 黄昏 日落 清晨"} {
 		for _, t := range strings.Fields(items) {
 			m[t] = i
 		}
@@ -368,5 +397,9 @@ func dnaMatch(d string, tags []string, base int) int {
 		return rating.Score
 	}
 	delta, _ := dnaAdjustment(d, tags)
-	return max(0, min(100, base+delta))
+	split, blocked := feedbackAdjustment(d, tags)
+	if blocked {
+		return 0
+	}
+	return max(0, min(100, base+delta+split))
 }

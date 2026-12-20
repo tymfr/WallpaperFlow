@@ -7,6 +7,36 @@ import (
 
 func (v *galleryView) event(msg uint32, w, l uintptr) error {
 	p := point{int32(int16(l)), int32(int16(l >> 16))}
+	if len(v.compare) > 0 {
+		switch msg {
+		case 0x201, 0x204:
+			for i, index := range v.compare {
+				if v.compareBounds(i).contains(p) {
+					gallery.pick = index
+					galleryDetails(true)
+					v.redraw()
+					if msg == 0x204 || p.Y > v.compareBounds(i).Bottom-42 {
+						return v.quickRate(index)
+					}
+					return nil
+				}
+			}
+			return nil
+		case 0x20a, 0x115, 0x200:
+			return nil
+		case 0x100:
+			if w == 27 || w == 'C' {
+				return v.toggleCompare()
+			}
+			if w == 13 {
+				return galleryAction(gView)
+			}
+			if w == 'R' {
+				return v.quickRate(gallery.pick)
+			}
+			return nil
+		}
+	}
 	switch msg {
 	case wmTimer:
 		if w == gThumbTimer {
@@ -85,6 +115,12 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 }
 
 func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
+	if key == 'C' {
+		return v.toggleCompare()
+	}
+	if key == 'R' {
+		return v.quickRate(gallery.pick)
+	}
 	if key == 27 {
 		if gallery.sidebar {
 			v.details(false)

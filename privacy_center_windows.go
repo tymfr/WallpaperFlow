@@ -44,6 +44,9 @@ const (
 	pvExport
 	pvImport
 	pvBack
+	pvPin
+	pvSamples
+	pvRatings
 )
 
 type privacyUI struct {
@@ -130,6 +133,9 @@ func setupPrivacy(h uintptr) {
 	btn(pvExport, "保存密码备份", 64, 353, 218)
 	btn(pvImport, "从备份恢复", 292, 353, 218)
 	btn(pvBack, "返回", 520, 353, 160)
+	btn(pvPin, "锁定离线", 387, 111, 165)
+	btn(pvSamples, "学习样本", 433, 379, 135)
+	btn(pvRatings, "清除评分", 579, 379, 140)
 	u.refresh()
 }
 func (u *privacyUI) refresh() {
@@ -138,13 +144,21 @@ func (u *privacyUI) refresh() {
 	}
 	p := networkPolicy()
 	for id, h := range u.controls {
-		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && id > pvTransfer
+		show := id <= pvData || u.page == pvOverview && id >= pvOffline && id <= pvLock || u.page == pvNetwork && id >= pvMode && id <= pvResources || u.page == pvData && id >= pvThumbs && id <= pvTransfer || u.page == pvTransfer && id > pvTransfer && id <= pvBack || u.page == pvNetwork && id == pvPin || u.page == pvData && (id == pvSamples || id == pvRatings)
 		deskShow(h, show)
 		if id >= pvOverview && id <= pvData {
 			user.NewProc("InvalidateRect").Call(h, 0, 0)
 		}
 	}
 	setSelection(u.controls[pvMode], p.Mode)
+	state := uintptr(1)
+	title := "锁定离线"
+	if p.Pinned {
+		state = 0
+		title = "解除离线锁"
+	}
+	user.NewProc("EnableWindow").Call(u.controls[pvMode], state)
+	setText(u.controls[pvPin], tr(title))
 	setSelection(u.controls[pvDays], slices.Index([]int{1, 7, 30}, p.Days))
 	for i, b := range []bool{p.Models, p.Updates, p.Automatic} {
 		id := pvModels + uintptr(i)
@@ -174,6 +188,23 @@ func (u *privacyUI) action(id uintptr) error {
 		clear(vaultEntry(u.controls[pvRepeat]))
 	}
 	switch id {
+	case pvSamples:
+		return openTasteLab()
+	case pvRatings:
+		if confirm("清除全部手动评分？保留原始 AI 分、对比偏好和收藏。") {
+			f := tasteCurrent()
+			f.Ratings = nil
+			if err := tasteStore(f); err != nil {
+				return err
+			}
+			closeTaste()
+			closeAIDesk()
+			if c := catalogLive.Load(); c != nil {
+				c.revision.Add(1)
+			}
+			refreshPanel()
+			u.status = tr("已清除手动评分。")
+		}
 	case pvContour:
 		if confirm("清除本机加密的脸型轮廓比例？照片、评分和其他偏好将保留。") {
 			if e := clearContours(); e != nil {
@@ -194,16 +225,26 @@ func (u *privacyUI) action(id uintptr) error {
 		if id == pvData && product.sizing == nil {
 			productMeasure(false)
 		}
-	case pvOffline, pvMode, pvModels, pvUpdates, pvAuto, pvDays:
+	case pvPin, pvOffline, pvMode, pvModels, pvUpdates, pvAuto, pvDays:
+		unlock := false
+		if id == pvPin {
+			if p.Pinned {
+				if !confirm("解除离线锁？仍保持完全离线，直到你另外选择联网权限。") {
+					return nil
+				}
+				unlock = true
+			}
+			p.Pinned = !p.Pinned
+		}
 		p.Mode = selected(u.controls[pvMode])
-		if id == pvOffline {
+		if id == pvOffline || id == pvPin || p.Pinned {
 			p.Mode = 0
 		}
 		p.Models = ticked(u.controls[pvModels])
 		p.Updates = ticked(u.controls[pvUpdates])
 		p.Automatic = ticked(u.controls[pvAuto])
 		p.Days = []int{1, 7, 30}[selected(u.controls[pvDays])]
-		if e := privacySave(p); e != nil {
+		if e := saveNetworkPolicy(p, unlock); e != nil {
 			return e
 		}
 		if !networkPolicy().allows(networkUpdate, false) && product.conf.Check {
@@ -316,11 +357,11 @@ func (u *privacyUI) paint(dc uintptr) {
 		text("立即保护会切换安全壁纸并隐藏窗口。可在私人空间设置应用锁。", 46, 414, 674, smallFont, muted)
 	case pvNetwork:
 		text("联网权限", 46, 88, 490, boldFont, ink)
-		text("仅限 GitHub 发布服务", 305, 124, 245, smallFont, teal)
+		text("GitHub", 300, 126, 84, smallFont, teal)
 		box(dc, rect{46, 222, 719, 223}, studioLine, studioLine, 0)
 		text("本机授权记录", 46, 246, 228, boldFont, ink)
 		text("保留时间", 305, 246, 105, smallFont, muted)
-		text("授权记录表示允许或阻止的操作，不等同于实际传输量。", 46, 425, 672, smallFont, muted)
+		text("记录请求域名和 HTTP 状态，不保存网址参数或个人路径。", 46, 425, 672, smallFont, muted)
 	case pvTransfer:
 		text("密码备份与恢复", 62, 103, 606, boldFont, ink)
 		text("包含设置、收藏、偏好及图片记录，不含照片、私人空间或脸型轮廓。", 62, 149, 638, smallFont, muted)
@@ -339,7 +380,7 @@ func (u *privacyUI) paint(dc uintptr) {
 			case 0:
 				data = mib(privacyFileSize("catalog.sqlite3") + privacyFileSize("catalog.sqlite3-wal"))
 			case 1:
-				data = mib(d.Features + privacyFileSize(portraitSeedName))
+				data = mib(d.Features + privacyFileSize(portraitSeedName) + privacyFileSize("contour.json") + privacyFileSize("taste.json"))
 			case 2:
 				data = mib(d.Models)
 			case 3:
@@ -357,6 +398,9 @@ func (u *privacyUI) paint(dc uintptr) {
 	status := u.status
 	if status == "" {
 		status = tr("完全离线会撤销下载授权，已安装的模型可继续使用。")
+		if p.Pinned {
+			status = tr("离线已锁定，后台检查与模型下载已阻止。")
+		}
 	}
 	studioWrap(dc, rect{26, 488, 600, 540}, status, teal)
 }
@@ -417,4 +461,20 @@ func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	}
 	v, _, _ := user.NewProc("DefWindowProcW").Call(h, uintptr(msg), w, l)
 	return v
+}
+
+func init() {
+	english["锁定离线"] = "Lock offline"
+	english["解除离线锁"] = "Unlock offline"
+	english["学习样本"] = "Samples"
+	english["清除评分"] = "Clear ratings"
+	english["已清除手动评分。"] = "Manual ratings removed."
+	english["连接失败"] = "Connection failed"
+	english["解除离线锁？仍保持完全离线，直到你另外选择联网权限。"] = "Unlock offline mode? You will remain offline until you change network permissions."
+	english["清除全部手动评分？保留原始 AI 分、对比偏好和收藏。"] = "Delete all manual ratings? Original AI scores, comparisons and favorites will be kept."
+	english["离线已锁定，后台检查与模型下载已阻止。"] = "Offline lock is on. Background checks and model downloads are blocked."
+	english["记录请求域名和 HTTP 状态，不保存网址参数或个人路径。"] = "Only host names and HTTP results are recorded. No URL parameters or private paths."
+	english["启用 Hello"] = "Enable Hello"
+	english["停用 Hello"] = "Disable Hello"
+	english["私密相册可在密码验证后另行启用 Hello。"] = "You can enable Hello separately after entering your private password."
 }

@@ -207,12 +207,25 @@ func pairPopup() error {
 	items := []navItem{{1, "等分"}, {2, "突出选中屏幕"}, {3, "按显示器比例"}, {0, ""}}
 	checked := map[uintptr]bool{uintptr(1 + appearance.PanelRatio): true}
 	if !privateMode() && !mirrorMode() && !panoramaActive() {
+		items = append(items, navItem{4, "收藏当前多屏组合"}, navItem{5, "恢复收藏组合…"}, navItem{6, "移除收藏组合…"}, navItem{0, ""})
 		for i, name := range studioPairs {
 			items = append(items, navItem{uintptr(10 + i), name})
 		}
 		checked[uintptr(10+aiPairMode())] = true
 	}
 	action := navPopup(idPairSettings, items, checked)
+	if !privateMode() && !vaultLocked() {
+		switch action {
+		case 4:
+			if e := savePairScene(); e != nil {
+				return e
+			}
+			trayNotice("拾景", "已收藏当前多屏组合，可在搭配策略中恢复。")
+			return nil
+		case 5, 6:
+			return restorePairMenu(action == 6)
+		}
+	}
 	if action >= 10 && !privateMode() && !vaultLocked() {
 		return aiSetPair(int(action) - 10)
 	}

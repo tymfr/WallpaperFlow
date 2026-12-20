@@ -1,4 +1,6 @@
-# 拾景 1.8.0 第三方组件和模型
+# 拾景 2.0.0 第三方组件和模型
+
+internal/art/style.bin 由 tools/models/style_prompts.py 使用 [Xenova CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) 文本编码器和公开提示词生成，使用 OpenAI CLIP 的 MIT 许可。文件仅含类别、标签和量化文本向量。SHA-256 为 72e9f9a38ed69248aa0de1ddfddc8423caefabb376359bc8640f2b0f5420d84b。
 
 应用内置 LAION-Aesthetics Predictor V1 的 ViT-B/32 评分参数。上游文件为 sa_0_4_vit_b_32_linear.pth，原 SHA-256 为 c7b14cead230694acc7b9447974d3cad78003c72da032e402a303b6c2429e85f。仅取 512 个权重和 1 个偏置并按顺序保存为小端浮点数。来源见 https://github.com/LAION-AI/aesthetic-predictor 。下附 LAION 许可。
 
