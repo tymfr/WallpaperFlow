@@ -9,7 +9,8 @@ import (
 )
 
 type appearanceSettings struct {
-	Preset                       int `json:",omitempty"`
+	Home                         homeLayout `json:",omitzero"`
+	Preset                       int        `json:",omitempty"`
 	Theme                        int
 	Language                     int
 	Welcomed                     bool

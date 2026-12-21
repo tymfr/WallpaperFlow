@@ -1,18 +1,28 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 5.9.1 · 智能图库与摄影诊断**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
+**Windows x64 6.6.0 · 沉浸看图与私人策展**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
-[5.9.1 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.1/WallpaperFlow-5.9.1-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.1/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.1/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v5.9.1)
+[6.6.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v6.6.0/WallpaperFlow-6.6.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v6.6.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v6.6.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v6.6.0)
 
-Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。安装包没有 Windows 代码签名。下载后可用[清单签名](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.1/SHA256SUMS.txt.sig)和[核验步骤](docs/release.md)验证文件。可选 AI 模型需另行获取。
+Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。安装包没有 Windows 代码签名。下载后可用[清单签名](https://github.com/tymfr/WallpaperFlow/releases/download/v6.6.0/SHA256SUMS.txt.sig)和[核验步骤](docs/release.md)验证文件。可选 AI 模型需另行获取。
 
 [快速构建](#快速构建) · [使用说明](#安装和首次使用) · [测试指南](TESTING.md) · [开源许可](LICENSE.md)
 
 WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos across monitors and virtual desktops, curate a local library, and optionally enable on-device AI search and scoring.
 
+## 6.6.0 沉浸看图与私人策展
+
+![全屏胶片与放映，使用内置样图](docs/deck-66.png)
+
+- 首页可切换专业、极简视图。按 **F11** 进入全屏，**L** 查看胶片，**I** 查看拍摄参数，**F5** 开始放映。
+- 在「发现 → 私人策展人」浏览七个主题，喜欢的主题可以保存为动态相册。用「审美画像 2.0」查看近期变化并纠正偏好。
+- 智能甄选按目标屏幕打分。语义搜索支持中文条件、参考图和双屏配图，模型在本机运行。
+
+[6.6 使用指南](docs/experience-66.md) · [智能甄选](docs/picks-64.md) · [语义搜索](docs/semantic-66.md)
+
 ## 5.9.1 全屏浏览
 
-主窗口可最大化，双击标题栏即可还原。在首页选中一块显示器，按 **F11** 或点「桌面 → 全屏浏览」查看原图。用 **← / →** 连续翻图，滚轮缩放，按 **M** 切换工具，**Esc** 或 **F11** 返回。浏览使用所选屏的当前轮换列表，翻页不会主动切换壁纸。
+主窗口可最大化，双击标题栏即可还原。在首页选中一块显示器，按 **F11** 或点「桌面 → 全屏浏览」查看原图。用 **← / →** 连续翻图，Ctrl + 滚轮缩放，按 **M** 切换工具，**Esc** 或 **F11** 返回。浏览使用所选屏的当前轮换列表，翻页不会主动切换壁纸。
 
 ## 5.9.0 智能图库与摄影诊断
 
@@ -148,13 +158,13 @@ WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos acr
 
 - **AI 工作台 → 审美画像 → 我的审美 DNA**。可调节人物风格、服装、姿态、构图、环境、色彩、光线和轮廓权重。用每日 5 组对比训练偏好，查看预测一致率和撤销记录。服装、姿态等依赖对应标签，缺少时可手动补充。
 - **本机脸型偏好**。新用户默认关闭。开启后仅在本机计算，粗粒度轮廓比例使用 Windows 账户加密。可单独关闭或清除。请在 AI 工作台分析图库，或运行人像甄选。更多限制见 [AI 说明](docs/AI.md)。
-- **全屏构图**。滚轮缩放、拖动位置，按 S 为当前图片和屏幕保存构图，按 D 还原。多屏支持主屏人像配副屏风景、同色系等搭配。
+- **全屏构图**。Ctrl + 滚轮缩放、拖动位置，按 S 为当前图片和屏幕保存构图，按 D 还原。多屏支持主屏人像配副屏风景、同色系等搭配。
 - **图库管理**。甄选支持强度和数量限制、相似组择优与复核反馈。智能相册支持本地规则解析。图库迁移可以重新绑定已经移动的目录。
 - **隐私中心**。图库、AI 特征、甄选记录和缩略图逐步升级为本地加密存储。首次升级请预留额外磁盘空间。可另建密码备份，范围及限制见 [升级说明](docs/release.md)。
 
 ## 1.2.3 全屏看图与个人评分
 
-- 双击桌面总览中的图片，在鼠标所在屏幕查看原图。多屏时双击哪张就打开哪张。滚轮缩放、拖动平移，F 切换铺满和完整显示，空格切换收藏。H 隐藏或显示工具栏。按 Esc 返回，双击切换原始尺寸和适应窗口。
+- 双击桌面总览中的图片，在鼠标所在屏幕查看原图。多屏时双击哪张就打开哪张。Ctrl + 滚轮缩放、拖动平移，F 切换铺满和完整显示，空格切换收藏。H 隐藏或显示工具栏。按 Esc 返回，双击切换原始尺寸和适应窗口。
 - 用滑块、数字键或方向键调整 0–100 分，回车或点击「保存评分」。原 AI 分保留，尚未分析时以画质分作参考。总览中「我」代表手动评分。点击「恢复原分」或按 R 撤销个人打分。未保存就退出时会提醒，选择“否”可继续修改。
 - 「偏好设置 → 显示方式 → 横图随系统，竖图适配」沿用原「人像完整显示」选项。普通轮换的横图由 Windows 直接显示。建议在 Windows 选择「填充」，按原比例铺满。长宽比不匹配时屏幕边缘可能省略一部分画面。竖图完整显示，空白位置用同图虚化填充。跨屏全景另有独立构图。
 
@@ -203,7 +213,7 @@ cd WallpaperFlow
 
 ## 安装和首次使用
 
-1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-5.9.1-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](docs/release.md)。
+1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-6.6.0-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](docs/release.md)。
 2. 安装完成后点击“打开拾景，设置第一张壁纸”，也可稍后从开始菜单打开。已有配置会直接沿用。要重新体验引导，请打开“轮换设置 → 初始向导”。
 3. 程序常驻系统托盘。点山景图标显示主窗口。点选一块屏幕，随后点大图右上角的爱心。右键托盘图标可只换一屏、锁定、收藏或切换到安全壁纸。
 4. 免安装时解压 `WallpaperFlow-portable.zip` 到可写目录再启动 `PhotoRotator.exe`。便携模式将设置保存在相邻的 Data 目录。不要同时启动两个版本。
@@ -327,7 +337,7 @@ cd WallpaperFlow
 
 ![合成图片演示图库](docs/gallery.png)
 
-从当前屏幕、历史、全部图片、我的收藏、排除、重复、近似、未播放、推荐等视图中找图。选择缩略图后可保存标签、收藏、设置为壁纸或安全图片。双击打开全屏查看器，滚轮缩放，拖动平移，Esc 关闭。将原图移入应用回收站会更改其所在位置，操作前会要求确认。可在重复管理中恢复。
+从当前屏幕、历史、全部图片、我的收藏、排除、重复、近似、未播放、推荐等视图中找图。选择缩略图后可保存标签、收藏、设置为壁纸或安全图片。双击打开全屏查看器，Ctrl + 滚轮缩放，拖动平移，Esc 关闭。将原图移入应用回收站会更改其所在位置，操作前会要求确认。可在重复管理中恢复。
 
 搜索框可组合普通关键词、文件路径、标签、颜色分类和条件。例子 `width>=1920 height>=1080 size<8MB plays=0` 会查找符合分辨率和大小限制的未播放图片。点“筛选说明”查看更多条件。
 

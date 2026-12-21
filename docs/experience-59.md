@@ -4,7 +4,7 @@
 
 - 想保留双屏同览和控制区，点标题栏的最大化按钮，或双击标题栏。再次双击可还原。
 - 想专心看单张照片，先选中显示器，再按 F11，或点首页右上方迷你视图旁的全屏按钮。也可从「桌面 → 全屏浏览」进入。双击预览图片可直接打开带工具的全屏查看器。
-- 按左右方向键或 Page Up / Page Down 连续翻图，滚轮缩放，放大后可拖动。按 M 切换欣赏模式，按 Esc 或 F11 返回。
+- 按左右方向键或 Page Up / Page Down 连续翻图，Ctrl + 滚轮缩放，放大后可拖动。按 M 切换欣赏模式，按 Esc 或 F11 返回。
 - 打开时保留当前照片，后续从所选屏幕的预览和轮换列表中取图。切换来源后请重新进入。手动翻页不会推进壁纸队列，定时轮换仍按原有设置运行。
 
 ## 先找到一张想用的照片
@@ -56,7 +56,7 @@
 
 ## English
 
-Maximize the main window to keep all controls visible. On Home, select a display and press F11 for full-screen browsing. Use Left/Right or Page Up/Page Down, scroll to zoom, and press Esc or F11 to return. Browsing does not consume the wallpaper queue.
+Maximize the main window to keep all controls visible. On Home, select a display and press F11 for full-screen browsing. Use Left/Right or Page Up/Page Down, Ctrl + scroll to zoom, and press Esc or F11 to return. Browsing does not consume the wallpaper queue.
 
 Resize the home window by its edges. The palette opens themes. Review the source and matching count above the image. Use the [smart library](intelligence-59.md) to preview a rule before saving or playing an album. See [rotation and displays](wall-lab-59.md) for per-monitor overrides.
 

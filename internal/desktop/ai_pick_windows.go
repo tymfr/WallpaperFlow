@@ -20,20 +20,21 @@ const (
 	pickHundred
 	pickPortrait
 	pickPersonal
+	pickStudio
 
 	pickModelMissing = "请先在“AI 模型”安装本地 CLIP。"
 	pickBelow        = "AI 综合分低于门槛"
 	pickQuota        = "超出本次精选名额"
 )
 
-var pickModes = []string{"常规评分", "AI 综合评分", "AI · A 级及以上", "AI · S 级及以上", "AI · S+ 级", "AI · 前 1%", "AI · 前 100 张", "AI · 人像审美", "AI · 我的审美"}
+var pickModes = []string{"常规评分", "AI 综合评分", "AI · A 级及以上", "AI · S 级及以上", "AI · S+ 级", "AI · 前 1%", "AI · 前 100 张", "AI · 人像审美", "AI · 我的审美", "智能甄选 2.0"}
 var pickCriteria = [7]string{"AI 美学", "技术质量", "屏幕适配", "构图", "色彩", "纯净度", "个人偏好"}
 var personalWeights = [7]int{15, 10, 5, 10, 5, 5, 50}
 var pickWeights = [7]int{30, 15, 15, 10, 10, 10, 10}
 
 func (s jobSpec) aiEnabled() bool { return s.AI != pickOff && s.Approval == "" }
 func (s jobSpec) pickRanked() bool {
-	return s.Approval == "" && (s.Pipeline != nil || s.Virtual || s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
+	return s.Approval == "" && (s.Pipeline != nil || s.Virtual || s.MaxPicks > 0 || s.Series) || s.aiEnabled() && (s.AI == pickStudio || s.AI == pickPercent || s.AI == pickHundred || s.Quality.Best || s.Kind == jobDuplicates)
 }
 func (s jobSpec) title() string {
 	if s.Pipeline != nil {
@@ -41,6 +42,16 @@ func (s jobSpec) title() string {
 	}
 	if s.Daily {
 		return tr("每日甄选")
+	}
+	if s.AI == pickStudio {
+		name := tr("智能甄选 2.0")
+		if s.Virtual {
+			name += " · " + tr("仅建虚拟相册")
+		}
+		if s.ScreenW > 0 {
+			name += fmt.Sprintf(" · %d × %d", s.ScreenW, s.ScreenH)
+		}
+		return name
 	}
 	if s.Virtual {
 		return tr("虚拟甄选")
@@ -75,7 +86,8 @@ func pickLimit(mode, total int) int {
 // Do not duplicate embeddings in reports, exports or incremental decisions.
 // The shared AI store already indexes these by digest.
 type pickDetail struct {
-	Reference int `json:",omitempty"`
+	Studio    *pickEvidence `json:",omitempty"`
+	Reference int           `json:",omitempty"`
 	Score     int
 	Parts     [7]int
 	Tags      []string `json:",omitempty"`
@@ -96,6 +108,7 @@ func (r *jobRecord) setPickResult(a aiResult, s jobSpec) {
 func (r *jobRecord) scorePick(s jobSpec) {
 	p := r.AI
 	if skipRecommendation(r.Digest) {
+		p.Studio = nil
 		r.Reason, r.Error = resultReject, "已屏蔽推荐"
 		if belowRecommendationFloor(r.Digest) {
 			r.Error = "个人评分低于 60 分"
@@ -103,6 +116,10 @@ func (r *jobRecord) scorePick(s jobSpec) {
 			return
 		}
 		p.Score = 0
+		return
+	}
+	if s.AI == pickStudio {
+		r.scoreStudio(s)
 		return
 	}
 	if s.Pipeline != nil {
@@ -166,7 +183,7 @@ func (r *jobRecord) rescorePick(s jobSpec, read *catDatabase, samples *portraitS
 	r.AI.Parts[6] = dnaMatch(r.Digest, r.AI.Tags, r.AI.Parts[6])
 	r.Reason, r.Error, r.Similar = resultCandidate, "", ""
 	r.scorePick(s)
-	return old != r.AI.Score
+	return s.AI != pickStudio && old != r.AI.Score
 }
 func (p *pickDetail) explanation() []string {
 	parts := make([]string, 0, len(p.Parts))
@@ -178,6 +195,9 @@ func (p *pickDetail) explanation() []string {
 		model = tr("技术分含 NIMA")
 	}
 	lines := []string{fmt.Sprintf("AI · %s  %d/100    %s", aiGrade(p.Score), p.Score, model), strings.Join(parts, "   ")}
+	if p.Studio != nil {
+		lines = p.Studio.explain(p.Score, model)
+	}
 	if p.Reference > 0 {
 		lines = append(lines, fmt.Sprintf(tr("与样本风格契合度 %d/100"), p.Reference-1))
 	}
@@ -229,7 +249,7 @@ func (e *jobEngine) analyzeAI(r *jobRecord) error {
 		e.ai = a
 	}
 	e.ai.checkHead = e.spec.Pipeline != nil || e.spec.AI == pickPortrait || e.spec.Selectivity > 0
-	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal || e.spec.Selectivity > 0
+	e.ai.people = e.spec.AI == pickPortrait || e.spec.AI == pickPersonal || e.spec.AI == pickStudio || e.spec.Selectivity > 0
 	a, err := e.ai.analyze(r.Source.Path, r.Digest, r.Quality)
 	if err != nil {
 		return err
@@ -334,8 +354,8 @@ func (g *pickGroups) match(r *jobRecord) string {
 // Recompute ranks over this pass only, including unchanged files and existing
 // copies. A rescan must not copy another 1% on each run.
 func (e *jobEngine) selectAI() error {
-	var paths []string
-	if err := e.data.query("SELECT path FROM reports WHERE job=? AND reason=? ORDER BY score DESC,path", func(path string) { paths = append(paths, path) }, e.w.id, resultCandidate); err != nil {
+	paths, err := e.rankCandidates()
+	if err != nil {
 		return err
 	}
 	limit := pickLimit(e.spec.AI, len(paths))
@@ -353,10 +373,11 @@ func (e *jobEngine) selectAI() error {
 		groups.db = d
 	}
 	chosen := 0
-	virtualSeen := map[string]bool{}
+	virtualSeen := map[string]string{}
 	seriesCount := map[string]int{}
 	e.stats.Total += len(paths)
-	for _, path := range paths {
+	for rank, entry := range paths {
+		path := entry.path
 		if err := e.awaitAI(); err != nil {
 			return err
 		}
@@ -368,8 +389,17 @@ func (e *jobEngine) selectAI() error {
 		if r.Reason != resultCandidate || e.spec.aiEnabled() && r.AI == nil {
 			return errors.New("AI 候选记录不完整，请重新运行。")
 		}
+		if e.spec.AI == pickStudio {
+			v := r.AI.Studio
+			if v == nil {
+				return errors.New("智能甄选缺少评分依据")
+			}
+			v.Rank, v.Pool, v.Frequency, v.Values[6] = rank+1, len(paths), entry.frequency, entry.rarity
+			r.AI.Score = entry.score
+		}
+		below := e.spec.AI == pickStudio && r.score() < e.spec.Quality.Minimum
 		leader := ""
-		if best && chosen < limit {
+		if !below && best && chosen < limit {
 			if e.spec.Series {
 				leader = groups.matchSeries(&r)
 			}
@@ -385,7 +415,11 @@ func (e *jobEngine) selectAI() error {
 			}
 		}
 		switch {
-		case (e.spec.Virtual || e.spec.Pipeline != nil) && virtualSeen[r.Digest]:
+		case below:
+			r.Reason, r.Error = resultReject, pickBelow
+		case e.spec.AI == pickStudio && virtualSeen[r.Digest] != "":
+			r.Reason, r.Similar = resultWeak, virtualSeen[r.Digest]
+		case (e.spec.Virtual || e.spec.Pipeline != nil) && virtualSeen[r.Digest] != "":
 			r.Reason = resultDuplicate
 		case chosen >= limit:
 			r.Reason, r.Error = resultReject, pickQuota
@@ -402,8 +436,8 @@ func (e *jobEngine) selectAI() error {
 					seriesCount[leader]++
 					groups.exact[r.Digest] = r.Source.Path
 				}
-				if e.spec.Virtual || e.spec.Pipeline != nil {
-					virtualSeen[r.Digest] = true
+				if e.spec.Virtual || e.spec.Pipeline != nil || e.spec.AI == pickStudio {
+					virtualSeen[r.Digest] = r.Source.Path
 				}
 				chosen++
 			}
@@ -430,10 +464,18 @@ func switchPickMode(reset bool) {
 	criteria, weights := qualityCriteria, qualityDefaults
 	if on {
 		criteria, weights = pickCriteria, pickWeights
+		if mode == pickStudio {
+			criteria, weights = studioCriteria, studioWeights
+		}
 		if mode == pickPortrait || mode == pickPersonal {
 			weights = personalWeights
 		}
 	}
+	hint := "计划按本机时间增量甄选，错过后启动补跑一次。"
+	if mode == pickStudio {
+		hint = "仅建相册不复制。关闭后可选先复核，或直接复制到甄选目录。"
+	}
+	setText(jobView.pickHint, tr(hint))
 	refreshPickHelp()
 	for i, h := range jobView.criteria {
 		setText(h, tr(criteria[i]))
@@ -450,6 +492,9 @@ func refreshPickHelp() {
 		help = "本地评分 · 先按最低分筛选"
 		if selected(jobView.ai) == pickPortrait {
 			help = "自动参考自选人像 · 保留竖图"
+		}
+		if selected(jobView.ai) == pickStudio {
+			help = "六维评分 + 题材多样性"
 		}
 		if !aiModelReady("clip") {
 			help = "请先安装 CLIP 模型"

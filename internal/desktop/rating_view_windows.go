@@ -100,7 +100,7 @@ func (v *viewerRating) save(h uintptr, reset bool) {
 		} else {
 			v.notice = tr("已保存，后续推荐会参考你的评分")
 			if v.value != v.source.Original {
-				v.notice = tr("评分已保存 · 按 I 可补充原因")
+				v.notice = tr("评分已保存 · 按 E 可补充原因")
 			}
 		}
 		v.source.Score = v.value

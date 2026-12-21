@@ -46,19 +46,19 @@ var offlineGuide = [2][]offlineTopic{
 		{"AI → 审美档案与推荐解释", "AI → Profiles and recommendation details",
 			[]string{
 				"在「AI → 审美档案」新建或切换档案。先保存或撤销全屏里的评分，再切换。",
-				"双击图片进入全屏，按 I 打开「推荐解释」。选择具体原因并保存，也可查看相似图。按 B 可快速反馈。",
+				"双击图片进入全屏，按 E 打开「推荐解释」。选择具体原因并保存，也可查看相似图。按 B 可快速反馈。",
 				"打开「审美报告」回顾偏好变化，用「独立盲测」检验推荐。更换档案后请核对当前档案名。"},
 			[]string{
 				"Create or switch a profile under AI → Profiles. Save or discard pending ratings before switching.",
-				"Double-click a photo and press I for an explanation. Save a reason or inspect similar photos. Press B for quick feedback.",
+				"Double-click a photo and press E for an explanation. Save a reason or inspect similar photos. Press B for quick feedback.",
 				"Review your taste report or try a blind test. Check the active profile after switching."}},
 		{"全屏看图 · 评分与对比", "Fullscreen · Ratings and comparison",
 			[]string{
-				"← / → 切图，滚轮缩放，拖动平移。双击切换原始尺寸与适应窗口。鼠标停下后工具栏自动隐藏。",
+				"F11 全屏，滚轮翻图，Ctrl + 滚轮缩放。L 胶片，I 信息，F5 放映，N 换屏，O 更多。",
 				"空格收藏，J 查看脸部细节，W 设置壁纸。C 双图、Q 四图对比，单击对比图查看原图，Esc 返回。",
 				"输入 0–100 或按 V 快评。按 Enter 或点击「保存评分」才提交。Ctrl+Z 撤销本次看图中最近一次评分。"},
 			[]string{
-				"← / → browse. Scroll to zoom or drag to pan. Double-click for actual size or fit. Idle controls hide automatically.",
+				"F11 full screen. Scroll to browse, Ctrl + scroll to zoom. L filmstrip, I info, F5 play, N display, O options.",
 				"Space favorites, J inspects faces, W sets wallpaper. C compares two, Q compares four. Click a photo to inspect it. Esc returns.",
 				"Type 0–100 or use V. Press Enter or Save to commit. Ctrl+Z undoes the last rating in this session."}},
 		{"图库 → 智能整理与批量操作", "Library → Organize and batch actions",

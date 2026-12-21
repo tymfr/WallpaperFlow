@@ -12,7 +12,8 @@ import (
 )
 
 type preferences struct {
-	Rotation                                 rotation.Config `json:",omitempty"`
+	FavoriteTimes                            map[string]int64 `json:",omitempty"`
+	Rotation                                 rotation.Config  `json:",omitempty"`
 	Favorites, Excluded                      []string
 	FavoritesOnly, Recommend, Adaptive, Fade bool
 	Fit                                      string

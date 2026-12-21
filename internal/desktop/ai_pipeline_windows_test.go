@@ -233,6 +233,14 @@ func TestAIPipeline(t *testing.T) {
 	if got := query("search", "蓝色夜空下一只帆船"); len(got) < 1 || got[0].Similarity <= 0 || !got[0].HasNima {
 		t.Fatal("semantic result")
 	}
+	ranked, e := semanticLibrary(ctx, semanticRequest{text: "蓝色夜空下一只帆船", level: 2, limit: 2})
+	if e != nil || len(ranked.items) != 2 || ranked.ranked != 4 || ranked.nima < 2 {
+		t.Fatal("semantic ranking", e, len(ranked.items), ranked.ranked, ranked.nima)
+	}
+	similar, e := semanticLibrary(ctx, semanticRequest{text: "蓝色夜空", level: 1, reference: first})
+	if e != nil || len(similar.items) != 2 || similar.ranked != 2 {
+		t.Fatal("image and text", e, len(similar.items), similar.ranked)
+	}
 	if e = aiSetTags(first, []string{"海边", "星空"}); e != nil {
 		t.Fatal(e)
 	}

@@ -145,12 +145,23 @@ func glassStretch(dc uintptr, x, y int32, p []byte, w, h int32) {
 func glassBase(dc uintptr) {
 	if !glass.visible() {
 		box(dc, board, bg, bg, 0)
-		box(dc, rect{0, 0, railWidth(), board.Bottom}, flowRail(), flowRail(), 0)
+		if !hideHomeRail() {
+			box(dc, rect{5, 6, railWidth() - 4, board.Bottom - 5}, flowRail(), glassLine(), 20)
+		}
 		return
 	}
 	glassStretch(dc, 0, 0, glass.frame, glassWidth, glassHeight)
-	edge := glassLine()
-	box(dc, rect{railWidth() - 1, 0, railWidth(), board.Bottom}, edge, edge, 0)
+	if !hideHomeRail() {
+		// A hollow pen keeps the glass continuous underneath child controls.
+		saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
+		brush, _, _ := gdi.NewProc("GetStockObject").Call(5)
+		pen, _, _ := gdi.NewProc("GetStockObject").Call(19)
+		gdi.NewProc("SelectObject").Call(dc, brush)
+		gdi.NewProc("SelectObject").Call(dc, pen)
+		gdi.NewProc("SetDCPenColor").Call(dc, rgb(glassLine()))
+		gdi.NewProc("RoundRect").Call(dc, 5, 6, uintptr(railWidth()-4), uintptr(board.Bottom-5), 40, 40)
+		gdi.NewProc("RestoreDC").Call(dc, saved)
+	}
 }
 func glassLine() uintptr {
 	if appearance.Preset > 0 {

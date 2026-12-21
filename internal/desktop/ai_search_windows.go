@@ -249,17 +249,7 @@ func aiQuery(ctx context.Context, mode, text string) ([]aiCard, error) {
 			return nil, errors.New("图片尚未分析，请先建立 AI 索引。")
 		}
 	} else if semantic {
-		v, err := func() ([1024]float32, error) {
-			aiWaiting.Add(1)
-			defer aiWaiting.Add(-1)
-			select {
-			case <-ctx.Done():
-				return [1024]float32{}, ctx.Err()
-			case aiSlot <- struct{}{}:
-			}
-			defer func() { <-aiSlot }()
-			return chineseQuery(aiKitDir("chinese"), text)
-		}()
+		v, err := semanticTextVector(ctx, text)
 		if err != nil {
 			return nil, err
 		}

@@ -181,6 +181,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 		desk.overview = append(desk.overview, child)
 		return child
 	}
+	home(idHomeMode, "首页布局", 201, 8, 159, 49)
 	home(idRotationSource, "轮换来源", 201, 59, 601, 37)
 	home(idSourceAction, "管理目录", 812, 59, 127, 37)
 	home(idAskLibrary, "用一句话找图", 415, 14, 226, 38)

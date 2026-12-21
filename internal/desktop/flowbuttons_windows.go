@@ -190,6 +190,12 @@ func drawFlowButton(d drawItem) bool {
 		defer flowFocusRing(dc, r)
 	}
 	switch {
+	case id == idHomeMode:
+		glassButtonBase(d, bg)
+		if hot || d.State&0x210 == 0x10 {
+			box(dc, r, flowWash(), glassLine(), 15)
+		}
+		homeHeader(dc)
 	case id == idAskLibrary:
 		glassButtonBase(d, bg)
 		edge := glassLine()

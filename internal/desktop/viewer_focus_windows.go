@@ -11,8 +11,8 @@ import (
 const viewerCaptionReady = 0x8000 + 586
 
 type viewerCaption struct {
-	camera, settings string
-	pending          <-chan photolab.EXIF
+	camera, settings, captured string
+	pending                    <-chan photolab.EXIF
 }
 
 func (c *viewerCaption) start(h uintptr, path string) {
@@ -47,6 +47,7 @@ func (c *viewerCaption) poll() bool {
 			c.camera += lens
 		}
 		c.settings = e.Summary()
+		c.captured = e.Captured
 		return true
 	default:
 		return false

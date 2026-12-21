@@ -71,6 +71,8 @@ func spaceRank(m int, r *catalogRow) int {
 var spaceNames = []string{"沿用原有规则", "随时间变化", "专注留白", "清新自然", "暖色时光", "静谧夜景", "探索新图"}
 
 func closeV4Windows() {
+	closeSalon()
+	clearVisits()
 	closeIntelligence()
 	closeWallLab()
 	closeCraft()

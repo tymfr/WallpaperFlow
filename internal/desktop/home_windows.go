@@ -81,13 +81,15 @@ func homeGreeting(now time.Time) string {
 }
 func homeHeader(dc uintptr) {
 	now := time.Now()
-	left := hero.Left + 2
+	left := int32(2)
 	date := fmt.Sprintf("%d 月 %d 日  ·  %s", now.Month(), now.Day(), tr([...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[now.Weekday()]))
 	if appearance.Language == 2 {
 		date = now.Format("Mon, Jan 2")
 	}
-	label(dc, rect{left, 5, left + 160, 38}, homeGreeting(now), desk.title, ink, 0x8000)
-	label(dc, rect{left + 1, 36, left + 163, 59}, date, smallFont, glassText(), 0x8000)
+	label(dc, rect{left, 0, left + 25, 27}, "\ue8a9", desk.symbol, flowInk(), 1)
+	label(dc, rect{left + 32, 0, left + 125, 28}, homeModeLabel(), boldFont, ink, 0x8000)
+	label(dc, rect{left + 123, 0, left + 148, 27}, "⌄", font, flowInk(), 1)
+	label(dc, rect{left + 4, 27, left + 156, 49}, date, smallFont, glassText(), 0x8000)
 }
 func homeCenter() int32 { return (hero.Left + hero.Right) / 2 }
 

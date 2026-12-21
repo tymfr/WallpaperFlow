@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='主窗口支持最大化。首页按 F11 全屏看图，左右键连续翻图，Esc 返回。'
+ [string]$Notes='全屏胶片、极简首页、照片信息、智能甄选、语义搜索与私人策展人。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -55,6 +55,7 @@ try {
  $docs=@(
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
+  'experience-66.md','picks-64.md','semantic-66.md','pro-66.png','simple-66.png','deck-66.png','curated-66.png',
   'home-59.png','proof-59.png','intelligence-59.md','wall-lab-59.md','experience-59.md','home-39.png','culling-39.png','rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
   'curation.png','albums.png','duplicates.png','jobs.png','jobs-new.png','media.png'
  )

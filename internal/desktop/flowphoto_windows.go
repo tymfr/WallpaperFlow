@@ -222,7 +222,10 @@ func paintOverview(dc uintptr) {
 		if !flow.focus && !flow.hidden && !privateMode() {
 			idx := flowPanelIndex(i)
 			badge := overviewScoreBounds(r)
-			drawScoreBadge(dc, flowPath(idx), badge)
+			if !appearance.Home.Simple {
+				drawScoreBadge(dc, flowPath(idx), badge)
+				drawHomeMetadata(dc, r, flowPath(idx))
+			}
 			if len(panels) > 1 {
 				fg := uintptr(0xf4f8ff)
 				text := fmt.Sprintf("%02d", idx+1)
@@ -242,7 +245,6 @@ func paintOverview(dc uintptr) {
 	}
 	flowPrepare()
 	left := hero.Left
-	homeHeader(dc)
 	mid, right, bottom := homeCenter(), hero.Right, hero.Bottom
 	state := tr("已暂停")
 	if rotating() {
@@ -267,10 +269,10 @@ func paintOverview(dc uintptr) {
 		if p := flowPath(desk.selected); p != "" {
 			label(dc, rect{left + 21, bottom - 85, mid - 151, bottom - 48}, flowCaption(p), desk.title, white, 0x8000)
 			dir := filepath.Base(filepath.Dir(p))
-			if desk.selected < len(displays.screens) {
+			if desk.selected < len(displays.screens) && !appearance.Home.Simple {
 				b := displays.screens[desk.selected].bounds
 				label(dc, rect{left + 22, bottom - 50, mid - 259, bottom - 20}, dir, smallFont, 0xe1e9f5, 0x8000)
-				label(dc, rect{mid - 256, bottom - 50, mid - 143, bottom - 20}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{mid - 256, bottom - 50, mid - 143, bottom - 20}, fmt.Sprintf("▣ %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
 			}
 		}
 		timer, remaining := flowProgress()
@@ -287,6 +289,9 @@ func paintOverview(dc uintptr) {
 			width := int(right - left - 40)
 			studioBar(dc, rect{left + 20, bottom - 10, right - 20, bottom - 7}, int((1-remaining)*float64(width)), width, 0x405265, flowAccent())
 		}
+	}
+	if !showHomeQueue() {
+		return
 	}
 	label(dc, rect{left + 1, bottom + 5, left + 90, bottom + 39}, tr("接下来"), boldFont, ink, 0)
 	if note := homeNotice(); note != "" {

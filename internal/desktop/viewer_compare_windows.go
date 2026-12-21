@@ -3,6 +3,7 @@ package desktop
 import (
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"runtime"
 )
@@ -14,6 +15,7 @@ type viewerCompareImage struct {
 	size   renderSize
 }
 type viewerCompare struct {
+	zoom, x, y    float64
 	bounds        []rect
 	paths, labels []string
 	images        []viewerCompareImage
@@ -38,7 +40,7 @@ func startViewerCompare(h uintptr, count int) error {
 	if w < 50 || height < 50 {
 		return errors.New(tr("窗口过小"))
 	}
-	c := &viewerCompare{results: make(chan viewerCompareImage, count), stop: make(chan struct{}), done: make(chan struct{})}
+	c := &viewerCompare{zoom: 1, x: .5, y: .5, results: make(chan viewerCompareImage, count), stop: make(chan struct{}), done: make(chan struct{})}
 	for i := range count {
 		path := s.paths[(s.index+i)%len(s.paths)]
 		if !s.allowed(path) || viewerPending(path) {
@@ -134,7 +136,7 @@ func (c *viewerCompare) poll(h uintptr) {
 func (c *viewerCompare) paint(dc uintptr) {
 	v := catViewer.canvas
 	box(dc, rect{0, 0, v.w, v.h}, 0x080d10, 0x080d10, 0)
-	label(dc, rect{10, 0, v.w - 10, 50}, tr("单击图片查看原图    ·    Esc 返回"), font, 0x77ebd4, 1)
+	label(dc, rect{10, 0, v.w - 10, 50}, fmt.Sprintf(iqText("滚轮同步缩放  %.0f%%    ·    单击查看    ·    Esc 返回", "Scroll to zoom together  %.0f%%    ·    Click to inspect    ·    Esc to return"), c.zoom*100), font, 0x77ebd4, 1)
 	for i, b := range c.bounds {
 		if vaultHidden(c.paths[i]) || viewerPending(c.paths[i]) {
 			continue
@@ -151,8 +153,40 @@ func (c *viewerCompare) paint(dc uintptr) {
 			label(dc, b, tr("无法读取"), font, white, 1)
 			continue
 		}
-		drawViewerFit(dc, b, im.size, im.pixels)
+		saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
+		if saved != 0 {
+			gdi.NewProc("IntersectClipRect").Call(dc, uintptr(b.Left), uintptr(b.Top), uintptr(b.Right), uintptr(b.Bottom))
+			drawViewerFit(dc, c.enlarge(b), im.size, im.pixels)
+			gdi.NewProc("RestoreDC").Call(dc, saved)
+		} else {
+			drawViewerFit(dc, b, im.size, im.pixels)
+		}
 	}
+}
+
+// Apply the same normalized pivot and zoom to every cell, regardless of
+// orientation. GDI clips to each cell before stretching the bounded raster.
+func (c *viewerCompare) enlarge(b rect) rect {
+	dx := int32(float64(b.Right-b.Left) * (c.zoom - 1))
+	dy := int32(float64(b.Bottom-b.Top) * (c.zoom - 1))
+	x, y := int32(float64(dx)*c.x), int32(float64(dy)*c.y)
+	return rect{b.Left - x, b.Top - y, b.Right + dx - x, b.Bottom + dy - y}
+}
+
+func (c *viewerCompare) wheel(p point, delta int16) {
+	z := min(8., max(1., c.zoom*math.Pow(1.25, float64(delta)/120)))
+	for _, b := range c.bounds {
+		b.Bottom -= 36
+		if b.contains(p) && z > 1 {
+			// Retain the image point under the cursor while scaling.
+			x := float64(p.X-b.Left) / float64(b.Right-b.Left)
+			y := float64(p.Y-b.Top) / float64(b.Bottom-b.Top)
+			scale := func(a, prev float64) float64 { return min(1., max(0., ((a+(c.zoom-1)*prev)*z/c.zoom-a)/(z-1))) }
+			c.x, c.y = scale(x, c.x), scale(y, c.y)
+			break
+		}
+	}
+	c.zoom = z
 }
 func endViewerCompare(h uintptr) {
 	if c := catViewer.comparison; c != nil {

@@ -134,6 +134,12 @@ func jobRulesKey(s jobSpec, screens []renderSize) string {
 	s.Full = false
 	// Re-rank cached candidates when only the count or grouping changes.
 	if s.aiEnabled() {
+		if s.AI == pickStudio {
+			// A change in scoring preferences never invalidates raw visual cues.
+			s.Quality.Weights = [7]int{}
+			s.Quality.Minimum = 0
+			s.Quality.Best = false
+		}
 		s.MaxPicks, s.Series = 0, false
 	} else if s.pickRanked() {
 		s.MaxPicks, s.Series = 1, false
@@ -170,6 +176,9 @@ func jobImage(path string, s jobSpec, screens []renderSize, r *jobRecord) error 
 		weights = qualityDefaults
 	}
 	r.Quality = qualityAnalyze(pic, img.size, screens, weights)
+	if s.AI == pickStudio && pickCollage(pic) {
+		r.Quality.Notes = strings.Trim(strings.Join([]string{r.Quality.Notes, pickSeam}, "、"), "、")
+	}
 	var row catalogRow
 	catDescribe(&row, pic)
 	r.DHash, r.Vector = row.DHash, row.Vector
@@ -781,6 +790,9 @@ func managedJob(ctx context.Context, w *jobWork, base string, s jobSpec, screens
 		return jobStats{}, err
 	}
 	defer d.close()
+	if s.ScreenW > 0 {
+		screens = []renderSize{{s.ScreenW, s.ScreenH}}
+	}
 	e := jobEngine{w: w, data: d, ctx: ctx, spec: s, screens: screens, rules: jobRulesKey(s, screens), excluded: map[string]bool{}, index: curationIndex{pending: map[int64][]string{}, seen: map[string]string{}}}
 	for _, v := range excluded {
 		e.excluded[catKey(v)] = true

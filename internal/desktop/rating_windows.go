@@ -182,6 +182,9 @@ func savePhotoRating(path string, source photoRating, score int, remove bool) er
 	if err := tasteStore(f); err != nil {
 		return errors.New(tr("保存失败，请重试"))
 	}
+	if !remove {
+		recordRatingSignal(path, score)
+	}
 	c.revision.Add(1)
 	if studio != nil && studio.tab <= adSearch && studio.mode != "" {
 		studio.ratingChanged(source.Digest)

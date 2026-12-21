@@ -25,7 +25,7 @@ func privacyResetOnStart(base string) error {
 	}
 	// Keep originals, encrypted vault, recovery ledger and manual snapshots.
 	// The request is consumed before loading settings under the singleton lock.
-	for _, name := range append(append([]string{}, archiveFiles...), "playback.json", "daily.json", "jobs.json", "privacy.json", "maintenance.json", "welcome-draft.json", "pending-restore.json", pendingIndex, ticketFile, "before-import.json", "privacy-audit.json", "sync-preview.json", portraitSeedName, "contour.json", coachData) {
+	for _, name := range append(append([]string{}, archiveFiles...), viewerPositionFile, "playback.json", "daily.json", "jobs.json", "privacy.json", "maintenance.json", "welcome-draft.json", "pending-restore.json", pendingIndex, ticketFile, "before-import.json", "privacy-audit.json", "sync-preview.json", portraitSeedName, "contour.json", coachData) {
 		for _, suffix := range []string{"", ".bak"} {
 			if e = removePrivateFile(filepath.Join(base, name+suffix)); e != nil {
 				return e
@@ -73,6 +73,7 @@ func privacyPurgeHistory() error {
 	if product.saving != nil {
 		return errors.New("请等待当前备份完成。")
 	}
+	forgetViewerHistory()
 	for _, list := range allLists() {
 		list.history = nil
 		list.forward = nil
@@ -85,7 +86,7 @@ func privacyPurgeHistory() error {
 	desk.stats.Date = ""
 	checkpoint()
 	updateNavigation()
-	for _, name := range []string{"daily.json", "journal.json", "playback.json.bak"} {
+	for _, name := range []string{viewerPositionFile, viewerPositionFile + ".bak", "daily.json", "journal.json", "playback.json.bak"} {
 		if e := removePrivateFile(dataPath(name)); e != nil {
 			return e
 		}
@@ -157,7 +158,7 @@ func privacyReview() string {
 	if !privacyLocalPath(appBase) {
 		findings++
 	}
-	for _, file := range []string{"settings.json", "preferences.json", "ai-settings.json", "taste.json", "privacy.json", "portrait.json", "playback.json", "contour.json", "dna.json", "frame-memory.json", indexKeyName} {
+	for _, file := range []string{"settings.json", "preferences.json", "ai-settings.json", "taste.json", "privacy.json", "portrait.json", "playback.json", "contour.json", "dna.json", "frame-memory.json", viewerPositionFile, indexKeyName} {
 		f := dataPath(file)
 		if !privacyLocalPath(f) {
 			findings++

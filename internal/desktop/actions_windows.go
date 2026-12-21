@@ -76,6 +76,7 @@ func safetyCommand(id uintptr) error {
 	return nil
 }
 func saveLibraryChange(next preferences) error {
+	next.FavoriteTimes = favoriteDates(prefs, next.Favorites)
 	if next.FavoritesOnly || plan.Favorites {
 		files, err := collectPhotos(activeDirs())
 		if err != nil {

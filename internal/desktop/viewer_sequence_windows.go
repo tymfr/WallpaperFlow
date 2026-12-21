@@ -144,15 +144,23 @@ func (s viewerSequence) at(step int) int {
 	return (s.index + step + n) % n
 }
 
-func finishViewedPhoto() {
+func finishViewedPhoto(event string) {
 	path := aiViewed.path
 	aiViewed.path = ""
-	if path != "" && catViewer.sequence.review == nil && !catViewer.rating.edited && !catViewer.rating.changed() && !vaultLocked() && !privateMode() && time.Since(aiViewed.start) >= 12*time.Second {
-		_ = aiPrefer(path, 2)
+	if path != "" && catViewer.sequence.review == nil && !catViewer.deck.historyCleared && !catViewer.deck.automatic && !catViewer.rating.edited && !catViewer.rating.changed() && !vaultLocked() && !privateMode() && !vaultHidden(path) && !viewerPending(path) {
+		elapsed := time.Since(aiViewed.start)
+		viewerLearning(path, event, elapsed)
+		if elapsed >= 12*time.Second {
+			_ = aiPrefer(path, 2)
+		}
 	}
 }
 
 func moveViewer(h uintptr, direction int) {
+	moveViewerTo(h, direction, false)
+}
+
+func moveViewerTo(h uintptr, direction int, auto bool) {
 	s := &catViewer.sequence
 	if h == 0 || h != catViewer.window || len(s.paths) < 2 || catViewer.rating.sliding || catViewer.dragging {
 		return
@@ -168,11 +176,12 @@ func moveViewer(h uintptr, direction int) {
 		return
 	}
 	index := s.at(direction)
-	if index < 0 {
+	if index < 0 || index == s.index {
 		return
 	}
 	path := s.paths[index]
-	if !s.allowed(path) {
+	if !s.allowed(path) || s.review == nil && viewerPending(path) {
+		catViewer.deck.stop(h)
 		catViewer.rating.notice = tr("此图片不可用，请返回列表刷新")
 		catViewer.rating.reveal(h)
 		catViewer.rating.redraw(h)
@@ -187,16 +196,35 @@ func moveViewer(h uintptr, direction int) {
 	}
 	bounds := windowBounds(h)
 	item := viewerItem(path)
-	finishViewedPhoto()
+	if !auto {
+		catViewer.deck.stop(h)
+	}
+	event := "next"
+	if direction < 0 {
+		event = "prev"
+	}
+	if auto {
+		catViewer.deck.automatic = true
+	}
+	finishViewedPhoto(event)
+	catViewer.deck.automatic = auto
+	catViewer.deck.zoomRecorded = false
 	releaseViewerImage()
 	s.index = index
 	setupViewerPhoto(path, bounds, viewerSize(item))
 	catViewer.rating.caption.start(h, path)
+	if catViewer.deck.info != nil {
+		catViewer.deck.showInfo()
+	}
 	if err := startViewerLoad(path, item, thumb); err != nil {
 		describeError(err)
 		return
 	}
-	catViewer.rating.reveal(h)
+	if auto {
+		catViewer.rating.hidden = true
+	} else {
+		catViewer.rating.reveal(h)
+	}
 	catViewer.rating.redraw(h)
 	user.NewProc("UpdateWindow").Call(h)
 }

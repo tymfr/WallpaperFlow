@@ -255,6 +255,10 @@ func jobsAction(action uintptr) error {
 		}
 	case jAIPick:
 		mode := selected(jobView.ai)
+		if mode == pickStudio {
+			studioPreset()
+			break
+		}
 		switchPickMode(true)
 		if mode == pickPortrait || mode == pickPersonal {
 			setSelection(jobView.level, 0)

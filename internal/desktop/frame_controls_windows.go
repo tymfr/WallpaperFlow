@@ -78,7 +78,7 @@ func (f *viewerFrame) paint(dc uintptr) {
 	label(dc, reset, tr("默认构图")+"  ·  D", smallFont, 0xf2f7fc, 1)
 	info := f.notice
 	if info == "" {
-		info = tr("滚轮缩放，拖动调整位置")
+		info = tr("Ctrl + 滚轮缩放")
 		if w, _ := v.size(); w > 1.5*float64(v.imageW) {
 			info = tr("放大较多，清晰度可能下降")
 		}
@@ -88,7 +88,7 @@ func (f *viewerFrame) paint(dc uintptr) {
 }
 func init() {
 	for zh, en := range map[string]string{
-		"记住构图": "Save frame", "默认构图": "Reset frame", "已记住此屏构图": "Frame saved", "已恢复默认构图": "Frame reset", "滚轮缩放，拖动调整位置": "Scroll to zoom, drag to pan", "放大较多，清晰度可能下降": "Zoom may soften details", "构图保存失败，请重试": "Could not save frame", "显示器已变化，请重新打开": "Display changed. Reopen the photo.", "已保存，退出全景跨屏后生效": "Saved. Exit panorama to apply.", "已保存，当前桌面应用失败": "Saved. Could not apply now.",
+		"记住构图": "Save frame", "默认构图": "Reset frame", "已记住此屏构图": "Frame saved", "已恢复默认构图": "Frame reset", "Ctrl + 滚轮缩放": "Ctrl + wheel to zoom", "放大较多，清晰度可能下降": "Zoom may soften details", "构图保存失败，请重试": "Could not save frame", "显示器已变化，请重新打开": "Display changed. Reopen the photo.", "已保存，退出全景跨屏后生效": "Saved. Exit panorama to apply.", "已保存，当前桌面应用失败": "Saved. Could not apply now.",
 	} {
 		english[zh] = en
 	}

@@ -66,6 +66,9 @@ const (
 )
 
 var jobView struct {
+	pickHint                                                                    uintptr
+	target                                                                      uintptr
+	targets                                                                     []renderSize
 	clock, dailyVirtual, dailyInfo, seriesN                                     uintptr
 	breakdown                                                                   uintptr
 	virtual                                                                     uintptr
@@ -210,8 +213,10 @@ func setupJobs(h uintptr) {
 	btn(jDailySave, "保存计划", 382, 449, 116)
 	btn(jDailyLoad, "读取计划", 510, 449, 116)
 	btn(jDailyClear, "清除计划", 638, 449, 118)
-	jobView.dailyInfo = label("", 22, 503, 526)
-	label("计划按本机时间增量甄选，错过后启动补跑一次。", 22, 535, 530)
+	jobView.dailyInfo = label("", 22, 503, 226)
+	head("适配屏幕", 260, 503, 80)
+	jobView.target = combo(0, nil, 346, 496, 202)
+	jobView.pickHint = label("计划按本机时间增量甄选，错过后启动补跑一次。", 22, 535, 530)
 	showDailyPlan()
 	btn(jRun, "加入任务队列", 565, 520, 191)
 	page = 2
@@ -264,6 +269,7 @@ func resetJobMenus() {
 }
 func loadJobSpec(spec jobSpec) {
 	setSelection(jobView.ai, spec.AI)
+	showPickTargets(spec)
 	setSelection(jobView.level, spec.Selectivity)
 	setTick(jobView.series, spec.Series)
 	setText(jobView.seriesN, strconv.Itoa(spec.seriesLimit()))
@@ -292,6 +298,9 @@ func loadJobSpec(spec jobSpec) {
 func readJobSpec() (jobSpec, error) { return readOutputSpec(false) }
 func readOutputSpec(albumOnly bool) (jobSpec, error) {
 	spec := jobSpec{AI: selected(jobView.ai), Source: strings.Trim(editText(jobView.src), "\""), Destination: curatedDir(current.Directories), Full: selected(jobView.mode) == 1, SkipFlat: ticked(jobView.flat), Rule: selected(jobView.rule), Kind: []string{jobCuration, jobQuality, jobDuplicates}[selected(jobView.kind)]}
+	if i := selected(jobView.target); i > 0 && i < len(jobView.targets) {
+		spec.ScreenW, spec.ScreenH = jobView.targets[i].w, jobView.targets[i].h
+	}
 	spec.Quality.Best = ticked(jobView.best)
 	spec.Virtual = albumOnly || ticked(jobView.virtual)
 	spec.Quality.Review = ticked(jobView.review) || spec.Virtual
@@ -318,7 +327,14 @@ func readOutputSpec(albumOnly bool) (jobSpec, error) {
 	for i, h := range jobView.weights {
 		spec.Quality.Weights[i], err = strconv.Atoi(editText(h))
 		if err != nil {
-			return spec, fmt.Errorf(tr("请填写%s权重。"), tr(qualityCriteria[i]))
+			criteria := qualityCriteria
+			if spec.aiEnabled() {
+				criteria = pickCriteria
+			}
+			if spec.AI == pickStudio {
+				criteria = studioCriteria
+			}
+			return spec, fmt.Errorf(tr("请填写%s权重。"), tr(criteria[i]))
 		}
 	}
 	return spec, spec.validate()
@@ -459,7 +475,14 @@ func showJobReport() error {
 		return err
 	}
 	setText(jobView.pageLabel, fmt.Sprintf(tr("%d / %d   共 %d 项"), jobView.offset+1, max(1, (count+pageSize-1)/pageSize), count))
-	setText(jobView.heading, tr(j.Spec.Kind)+" · "+tr(j.State)+"    "+j.Spec.Source)
+	heading := tr(j.Spec.Kind) + " · " + tr(j.State)
+	if j.Spec.AI == pickStudio {
+		heading = tr("智能甄选 2.0") + " · " + tr(j.State)
+	}
+	if j.Spec.ScreenW > 0 {
+		heading += fmt.Sprintf("  ·  %d × %d", j.Spec.ScreenW, j.Spec.ScreenH)
+	}
+	setText(jobView.heading, heading+"    "+j.Spec.Source)
 	setText(jobView.breakdown, j.reportSummary())
 	jobListSet(jobView.report, lines, 0)
 	jobReportDetail()

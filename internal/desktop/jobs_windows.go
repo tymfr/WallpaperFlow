@@ -24,6 +24,8 @@ const (
 )
 
 type jobSpec struct {
+	ScreenW               int           `json:",omitempty"`
+	ScreenH               int           `json:",omitempty"`
 	Pipeline              *pickPipeline `json:",omitempty"`
 	OnlyKept              bool          `json:",omitempty"`
 	Daily                 bool          `json:",omitempty"`
@@ -152,6 +154,9 @@ func (m *jobsState) save() error {
 	return nil
 }
 func (s jobSpec) validate() error {
+	if (s.ScreenW == 0) != (s.ScreenH == 0) || min(s.ScreenW, s.ScreenH) < 0 || max(s.ScreenW, s.ScreenH) > 65535 {
+		return errors.New("请重新选择目标屏幕。")
+	}
 	if s.SeriesN < 0 || s.SeriesN > 99 {
 		return errors.New("每个系列保留 1 至 99 张。")
 	}

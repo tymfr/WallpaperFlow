@@ -89,12 +89,33 @@ func TestHomeResizeNative(t *testing.T) {
 		for _, compact := range []bool{true, false} {
 			appearance.CompactRail = compact
 			showDeskPage(false)
-			check(idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowLock, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
+			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowLock, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
 			showDeskPage(true)
 			check(idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide)
 			if flowControlRect(folderList).Left <= railWidth() {
 				t.Fatal("settings under rail")
 			}
+		}
+	}
+	shown := func(id uintptr) bool {
+		v, _, _ := user.NewProc("GetWindowLongW").Call(controlID(id), ^uintptr(15))
+		return v&wsVisible != 0
+	}
+	for _, layout := range []homeLayout{{Simple: true}, {HideRail: true, HideShortcuts: true}, {HideQueue: true}, {HideShortcuts: true}, {}} {
+		appearance.Home = layout
+		showDeskPage(false)
+		if !shown(idHomeMode) || !shown(idRotationSource) || shown(idOverview) == hideHomeRail() || shown(idFlowTile) != showHomeQueue() || shown(idSafe) != showHomeShortcuts() {
+			t.Fatal("layout visibility", layout)
+		}
+		if layout.Simple && (hero.Left != 17 || hero.Bottom != board.Bottom-16) {
+			t.Fatal("lost photo area", hero)
+		}
+		if showHomeQueue() && flowControlRect(controlID(idFlowTile)).Bottom > board.Bottom {
+			t.Fatal("queue clipped")
+		}
+		showDeskPage(true)
+		if !shown(idOverview) || !shown(idFolders) {
+			t.Fatal("settings cannot return home")
 		}
 	}
 	showDeskPage(false)
@@ -150,5 +171,21 @@ func TestHomeResizeNative(t *testing.T) {
 			time.Sleep(time.Millisecond * 20)
 		}
 		capturePlayer(t, target, int(board.Right), int(board.Bottom))
+		if dest := os.Getenv("WF_SIMPLE_PREVIEW"); dest != "" {
+			appearance.Home = homeLayout{Simple: true}
+			showDeskPage(false)
+			deadline = time.Now().Add(8 * time.Second)
+			for {
+				user.NewProc("RedrawWindow").Call(h, 0, 0, 0x185)
+				if len(desk.previews[0].pixels) > 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("minimal preview timeout")
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			capturePlayer(t, dest, int(board.Right), int(board.Bottom))
+		}
 	}
 }

@@ -23,6 +23,7 @@ const (
 	curatePause
 	curateAdvanced
 	curateAI
+	curateStudio
 )
 
 type curationJob struct {
@@ -99,7 +100,9 @@ func setupCuration(h uintptr) {
 	if len(current.Directories) > 0 {
 		initial = current.Directories[0]
 	}
-	label("来源文件夹  ·  包含子文件夹", 20, true)
+	srcLabel := label("来源文件夹  ·  包含子文件夹", 20, true)
+	user.NewProc("SetWindowPos").Call(srcLabel, 0, 0, 0, 376, 26, 2|4|swpNoActivate)
+	button(curateStudio, "智能甄选 2.0", 432, 10, 180)
 	curateUI.source = formControl(h, "EDIT", initial, 0x810080, 24, 54, 468, 30, 0)
 	curateUI.browse = button(curateBrowse, "浏览…", 504, 51, 108)
 	label("适配任意一块屏幕", 108, true)
@@ -312,16 +315,19 @@ func curationAction(id uintptr) error {
 			}
 			return jobs.control(j.ID, jobPaused)
 		}
-	case curateJobs, curateAdvanced, curateAI:
+	case curateJobs, curateAdvanced, curateAI, curateStudio:
 		if err := openJobs(); err != nil {
 			return err
 		}
-		if id == curateAdvanced || id == curateAI {
+		if id == curateAdvanced || id == curateAI || id == curateStudio {
 			setText(jobView.src, editText(curateUI.source))
 			setTick(jobView.flat, ticked(curateUI.flat))
 			setSelection(jobView.kind, 0)
 			setSelection(jobView.rule, selected(curateUI.rule))
-			if id == curateAI {
+			if id == curateStudio {
+				setSelection(jobView.ai, pickStudio)
+				studioPreset()
+			} else if id == curateAI {
 				setSelection(jobView.ai, pickPortrait)
 				setSelection(jobView.level, 0)
 				switchPickMode(true)

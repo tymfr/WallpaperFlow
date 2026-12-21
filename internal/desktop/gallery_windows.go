@@ -104,6 +104,11 @@ func galleryDate(ts int64) string {
 
 // Parse once per query. Text and structured terms use AND semantics.
 func galleryQuery(search string) ([]string, []galleryRule, error) {
+	if id, ok := strings.CutPrefix(search, salonPrefix); ok {
+		if _, known := salonThemeFor(id); !known {
+			return nil, nil, fmt.Errorf("%s", iqText("未知策展主题", "Unknown curation theme"))
+		}
+	}
 	var text []string
 	var rules []galleryRule
 	for _, word := range albumTerms(search) {

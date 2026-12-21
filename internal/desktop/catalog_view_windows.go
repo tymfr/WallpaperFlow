@@ -20,6 +20,7 @@ var aiViewed struct {
 	start time.Time
 }
 var catViewer struct {
+	deck                 viewerDeck
 	comparison           *viewerCompare
 	faces                []subjectBox
 	face                 int
@@ -147,6 +148,7 @@ func createPhotoWindow(path string, bounds rect, size renderSize) error {
 		return err
 	}
 	catViewer.window = hwnd
+	catViewer.deck.start()
 	catViewer.rating.caption.start(hwnd, path)
 	return nil
 }
@@ -201,6 +203,7 @@ func closePhotoViewer() {
 	}
 }
 func releaseCatalogViewer() {
+	catViewer.deck.close()
 	releaseViewerImage()
 	catViewer.sequence = viewerSequence{}
 	catViewer.window = 0
@@ -293,7 +296,12 @@ func paintCatalogViewer(hwnd uintptr) {
 			box(mem, rect{0, 0, int32(w), int32(h)}, ink, ink, 0)
 			label(mem, rect{0, 0, int32(w), int32(h)}, err.Error()+tr("，按 Esc 返回"), font, white, 1)
 		}
-		catViewer.rating.paint(mem)
+		if catViewer.deck.info != nil {
+			catViewer.deck.info.paint(mem)
+		} else {
+			catViewer.rating.paint(mem)
+			catViewer.deck.paint(mem)
+		}
 	}
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
 }
@@ -307,7 +315,14 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return 0
 	}
 	if hwnd == catViewer.window && msg == wmTimer && w == viewerLoadTimer {
+		loading := catViewer.loading != nil
 		pollPhotoViewer(hwnd)
+		if loading && catViewer.loading == nil && catViewer.window == hwnd {
+			catViewer.deck.loaded(hwnd)
+		}
+		return 0
+	}
+	if hwnd != 0 && hwnd == catViewer.window && catViewer.deck.event(hwnd, msg, w, l, p) {
 		return 0
 	}
 	if hwnd == catViewer.window && focusViewerEvent(hwnd, msg, w, l, p) {
@@ -343,6 +358,7 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x203:
 		if catViewer.image != 0 {
 			v.actualSize(p)
+			catViewer.deck.zoomed()
 			refresh()
 		}
 	case wmClose:
@@ -351,6 +367,7 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		catViewer.frame.notice = ""
 		user.NewProc("ScreenToClient").Call(hwnd, uintptr(unsafe.Pointer(&p)))
 		v.wheel(p, int16(w>>16))
+		catViewer.deck.zoomed()
 		refresh()
 	case 0x201:
 		catViewer.dragging = true
@@ -374,7 +391,7 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		catViewer.dragging = false
 	case wmDestroy:
 		user.NewProc("KillTimer").Call(hwnd, ratingTimer)
-		finishViewedPhoto()
+		finishViewedPhoto("close")
 		releaseCatalogViewer()
 	default:
 		val, _, _ := user.NewProc("DefWindowProcW").Call(hwnd, uintptr(msg), w, l)

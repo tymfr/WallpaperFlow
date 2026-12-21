@@ -25,7 +25,7 @@ func (b *pickBreakdown) add(r jobRecord) {
 			b.Size++
 		case strings.Contains(r.Error, "虚焦") || strings.Contains(r.Error, "纯色"):
 			b.Blur++
-		case strings.Contains(r.Error, "水印"):
+		case strings.Contains(r.Error, "水印") || r.Error == pickShot || r.Error == pickSeam:
 			b.Marks++
 		case strings.Contains(r.Error, "审美") || strings.Contains(r.Error, "屏蔽") || strings.Contains(r.Error, "个人评分"):
 			b.Preference++
@@ -43,7 +43,7 @@ func (j *diskJob) reportSummary() string {
 		return tr(j.Spec.Kind) + " · " + tr(j.State) + "    " + j.Spec.Source
 	}
 	b := j.Stats.Breakdown
-	return fmt.Sprintf(tr("重复 %d · 尺寸 %d · 模糊/纯色 %d · 水印 %d · 偏好 %d · 同组 %d · 超额 %d · 优质人像 %d"), j.Stats.Duplicate, b.Size, b.Blur, b.Marks, b.Preference, b.Series, b.Limit, b.Portrait)
+	return fmt.Sprintf(tr("重复 %d · 尺寸 %d · 模糊/纯色 %d · 水印/截图/拼接 %d · 偏好 %d · 同组 %d · 超额 %d · 优质人像 %d"), j.Stats.Duplicate, b.Size, b.Blur, b.Marks, b.Preference, b.Series, b.Limit, b.Portrait)
 }
 func virtualPickPaths(ctx context.Context, d *catDatabase, id string) ([]string, error) {
 	var paths []string
@@ -78,7 +78,7 @@ func saveVirtualPicks(j *diskJob, paths []string) error {
 		return errors.New("请先解锁")
 	}
 	name := tr("虚拟甄选") + " " + j.Created.Format("20060102-150405.000")
-	if j.Spec.Daily {
+	if j.Spec.Daily || j.Spec.Auto && j.Spec.AI == pickStudio {
 		b, err := loadAlbums()
 		if err != nil {
 			return err
@@ -88,13 +88,15 @@ func saveVirtualPicks(j *diskJob, paths []string) error {
 				return nil
 			}
 		}
-		name = tr("每日甄选") + " " + j.Created.Format("20060102-150405.000")
+		if j.Spec.Daily {
+			name = tr("每日甄选") + " " + j.Created.Format("20060102-150405.000")
+		}
 	}
 	return aiSaveAlbum(name, paths, false)
 }
 func init() {
 	english["虚拟甄选"] = "Virtual picks"
 	english["仅建虚拟相册"] = "Album only"
-	english["重复 %d · 尺寸 %d · 模糊/纯色 %d · 水印 %d · 偏好 %d · 同组 %d · 超额 %d · 优质人像 %d"] = "Dupes %d · Size %d · Blur/flat %d · Marks %d · Taste %d · Similar %d · Limit %d · HQ portraits %d"
+	english["重复 %d · 尺寸 %d · 模糊/纯色 %d · 水印/截图/拼接 %d · 偏好 %d · 同组 %d · 超额 %d · 优质人像 %d"] = "Dupes %d · Size %d · Blur/flat %d · Marks %d · Taste %d · Similar %d · Limit %d · HQ portraits %d"
 	english["虚拟相册不复制文件。图库外照片绑定目录后可见。\r\n模板仅保存评分和筛选条件。"] = "Album only skips copying. Add source folders to view external items.\r\nPresets retain scoring and filter options only."
 }

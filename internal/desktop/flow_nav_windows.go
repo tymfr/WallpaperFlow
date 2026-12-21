@@ -57,6 +57,9 @@ var navGroups = [][]navItem{
 }
 
 func railWidth() int32 {
+	if hideHomeRail() {
+		return 0
+	}
 	if appearance.CompactRail {
 		return 68
 	}
@@ -70,7 +73,18 @@ func layoutHome() {
 	hero.Right = board.Right - 21
 	hero.Top = 112
 	hero.Bottom = board.Bottom - 170 - min(int32(42), (board.Bottom-panelH)/6)
+	if !showHomeShortcuts() {
+		hero.Bottom += 48
+	}
+	if !showHomeQueue() {
+		hero.Bottom = board.Bottom - 58
+		if !showHomeShortcuts() {
+			hero.Bottom = board.Bottom - 16
+		}
+	}
 	positionSettings()
+	moveHome(idHomeMode, hero.Left, 7, 159, 50)
+	flowSetCaption(idHomeMode, homeModeLabel()+"  ▾")
 	moveHome(idRailToggle, 12, board.Bottom-49, 42, 40)
 	extra := int32(44)
 	if hero.Right-hero.Left >= 860 {
@@ -97,14 +111,14 @@ func layoutHome() {
 			x, width = 10, 48
 		}
 		moveHome(n.id, x, y, width, 40)
-		deskShow(controlID(n.id), true)
+		deskShow(controlID(n.id), !hideHomeRail())
 		if primary {
 			id := idNavGroup + uintptr(homeGroups[i])
 			moveHome(id, 138, y, 34, 40)
-			deskShow(controlID(id), !appearance.CompactRail)
+			deskShow(controlID(id), !hideHomeRail() && !appearance.CompactRail)
 		}
 	}
-	deskShow(controlID(idRailToggle), true)
+	deskShow(controlID(idRailToggle), !hideHomeRail())
 	title := "折叠导航"
 	if appearance.CompactRail {
 		title = "展开导航"
@@ -115,10 +129,19 @@ func layoutHome() {
 	moveHome(idSourceAction, hero.Right-127, 64, 127, 37)
 	for i := range flowQueueSize {
 		a, b := int32(i)*(width+12)/flowQueueSize, int32(i+1)*(width+12)/flowQueueSize
-		moveHome(idFlowTile+uintptr(i), hero.Left+a, hero.Bottom+44, b-a-12, board.Bottom-hero.Bottom-100)
+		id := idFlowTile + uintptr(i)
+		deskShow(controlID(id), !desk.settings && showHomeQueue())
+		if showHomeQueue() {
+			height := board.Bottom - hero.Bottom - 100
+			if !showHomeShortcuts() {
+				height += 48
+			}
+			moveHome(id, hero.Left+a, hero.Bottom+44, b-a-12, height)
+		}
 	}
-	for i, shortcut := range homeShortcuts {
-		id := shortcut.id
+	for i, slot := range appearance.Home.order() {
+		id := homeShortcuts[slot].id
+		deskShow(controlID(id), !desk.settings && showHomeShortcuts())
 		a, b := int32(i)*(width+12)/6, int32(i+1)*(width+12)/6
 		moveHome(id, hero.Left+a, board.Bottom-47, b-a-12, 38)
 	}
@@ -145,13 +168,17 @@ func layoutPairActions() {
 	if mini.active || flow.focus {
 		return
 	}
-	show := !desk.settings && flow.pair
+	visible := !desk.settings && showHomeQueue()
+	show := visible && flow.pair
 	deskShow(controlID(idPairSettings), show)
 	deskShow(controlID(idPairNext), show && !mirrorMode() && !panoramaActive())
-	deskShow(controlID(idJournalCover), !desk.settings && !show)
-	deskShow(controlID(idFlowLibrary), !desk.settings && !show)
+	deskShow(controlID(idJournalCover), visible && !show)
+	deskShow(controlID(idFlowLibrary), visible && !show)
 }
 func paintRail(dc uintptr) {
+	if hideHomeRail() {
+		return
+	}
 	if appearance.CompactRail {
 		drawBrand(dc, 14, 23)
 	} else {
@@ -235,6 +262,10 @@ func saveHome(a appearanceSettings) error {
 }
 func navCommand(id uintptr) (bool, error) {
 	switch id {
+	case idHomeMode:
+		return true, homeModeMenu()
+	case idSalon, idSalonTaste:
+		return true, openSalon(int(id - idSalon))
 	case idSpaces, idMyTaste, idPhotoMentor, idAssets, idOffline, idWorkbench:
 		if privateMode() || vaultLocked() {
 			return true, nil

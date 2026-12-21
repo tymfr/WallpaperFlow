@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"unsafe"
 )
 
 const (
@@ -260,6 +261,10 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 			switch w {
 			case 27, 'C', 'Q':
 				endViewerCompare(h)
+			case vkFullscreen:
+				if l&(1<<30) == 0 {
+					requestViewerExit(h)
+				}
 			}
 			return true
 		case 0x201:
@@ -271,7 +276,12 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 				}
 			}
 			return true
-		case 0x203, 0x200, 0x202, 0x20a:
+		case 0x20a:
+			user.NewProc("ScreenToClient").Call(h, uintptr(unsafe.Pointer(&p)))
+			c.wheel(p, int16(w>>16))
+			catViewer.rating.redraw(h)
+			return true
+		case 0x203, 0x200, 0x202:
 			return true
 		}
 	}
@@ -308,7 +318,7 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 		action = viewQuick
 	case 'J':
 		action = viewFace
-	case 'I':
+	case 'E':
 		action = viewExplain
 	case 'W':
 		action = viewWallpaper
@@ -332,7 +342,7 @@ func init() {
 		"脸部细节 %d / %d · 再按 J 切换": "Face %d / %d · J to cycle",
 		"复制到文件夹…":                "Copy to folder…", "移动到文件夹…": "Move to folder…",
 		"已处理 %d 张图片": "Processed %d photos", "已设为壁纸": "Wallpaper applied",
-		"评分已保存 · 按 I 可补充原因": "Saved · Press I to explain",
+		"评分已保存 · 按 E 可补充原因": "Saved · Press E to explain",
 	} {
 		english[zh] = en
 	}

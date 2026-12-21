@@ -97,6 +97,9 @@ func (b *albumBook) toggle(index int, path string) error {
 	return b.save(index, a)
 }
 func (a album) filter(items []CatalogItem) []CatalogItem {
+	if id, ok := strings.CutPrefix(a.Query, salonPrefix); ok {
+		return curatedAlbum(items, id, time.Now())
+	}
 	if a.Query != "" {
 		tiles := filterItems(items, 2, 0, a.Query)
 		out := make([]CatalogItem, 0, len(tiles))

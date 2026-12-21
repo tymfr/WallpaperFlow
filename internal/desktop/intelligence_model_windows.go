@@ -29,7 +29,7 @@ func newAdaptive(v intent.Model) *intelligenceState {
 	s := &intelligenceState{v, map[string]intent.Scores{}}
 	for _, e := range v.Events {
 		if _, ok := s.scores[e.Profile]; !ok {
-			s.scores[e.Profile] = v.Train(e.Profile)
+			s.scores[e.Profile] = v.Recommendations(e.Profile)
 		}
 	}
 	return s
@@ -154,6 +154,11 @@ func adaptiveRetrain() error {
 }
 func adaptivePrefer(path string, change int) bool {
 	if adaptive.Load() == nil {
+		return false
+	}
+	if change == 10 {
+		// The existing explicit favorite also trains the long-term model.
+		recordViewerSignal(path, intent.Saved)
 		return false
 	}
 	weak := change == 2

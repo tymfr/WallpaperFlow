@@ -180,7 +180,7 @@ func (s jobSpec) rejudge() jobSpec {
 	s.Auto, s.Daily, s.Full = false, false, false
 	s.Kind, s.Virtual, s.Destination = jobCuration, true, ""
 	s.Quality.Review = true
-	if s.AI != pickPortrait && s.AI != pickPersonal {
+	if s.AI != pickPortrait && s.AI != pickPersonal && s.AI != pickStudio {
 		s.AI = pickPersonal
 		s.Quality.Weights = personalWeights
 	}
