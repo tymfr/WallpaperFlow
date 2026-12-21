@@ -21,6 +21,7 @@ const (
 	viewCopy
 	viewMove
 	viewRecycle
+	viewExclude
 )
 
 type viewerTool struct {
@@ -33,27 +34,33 @@ func viewerTools(w, h int32, undo bool) []viewerTool {
 	if h < 390 || w < 590 || catViewer.sequence.review != nil {
 		return nil
 	}
-	labels := []string{"收藏", "脸部细节", "双图", "四图", "推荐解释", "设为壁纸", "文件 ▾", "快评 ▾", "摄影  P", "复拍  T"}
-	if pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
-		labels[0] = "已收藏"
+	tools := []viewerTool{
+		{action: viewFavorite, text: tr("收藏")}, {action: viewFace, text: tr("脸部细节")},
+		{action: viewTwo, text: tr("双图")}, {action: viewFour, text: tr("四图")},
+		{action: viewExplain, text: tr("推荐解释")}, {action: viewWallpaper, text: tr("设为壁纸")},
+		{action: viewFiles, text: tr("文件 ▾")}, {action: viewQuick, text: tr("快评 ▾")},
+		{action: viewStudy, text: tr("摄影  P")}, {action: viewMentor, text: tr("复拍  T")},
+		{action: viewExclude, text: iqText("排除", "Exclude")}, {action: viewRecycle, text: iqText("删除", "Delete")},
 	}
-	width := min(int32(105), (w-46)/int32(len(labels)))
-	left, y := (w-width*int32(len(labels)))/2, h-192
+	if pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
+		tools[0].text = tr("已收藏")
+	}
+	width := min(int32(105), (w-46)/int32(len(tools)))
+	left, y := (w-width*int32(len(tools)))/2, h-192
 	if undo {
 		y -= 46
 	}
-	var result []viewerTool
-	for i, text := range labels {
+	for i := range tools {
 		x := left + int32(i)*width
-		result = append(result, viewerTool{viewFavorite + uintptr(i), tr(text), rect{x + 2, y, x + width - 2, y + 38}})
+		tools[i].box = rect{x + 2, y, x + width - 2, y + 38}
 	}
-	return result
+	return tools
 }
 
 func drawViewerTools(dc uintptr) {
 	v := catViewer.canvas
 	for _, a := range viewerTools(v.w, v.h, catViewer.sequence.undo != nil) {
-		color := uintptr(0xf2f7fc)
+		color := viewerActionColor(a.action, 0xf2f7fc)
 		if a.action == viewFavorite && pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
 			color = 0xffd58a
 		}
@@ -110,6 +117,23 @@ func viewerFaces() string {
 	v.inspectFace(catViewer.faces[catViewer.face])
 	catViewer.face++
 	return fmt.Sprintf(tr("脸部细节 %d / %d · 再按 J 切换"), catViewer.face, len(catViewer.faces))
+}
+
+func viewerActionColor(action, normal uintptr) uintptr {
+	switch action {
+	case viewRecycle:
+		return 0xffaaa6
+	case viewExclude:
+		return 0xffd58a
+	}
+	return normal
+}
+
+func detachViewerOriginal() {
+	catViewer.sequence.cancelNeighbors()
+	catDispose.Call(catViewer.image)
+	gdip.NewProc("GdiplusShutdown").Call(catViewer.token)
+	catViewer.token, catViewer.image = 0, 0
 }
 
 func viewerAction(h, action uintptr) {
@@ -199,7 +223,9 @@ func viewerAction(h, action uintptr) {
 			viewerAction(h, id)
 		}
 		return
-	case viewCopy, viewMove, viewRecycle:
+	case viewRecycle, viewExclude:
+		err = manageWallpaper(h, path, -1, action == viewRecycle, albumConfirm)
+	case viewCopy, viewMove:
 		if catViewer.loading != nil {
 			return
 		}
@@ -210,19 +236,12 @@ func viewerAction(h, action uintptr) {
 		// GDI+ keeps the original open. Drop the native handle for a
 		// rename; keep the current rating and session if the user cancels.
 		if action != viewCopy {
-			catViewer.sequence.cancelNeighbors()
-			catDispose.Call(catViewer.image)
-			gdip.NewProc("GdiplusShutdown").Call(catViewer.token)
-			catViewer.token, catViewer.image = 0, 0
+			detachViewerOriginal()
 		}
-		if action == viewRecycle {
-			err = confirmRecycle(h, []CatalogItem{item}, nil)
-		} else {
-			var done int
-			done, err = transferPhotos(h, []CatalogItem{item}, action == viewMove)
-			if done > 0 {
-				note = fmt.Sprintf(tr("已处理 %d 张图片"), done)
-			}
+		var done int
+		done, err = transferPhotos(h, []CatalogItem{item}, action == viewMove)
+		if done > 0 {
+			note = fmt.Sprintf(tr("已处理 %d 张图片"), done)
 		}
 		if h != catViewer.window || r.path != path {
 			return

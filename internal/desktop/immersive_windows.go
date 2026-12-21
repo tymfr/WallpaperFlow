@@ -152,13 +152,13 @@ func paintImmersive(dc uintptr) {
 }
 
 // Scale the decoded thumbnail inside its clip. No extra source decoding.
-func immersiveHover(dc uintptr, b rect, c *deskPreview, started time.Time) bool {
+func immersiveHover(dc uintptr, b rect, c *deskPreview, started time.Time, window uintptr) bool {
 	if c.protected || !flowMotion() || privateMode() || len(c.pixels) == 0 || c.w < 2 || c.h < 2 {
 		return false
 	}
 	n := max(int64(0), min(int64(160), time.Since(started).Milliseconds()))
 	if n < 160 {
-		flowWake()
+		flowWakeButton(window)
 	}
 	dx, dy := int32(n*int64(c.w)/3200), int32(n*int64(c.h)/3200)
 	info := [10]int32{40, c.w, -c.h, 1 | 32<<16}

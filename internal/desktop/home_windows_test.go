@@ -89,7 +89,7 @@ func TestHomeResizeNative(t *testing.T) {
 		for _, compact := range []bool{true, false} {
 			appearance.CompactRail = compact
 			showDeskPage(false)
-			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowLock, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
+			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowExclude, idFlowLock, idFlowDelete, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
 			showDeskPage(true)
 			check(idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide)
 			if flowControlRect(folderList).Left <= railWidth() {
@@ -128,11 +128,20 @@ func TestHomeResizeNative(t *testing.T) {
 		if e = os.Mkdir(root, 0700); e != nil {
 			t.Fatal(e)
 		}
+		pairTarget := os.Getenv("WF_EXPOSURE_PREVIEW")
 		var paths photoSet
 		for i, name := range []string{"星河入梦", "日照金山", "林深见雾", "暮色来信", "月下潮汐", "琥珀沙丘"} {
 			b, e := welcomeArt.ReadFile(fmt.Sprintf("welcome/%d.jpg", i+1))
 			if e != nil {
 				t.Fatal(e)
+			}
+			if pairTarget != "" {
+				switch i {
+				case 0:
+					b = exposureFixture(t, b, 400, 28, 500, 85)
+				case 1:
+					b = exposureFixture(t, b, 100, 80, 125, 35)
+				}
 			}
 			file := filepath.Join(root, name+".jpg")
 			if e = os.WriteFile(file, b, 0600); e != nil {
@@ -162,7 +171,8 @@ func TestHomeResizeNative(t *testing.T) {
 		deadline := time.Now().Add(time.Second * 7)
 		for {
 			user.NewProc("RedrawWindow").Call(h, 0, 0, 0x185)
-			if len(desk.previews[0].pixels) > 0 && !slices.ContainsFunc(flow.queue[:], func(p deskPreview) bool { return len(p.pixels) == 0 }) {
+			pollHomeImages()
+			if len(desk.previews[0].pixels) > 0 && flow.shots[0].done && !slices.ContainsFunc(flow.queue[:], func(p deskPreview) bool { return len(p.pixels) == 0 }) {
 				break
 			}
 			if time.Now().After(deadline) {
@@ -170,7 +180,41 @@ func TestHomeResizeNative(t *testing.T) {
 			}
 			time.Sleep(time.Millisecond * 20)
 		}
+		user.NewProc("RedrawWindow").Call(h, 0, 0, 0x181)
 		capturePlayer(t, target, int(board.Right), int(board.Bottom))
+		if pairTarget != "" {
+			displays.screens = append(displays.screens, monitor{"right", rect{1920, 0, 4480, 1440}})
+			wall = &playlist{dirs: current.Directories, shown: paths[:2], queue: paths[2:]}
+			current.Mirror = false
+			flow.pair = true
+			showDeskPage(false)
+			for _, size := range []struct {
+				w, h uintptr
+				name string
+			}{{1920, 1000, pairTarget}, {960, 650, os.Getenv("WF_NARROW_EXPOSURE_PREVIEW")}} {
+				if size.name == "" {
+					continue
+				}
+				user.NewProc("SetWindowPos").Call(h, 0, 0, 0, size.w, size.h, 2|4|swpNoActivate|swpShow)
+				deadline = time.Now().Add(12 * time.Second)
+				for {
+					user.NewProc("RedrawWindow").Call(h, 0, 0, 0x181)
+					pollHomeImages()
+					if flow.shots[0].done && flow.shots[1].done && !desk.previews[0].waiting && !desk.previews[1].waiting {
+						break
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("missing per-screen exposure")
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				if flow.shots[0].text != "ISO 400  ·  f/2.8  ·  1/500 s  ·  85 mm" || flow.shots[1].text != "ISO 100  ·  f/8  ·  1/125 s  ·  35 mm" {
+					t.Fatal("wrong display parameters", flow.shots)
+				}
+				user.NewProc("RedrawWindow").Call(h, 0, 0, 0x181)
+				capturePlayer(t, size.name, int(board.Right), int(board.Bottom))
+			}
+		}
 		if dest := os.Getenv("WF_SIMPLE_PREVIEW"); dest != "" {
 			appearance.Home = homeLayout{Simple: true}
 			showDeskPage(false)

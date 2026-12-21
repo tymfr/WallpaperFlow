@@ -68,6 +68,7 @@ type deskPreview struct {
 	mist       []byte
 	tone       uintptr
 	failed     bool
+	waiting    bool
 	old, blend []byte
 	since      time.Time
 }
@@ -129,14 +130,15 @@ func originalPreview(file string, w, h int32, backdrop bool) <-chan photoPreview
 }
 
 var desk struct {
-	settings                bool
-	title, number, symbol   uintptr
-	overview, setup         []uintptr
-	cards                   [3]uintptr
-	previews                [3]deskPreview
-	offset, count, selected int
-	tick                    time.Time
-	stats                   struct {
+	actionTips                          buttonTips
+	settings                            bool
+	title, number, symbol, exposureFont uintptr
+	overview, setup                     []uintptr
+	cards                               [3]uintptr
+	previews                            [3]deskPreview
+	offset, count, selected             int
+	tick                                time.Time
+	stats                               struct {
 		Date   string
 		Played int
 	}
@@ -145,12 +147,13 @@ var desk struct {
 func initDeskStyle(makeFont func(int32, uintptr) uintptr) {
 	desk.title = makeFont(24, 650)
 	desk.number = makeFont(25, 600)
+	desk.exposureFont = makeFont(12, 400)
 	name := wide("Segoe MDL2 Assets")
 	h := int32(-18)
 	desk.symbol, _, _ = gdi.NewProc("CreateFontW").Call(uintptr(h), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(name)))
 }
 func freeDeskStyle() {
-	for _, h := range []uintptr{desk.title, desk.number, desk.symbol} {
+	for _, h := range []uintptr{desk.title, desk.number, desk.symbol, desk.exposureFont} {
 		gdi.NewProc("DeleteObject").Call(h)
 	}
 	flowReset()
@@ -189,6 +192,9 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	home(idAppearance, "外观与语言", 761, 14, 38, 38)
 	home(idHomeFullscreen, "全屏浏览    F11", 805, 14, 40, 38)
 	home(idFlowTheme, "切换明暗主题", 805, 14, 38, 38)
+	desk.actionTips = newButtonTips()
+	desk.actionTips.update(home(idFlowExclude, "排除", 399, 366, 40, 44))
+	desk.actionTips.update(home(idFlowDelete, "删除", 699, 366, 40, 44))
 	home(idFlowLock, "锁定此屏", 445, 366, 40, 44)
 	prevBtn = home(idPrev, "上一张", 491, 366, 40, 44)
 	startBtn = home(idStart, "开始轮换", 542, 361, 54, 54)
@@ -409,7 +415,7 @@ func deskCommand(id uintptr) (bool, error) {
 		err := markFavorite(path)
 		if err == nil && flowMotion() {
 			flow.pulse = time.Now()
-			flowWake()
+			flowWakeButton(controlID(idPickStar))
 		}
 		refreshPanel()
 		return true, err
@@ -559,7 +565,7 @@ func deskTick() {
 		}
 		layoutMonitors()
 		hideDeckIfIdle()
-		user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
+		refreshHomeTick()
 	}
 }
 func deskPrivate() {

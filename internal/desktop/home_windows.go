@@ -141,6 +141,6 @@ func homeHover(d drawItem, weight uintptr) uintptr {
 	if elapsed >= 150*time.Millisecond || !flowMotion() {
 		return weight
 	}
-	flowWake()
+	flowWakeButton(d.Window)
 	return weight * uintptr(transitionAmount(int(elapsed*320/(150*time.Millisecond)))) / 256
 }

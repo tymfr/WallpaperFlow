@@ -153,15 +153,18 @@ func layoutHome() {
 	}
 	layoutTransport()
 }
+
+const deckHalf = 187
+
 func layoutTransport() {
-	dx := homeCenter() - 569
-	dy := hero.Bottom - 481
-	for i, id := range []uintptr{idFlowLock, idPrev, idStart, idNext, idPeek} {
+	mid, y := homeCenter(), hero.Bottom-51
+	for i, id := range deckIDs {
 		if id == idStart {
-			moveHome(id, 542+dx, 403+dy, 54, 54)
+			moveHome(id, mid-27, y-27, 54, 54)
 			continue
 		}
-		moveHome(id, []int32{445, 491, 0, 607, 653}[i]+dx, 408+dy, 40, 44)
+		x := [...]int32{-150, -104, -58, 0, 58, 104, 150}[i]
+		moveHome(id, mid+x-20, y-22, 40, 44)
 	}
 }
 func layoutPairActions() {
@@ -406,7 +409,7 @@ func pairCaption() string {
 	return tr("搭配分") + "  " + score + "    ·    " + desc
 }
 
-var deckIDs = []uintptr{idPrev, idNext, idPeek, idStart, idFlowLock}
+var deckIDs = []uintptr{idFlowExclude, idFlowLock, idPrev, idStart, idNext, idPeek, idFlowDelete}
 
 func setDeckHidden(hidden bool) {
 	if flow.hidden == hidden || desk.settings || flow.focus || mini.active {

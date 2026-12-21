@@ -107,7 +107,7 @@ func (v *viewerRating) paintFocus(dc uintptr) bool {
 	label(dc, rect{left + 12, b.Top + 7, b.Right - 12, b.Top + 38}, title, boldFont, white, 1|0x8000)
 	label(dc, rect{left + 12, b.Top + 38, b.Right - 12, b.Top + 65}, detail, smallFont, color, 1|0x8000)
 	for _, tool := range focusTools(w, h) {
-		fg := uintptr(0xdce8f6)
+		fg := viewerActionColor(tool.action, 0xdce8f6)
 		if tool.action == viewFavorite && pathIndex(prefs.Favorites, v.path) >= 0 {
 			fg = 0xffd58a
 		}
@@ -118,13 +118,14 @@ func (v *viewerRating) paintFocus(dc uintptr) bool {
 }
 
 func focusTools(w, h int32) []viewerTool {
-	width := min(int32(146), (w-72)/4)
 	items := []viewerTool{{action: viewFavorite, text: tr("收藏")}, {action: viewExplain, text: tr("推荐解释")}, {action: viewStudy, text: tr("摄影  P")}, {action: viewMentor, text: tr("复拍  T")}}
+	items = append(items, viewerTool{action: viewExclude, text: iqText("排除", "Exclude")}, viewerTool{action: viewRecycle, text: iqText("删除", "Delete")})
+	width := min(int32(108), (w-48)/int32(len(items)))
 	if pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
 		items[0].text = tr("已收藏")
 	}
 	for i := range items {
-		x := (w-4*width)/2 + int32(i)*width
+		x := (w-int32(len(items))*width)/2 + int32(i)*width
 		items[i].box = rect{x + 4, h - 71, x + width - 4, h - 36}
 	}
 	return items

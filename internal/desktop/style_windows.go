@@ -115,7 +115,16 @@ func paintPanel(hwnd uintptr) {
 	defer gdi.NewProc("DeleteDC").Call(mem)
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
+	// Preserve the parent's update region. Only the requested pixels are
+	// transferred, including when Windows has merged two small dirty regions.
+	if !popupInFront() && ps.Paint.Right > ps.Paint.Left && ps.Paint.Bottom > ps.Paint.Top {
+		r := ps.Paint
+		gdi.NewProc("IntersectClipRect").Call(mem, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right), uintptr(r.Bottom))
+	}
 	paintDashboard(mem)
+	if ps.Paint == board && !desk.settings {
+		flow.update = homeUpdateState()
+	}
 	composeVeil(mem)
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, uintptr(board.Right), uintptr(board.Bottom), mem, 0, 0, 0x00cc0020)
 }
@@ -142,7 +151,7 @@ func drawControl(param uintptr) uintptr {
 			return 1
 		}
 	}
-	if hwnd, _, _ := user.NewProc("GetParent").Call(d.Window); hwnd == mainWindow && (veilButton(*d) || drawDeskControl(*d)) {
+	if hwnd, _, _ := user.NewProc("GetParent").Call(d.Window); hwnd == mainWindow && paintHomeButton(*d) {
 		return 1
 	}
 	if id == idFolders {

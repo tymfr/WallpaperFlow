@@ -84,17 +84,19 @@ func homeModeMenu() error {
 	return saveHome(a)
 }
 
-// Draw from indexed metadata only. Opening a camera file here would stall
-// window resize and crossfades on slow drives.
-func drawHomeMetadata(dc uintptr, panel rect, path string) {
-	if appearance.Home.Simple || panel.Right-panel.Left < 466 || path == "" || vaultLocked() || vaultHidden(path) {
+// Keep all file access off the paint thread, even during rapid resize or rotation.
+func drawHomeMetadata(dc uintptr, panel rect, path string, shot *homeShot) {
+	if appearance.Home.Simple || path == "" || privateMode() || vaultLocked() || vaultHidden(path) {
+		*shot = homeShot{}
 		return
 	}
 	it := viewerItem(path)
-	if it.Width <= 0 || it.Height <= 0 {
+	shot.load(path, it.Modified)
+	badge := overviewScoreBounds(panel)
+	if panel.Right-panel.Left < 466 || it.Width <= 0 || it.Height <= 0 {
+		drawHomeExposure(dc, panel, badge.Right, *shot)
 		return
 	}
-	badge := overviewScoreBounds(panel)
 	badge.Left = badge.Right + 9
 	badge.Right = min(panel.Right-100, badge.Left+258)
 	text := fmt.Sprintf("%d × %d", it.Width, it.Height)
@@ -104,6 +106,7 @@ func drawHomeMetadata(dc uintptr, panel rect, path string) {
 			break
 		}
 	}
+	drawHomeExposure(dc, panel, badge.Right, *shot)
 	box(dc, badge, 0x102335, 0x334959, 16)
 	badge.Left += 13
 	badge.Right -= 12

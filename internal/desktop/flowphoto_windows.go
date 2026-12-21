@@ -12,6 +12,7 @@ import (
 // Every request owns its own buffered result. Superseded decodes never write
 // into a new view, even if the user changes screen while a file is loading.
 func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
+	c.waiting = false
 	if privateMode() {
 		*c = deskPreview{}
 		return
@@ -55,7 +56,8 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 			flowWake()
 		}
 	default:
-		flowWake()
+		c.waiting = true
+		flowSchedule()
 	}
 }
 func transitionAmount(ms int) int {
@@ -191,6 +193,7 @@ func prepareDashboard() {
 	}
 	for i := len(panels); i < len(desk.previews); i++ {
 		desk.previews[i] = deskPreview{}
+		flow.shots[i] = homeShot{}
 	}
 	glass.update(selected, time.Now())
 	if appearance.Theme == 3 && !flow.focus && selected != nil && len(selected.mist) > 0 && immersiveDark() != darkUI && mainWindow != 0 {
@@ -224,7 +227,9 @@ func paintOverview(dc uintptr) {
 			badge := overviewScoreBounds(r)
 			if !appearance.Home.Simple {
 				drawScoreBadge(dc, flowPath(idx), badge)
-				drawHomeMetadata(dc, r, flowPath(idx))
+				if len(c.pixels) > 0 && len(c.old) == 0 {
+					drawHomeMetadata(dc, r, flowPath(idx), &flow.shots[i])
+				}
 			}
 			if len(panels) > 1 {
 				fg := uintptr(0xf4f8ff)
@@ -257,7 +262,7 @@ func paintOverview(dc uintptr) {
 		state = tr("安全模式")
 	}
 	if !flow.hidden {
-		deck := rect{mid - 141, bottom - 86, mid + 141, bottom - 16}
+		deck := rect{mid - deckHalf, bottom - 86, mid + deckHalf, bottom - 16}
 		box(dc, deck, deckColor(), flowMix(deckColor(), 0xfefefe, 55), 25)
 		if !productLowEffects() {
 			deck = flowInset(deck, 1)
@@ -267,12 +272,12 @@ func paintOverview(dc uintptr) {
 			flowRound(dc, deck, 24, func() { flowBlit(dc, deck.Left, deck.Top, w, h, p) })
 		}
 		if p := flowPath(desk.selected); p != "" {
-			label(dc, rect{left + 21, bottom - 85, mid - 151, bottom - 48}, flowCaption(p), desk.title, white, 0x8000)
+			label(dc, rect{left + 21, bottom - 85, mid - deckHalf - 10, bottom - 48}, flowCaption(p), desk.title, white, 0x8000)
 			dir := filepath.Base(filepath.Dir(p))
 			if desk.selected < len(displays.screens) && !appearance.Home.Simple {
 				b := displays.screens[desk.selected].bounds
-				label(dc, rect{left + 22, bottom - 50, mid - 259, bottom - 20}, dir, smallFont, 0xe1e9f5, 0x8000)
-				label(dc, rect{mid - 256, bottom - 50, mid - 143, bottom - 20}, fmt.Sprintf("▣ %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{left + 22, bottom - 50, mid - deckHalf - 118, bottom - 20}, dir, smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{mid - deckHalf - 115, bottom - 50, mid - deckHalf - 2, bottom - 20}, fmt.Sprintf("▣ %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
 			}
 		}
 		timer, remaining := flowProgress()
@@ -282,8 +287,8 @@ func paintOverview(dc uintptr) {
 			timer = "—"
 			remaining = 0
 		}
-		label(dc, rect{mid + 150, bottom - 85, right - 74, bottom - 48}, timer, desk.number, white, 2)
-		label(dc, rect{mid + 150, bottom - 50, right - 74, bottom - 20}, caption, smallFont, 0xe1e9f5, 2)
+		label(dc, rect{mid + deckHalf + 9, bottom - 85, right - 74, bottom - 48}, timer, desk.number, white, 2)
+		label(dc, rect{mid + deckHalf + 9, bottom - 50, right - 74, bottom - 20}, caption, smallFont, 0xe1e9f5, 2)
 		flowRing(dc, right-60, bottom-68, remaining)
 		if remaining > 0 {
 			width := int(right - left - 40)
@@ -294,21 +299,28 @@ func paintOverview(dc uintptr) {
 		return
 	}
 	label(dc, rect{left + 1, bottom + 5, left + 90, bottom + 39}, tr("接下来"), boldFont, ink, 0)
+	note, color := homeQueueNote()
+	label(dc, homeNoteBounds(), note, smallFont, color, 0x8000)
+}
+func homeQueueNote() (string, uintptr) {
 	if note := homeNotice(); note != "" {
-		label(dc, rect{left + 89, bottom + 5, right - 246, bottom + 39}, note, smallFont, glassText(), 0x8000)
-		return
+		return note, glassText()
 	}
-	if len(panels) > 1 {
-		label(dc, rect{left + 91, bottom + 5, right - 246, bottom + 39}, pairCaption(), smallFont, flowInk(), 0x8000)
-		return
+	if len(flowPanels()) > 1 {
+		return pairCaption(), flowInk()
 	}
 	if !privateMode() {
 		total, curated := catalogStats()
 		info := fmt.Sprintf("%s %d   ·   %s %d   ·   %s %d   ·   %s %d", tr("今日已欣赏"), playedToday(time.Now()), tr("图库"), total, tr("收藏"), len(prefs.Favorites), tr("已甄选"), curated)
-		label(dc, rect{left + 89, bottom + 5, right - 246, bottom + 39}, info, smallFont, glassText(), 0x8000)
+		return info, glassText()
 	}
+	return "", glassText()
 }
 func homeNotice() string {
+	var hotID uintptr
+	if flow.hot != 0 {
+		hotID = childID(flow.hot)
+	}
 	switch {
 	case privateMode() && safetyError != nil:
 		return tr("未能设置安全壁纸，请勿共享屏幕，正在重试。")
@@ -318,7 +330,7 @@ func homeNotice() string {
 		return loadWarning
 	case keysProblem != nil:
 		return tr("快捷键未启用，请打开高级设置。")
-	case flow.hot != 0 && (flowIconOnly(childID(flow.hot)) || appearance.CompactRail):
+	case flow.hot != 0 && hotID != idFlowExclude && hotID != idFlowDelete && (flowIconOnly(hotID) || appearance.CompactRail):
 		return editText(flow.hot)
 	case status != "" && !strings.HasPrefix(status, tr("当前壁纸   /   ")) && !strings.HasPrefix(status, desktopLabel()) && status != tr("已暂停，当前壁纸会保留。"):
 		return status

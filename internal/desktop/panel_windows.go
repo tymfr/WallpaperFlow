@@ -432,7 +432,7 @@ func command(id uintptr) error {
 	}
 	if needsSetup && !privateMode() {
 		switch id {
-		case idStart, idAIStudio, idHomeFullscreen, idFlowAdd, idSave, idNext, idPrev, idPeek, idPreview, idInstall, idBrowse, idDifferent, idIndependent, idAdvanced, idAuto,
+		case idStart, idAIStudio, idFlowExclude, idFlowDelete, idHomeFullscreen, idFlowAdd, idSave, idNext, idPrev, idPeek, idPreview, idInstall, idBrowse, idDifferent, idIndependent, idAdvanced, idAuto,
 			idFlowLibrary, idLibrary, idCurate, idMini, idDisplaySettings, idPickStar, idFavorites, idHistory, idDedup, idAlbums:
 
 			return openHub(idWelcome)

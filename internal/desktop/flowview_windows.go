@@ -19,9 +19,20 @@ const (
 	flowTimer = 7753
 )
 
+const (
+	idFlowExclude = 4625
+	idFlowDelete  = 4626
+)
+
 var hero = rect{201, 112, 939, 480}
 
 type flowView struct {
+	update                 homeUpdate
+	shots                  [3]homeShot
+	pointer                point
+	pointerKnown           bool
+	panelFrame             bool
+	buttonFrames           map[uintptr]bool
 	press                  overviewPress
 	hidden                 bool
 	pair, focus, timing    bool
@@ -37,6 +48,10 @@ var flow flowView
 // their own buffered channels, so dropping a view never blocks a worker.
 func flowDropFrames() {
 	flow.press = overviewPress{}
+	flow.update = homeUpdate{}
+	flow.shots = [3]homeShot{}
+	clear(flow.buttonFrames)
+	flow.panelFrame = false
 	glass.clear()
 	systemPhotos = nil
 	clearVeil()
@@ -64,6 +79,17 @@ func flowClearLabels() {
 	flowSetCaption(idSourceAction, tr("已隐藏"))
 }
 func flowWake() {
+	flow.panelFrame = true
+	flowSchedule()
+}
+func flowWakeButton(h uintptr) {
+	if flow.buttonFrames == nil {
+		flow.buttonFrames = make(map[uintptr]bool)
+	}
+	flow.buttonFrames[h] = true
+	flowSchedule()
+}
+func flowSchedule() {
 	if !flow.timing && mainWindow != 0 && !mini.active {
 		user.NewProc("SetTimer").Call(mainWindow, flowTimer, 24, 0)
 		flow.timing = true
@@ -104,8 +130,17 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 		visible, _, _ := user.NewProc("IsWindowVisible").Call(mainWindow)
 		iconic, _, _ := user.NewProc("IsIconic").Call(mainWindow)
 		if visible != 0 && iconic == 0 && !mini.active {
-			user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
+			pollHomeImages()
+			if flow.panelFrame {
+				redrawBehindPopup()
+			} else {
+				for h := range flow.buttonFrames {
+					homeButtonDamage(h)
+				}
+			}
 		}
+		flow.panelFrame = false
+		clear(flow.buttonFrames)
 		return true
 	}
 	if mini.active {
@@ -121,7 +156,15 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 			}
 		}
 	}
-	if !flow.focus && (msg == 0x200 || msg == 0x100 || msg == 0x201 || msg == 0x20 && l&0xffff == 1 || msg == 0x18 && w != 0) {
+	// Windows can send synthetic mouse moves after a control hides under
+	// the pointer. Only genuine movement should wake the player again.
+	moved := false
+	if msg == 0x200 || msg == 0x20 && l&0xffff == 1 {
+		p, ok := cursorPoint()
+		moved = !ok || !flow.pointerKnown || p != flow.pointer
+		flow.pointer, flow.pointerKnown = p, ok
+	}
+	if !flow.focus && (moved || msg == 0x100 || msg == 0x201 || msg == 0x18 && w != 0) {
 		flow.lastMove = time.Now()
 		setDeckHidden(false)
 	}
@@ -140,12 +183,20 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 		if target == mainWindow {
 			target = 0
 		}
-		if flow.hot != target || flow.focus && time.Since(flow.lastMove) > time.Second {
+		if flow.hot != target || flow.focus && moved && time.Since(flow.lastMove) > time.Second {
+			homeButtonDamage(flow.hot)
 			flow.hot = target
 			flow.hover = time.Now()
-			user.NewProc("RedrawWindow").Call(mainWindow, 0, 0, 0x81)
+			homeButtonDamage(target)
+			if flow.focus || desk.settings {
+				redrawBehindPopup()
+			} else if showHomeQueue() {
+				homeDamage(homeNoteBounds())
+			}
 		}
-		flow.lastMove = time.Now()
+		if moved {
+			flow.lastMove = time.Now()
+		}
 	}
 	return false
 }
@@ -273,6 +324,8 @@ func flowCommand(id uintptr) (bool, error) {
 		if !privateMode() {
 			flowFocus(!flow.focus)
 		}
+	case idFlowExclude, idFlowDelete:
+		return true, homePhotoAction(id, albumConfirm)
 	case idFlowLock:
 		if !privateMode() {
 			return true, lockScreen(flowSlot())
@@ -288,6 +341,10 @@ func flowCaption(path string) string {
 func flowSetCaption(id uintptr, value string) {
 	if h := controlID(id); h != 0 && editText(h) != value {
 		setText(h, value)
+		if id == idFlowExclude || id == idFlowDelete {
+			desk.actionTips.update(h)
+		}
+		homeButtonDamage(h)
 	}
 }
 func flowPrepare() {
@@ -308,6 +365,7 @@ func flowPrepare() {
 			}
 			user.NewProc("EnableWindow").Call(controlID(idFlowTile+uintptr(i)), enable)
 			flow.labels[i] = path
+			homeButtonDamage(controlID(idFlowTile + uintptr(i)))
 			text := tr("等待壁纸")
 			if path != "" {
 				text = fmt.Sprintf("%d · %s", i+1, flowCaption(path))
@@ -325,6 +383,9 @@ func flowPrepare() {
 		lock = tr("解锁此屏")
 	}
 	flowSetCaption(idFlowLock, lock)
+	screen := desk.selected + 1
+	flowSetCaption(idFlowExclude, fmt.Sprintf(iqText("排除显示器 %d 的壁纸 · 保留原图", "Exclude wallpaper on display %d · Keep file"), screen))
+	flowSetCaption(idFlowDelete, fmt.Sprintf(iqText("删除显示器 %d 的壁纸 · 移到拾景回收站", "Delete wallpaper on display %d · Move to app recycle bin"), screen))
 }
 func flowPanels() []rect {
 	if flow.focus {
@@ -374,7 +435,11 @@ func flowInset(r rect, n int32) rect { return rect{r.Left + n, r.Top + n, r.Righ
 func flowCheckHover() {
 	if flow.hot != 0 {
 		if p, ok := cursorPoint(); !ok || !windowBounds(flow.hot).contains(p) {
+			homeButtonDamage(flow.hot)
 			flow.hot = 0
+			if !flow.focus && !desk.settings && showHomeQueue() {
+				homeDamage(homeNoteBounds())
+			}
 		}
 	}
 }

@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='人物相册支持全屏管理、最大化与自适应网格，按 F11 切换、Esc 返回。'
+ [string]$Notes='减少预览闪烁，专业视图展示拍摄参数。首页可排除或删除照片，悬停查看说明。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

@@ -38,10 +38,9 @@ var mini struct {
 	style                      uintptr
 	normalControls             map[uintptr]rect
 	hot                        uintptr
-	tooltip                    uintptr
-	tips                       map[uintptr]*uint16
-	skin                       art.PlayerSkin
-	pixels                     map[playerDrawing][]uint32
+	buttonTips
+	skin   art.PlayerSkin
+	pixels map[playerDrawing][]uint32
 }
 
 func windowBounds(h uintptr) rect {
@@ -223,14 +222,23 @@ type tipInfo struct {
 	data, reserved uintptr
 }
 
-func installPlayerTips() {
+type buttonTips struct {
+	tooltip uintptr
+	tips    map[uintptr]*uint16
+}
+
+// Keep the UTF-16 labels alive for the lifetime of the owned tooltip HWND.
+func newButtonTips() buttonTips {
 	syscall.NewLazyDLL("comctl32.dll").NewProc("InitCommonControls").Call()
 	h, err := createWindow(0x88, "tooltips_class32", "", wsPopup|3, 0, 0, 0, 0, mainWindow, 0)
 	if err != nil {
-		return
+		return buttonTips{}
 	}
-	mini.tooltip = h
-	mini.tips = map[uintptr]*uint16{}
+	return buttonTips{tooltip: h, tips: map[uintptr]*uint16{}}
+}
+
+func installPlayerTips() {
+	mini.buttonTips = newButtonTips()
 	for child := range mini.normalControls {
 		if _, ok := playerKey(childID(child)); ok {
 			updatePlayerTip(child)
@@ -238,20 +246,22 @@ func installPlayerTips() {
 	}
 }
 
-func updatePlayerTip(child uintptr) {
-	if mini.tooltip == 0 {
+func updatePlayerTip(child uintptr) { mini.buttonTips.update(child) }
+
+func (b buttonTips) update(child uintptr) {
+	if b.tooltip == 0 || child == 0 {
 		return
 	}
 	text := wide(editText(child))
 	msg := uintptr(0x432) // TTM_ADDTOOLW
-	if mini.tips[child] != nil {
+	if b.tips[child] != nil {
 		msg = 0x439 // TTM_UPDATETIPTEXTW
 	}
-	mini.tips[child] = text
+	b.tips[child] = text
 	t := tipInfo{owner: mainWindow, id: child, flags: 0x11, text: text}
 	// The v2 structure works with both classic and themed common controls.
 	t.size = uint32(unsafe.Offsetof(t.reserved))
-	user.NewProc("SendMessageW").Call(mini.tooltip, msg, 0, uintptr(unsafe.Pointer(&t)))
+	user.NewProc("SendMessageW").Call(b.tooltip, msg, 0, uintptr(unsafe.Pointer(&t)))
 }
 
 func setHotPlayerButton(child uintptr) {

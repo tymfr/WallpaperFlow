@@ -8,7 +8,7 @@ import (
 
 func flowIconOnly(id uintptr) bool {
 	switch id {
-	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idHomeFullscreen, idFlowTheme, idAppearance, idMini, idHide:
+	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idFlowExclude, idFlowDelete, idHomeFullscreen, idFlowTheme, idAppearance, idMini, idHide:
 		return true
 	}
 	return false
@@ -83,7 +83,7 @@ func flowTransport(d drawItem) {
 		fg = accent
 		if flow.hot == d.Window && time.Since(flow.hover) < 120*time.Millisecond && flowMotion() {
 			opacity = opacity * int(time.Since(flow.hover)/time.Millisecond) / 120
-			flowWake()
+			flowWakeButton(d.Window)
 		}
 	}
 	if id == idStart {
@@ -105,13 +105,16 @@ func flowTransport(d drawItem) {
 		if fade < 255 {
 			opacity = opacity * fade / 255
 			if fade > 0 {
-				flowWake()
+				flowWakeButton(d.Window)
 			}
 		}
 		if fade == 0 {
 			flowBlit(d.DC, 0, 0, int32(w), int32(h), p)
 			return
 		}
+	}
+	if id == idFlowExclude && hot && d.State&4 == 0 {
+		fg = 0xffcb82
 	}
 	icon := 0
 	switch id {
@@ -135,6 +138,13 @@ func flowTransport(d drawItem) {
 			a := uintptr(min(255, max(0, float64(opacity)*min(1, radius+.5-dist))))
 			base := uintptr(p[i]) | uintptr(p[i+1])<<8 | uintptr(p[i+2])<<16
 			color := flowMix(base, fill, a)
+			// Draw the exclusion mark independently of the installed symbol font.
+			if id == idFlowExclude {
+				ring := 1.3 - math.Abs(dist-7.5)
+				slash := math.Min(7.5-dist, 1.25-math.Abs(dx-dy)/math.Sqrt2)
+				coverage := min(1., max(0., max(ring, slash)))
+				color = flowMix(color, fg, uintptr(255*coverage))
+			}
 			if icon != 0 && math.Abs(dx) < 14 && math.Abs(dy) < 12 {
 				var coverage uintptr
 				for sx := range 3 {
@@ -150,7 +160,7 @@ func flowTransport(d drawItem) {
 		}
 	}
 	flowBlit(d.DC, 0, 0, int32(w), int32(h), p)
-	if icon != 0 {
+	if icon != 0 || id == idFlowExclude {
 		return
 	}
 	glyph := "\ue72e"
@@ -167,12 +177,17 @@ func flowTransport(d drawItem) {
 				glyph = "♥"
 				face = desk.title
 			}
-			flowWake()
+			flowWakeButton(d.Window)
 		}
 	case idFlowFocus:
 		glyph = "\ue7b3"
 		if flow.focus {
 			glyph = "\ue73f"
+		}
+	case idFlowDelete:
+		glyph = "\ue74d"
+		if d.State&4 == 0 {
+			fg = 0xffaaa6
 		}
 	case idFlowLock:
 		if !flowLocked() {
@@ -233,7 +248,7 @@ func drawFlowButton(d drawItem) bool {
 		c := &flow.queue[idx]
 		flowLoad(c, path, r.Right, r.Bottom, true)
 		glassButtonBase(d, bg)
-		if !hot || !immersiveHover(dc, r, c, flow.hover) {
+		if !hot || !immersiveHover(dc, r, c, flow.hover, d.Window) {
 			flowPhoto(dc, r, c, 11, true)
 		}
 		if hot && path != "" && !c.failed && len(c.pixels) > 0 {

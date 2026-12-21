@@ -64,7 +64,7 @@ func TestReleaseDisplayLayout(t *testing.T) {
 				for _, link := range deskLinks {
 					checkDeskButton(t, h, link.id, 108)
 				}
-				for _, id := range []uintptr{idMini, idHide, idPrev, idStart, idNext, idPeek, idPickStar, idSafe, idDisplaySettings, idRotationHub, idSpaces, idVisionHub, idCullHub, idFlowAdd, idFlowTheme, idFlowLibrary, idFlowLock, idFlowFocus, idFlowTile, idFlowTile + 1, idFlowTile + 2, idFlowTile + 3, idFlowTile + 4} {
+				for _, id := range []uintptr{idMini, idHide, idPrev, idStart, idNext, idPeek, idPickStar, idSafe, idDisplaySettings, idRotationHub, idSpaces, idVisionHub, idCullHub, idFlowAdd, idFlowTheme, idFlowLibrary, idFlowExclude, idFlowLock, idFlowDelete, idFlowFocus, idFlowTile, idFlowTile + 1, idFlowTile + 2, idFlowTile + 3, idFlowTile + 4} {
 					checkDeskButton(t, h, id, 0)
 				}
 				showDeskPage(true)
