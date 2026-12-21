@@ -21,10 +21,18 @@ func isolatedSession(t *testing.T) {
 	oldDisplays, oldServices, oldCatalog, oldStatus, oldFolders := displays, services, catalogReady, status, folders
 	oldApply, oldSafe, oldMini, oldEngine := applyGroup, applySafetyGroup, mini.last, autoEngine
 	oldRestore, oldOnly, oldPause := restoreMini, configOnly, wasPaused
+	// A saved theme can start playback even when services were never started.
+	// Keep its per-screen filters and counts local to this test session.
+	oldPlayback, oldAlbum := playbackAlbum, activeAlbum
+	oldCounts, oldShared := sourceCounts, sharedFolderFiles
+	albumPlaybackStop()
+	activeAlbum, sharedFolderFiles = album{}, 0
 	t.Cleanup(func() {
 		if services {
 			shutdownServices()
 		}
+		playbackAlbum, activeAlbum = oldPlayback, oldAlbum
+		sourceCounts, sharedFolderFiles = oldCounts, oldShared
 		prefs, plan, current, wall, paused, appBase = oldPrefs, oldPlan, oldCurrent, oldWall, oldPaused, oldBase
 		displays, services, catalogReady, status, folders = oldDisplays, oldServices, oldCatalog, oldStatus, oldFolders
 		applyGroup, applySafetyGroup, mini.last, autoEngine = oldApply, oldSafe, oldMini, oldEngine
