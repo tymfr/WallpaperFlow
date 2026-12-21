@@ -13,6 +13,8 @@ const (
 	LayerDepth
 	LayerLines
 	LayerLight
+	LayerSpace
+	LayerClipping
 )
 
 // Overlay draws on a temporary, tightly packed, top-down BGRA copy of the
@@ -24,11 +26,11 @@ func Overlay(bgra []byte, width, height int, v Vision, layers uint32, opacity fl
 	}
 	canvas := visionCanvas{bgra, width, height, visionUnit(opacity)}
 	if v.Cols <= 0 || v.Rows <= 0 || v.Cols > 40 || v.Rows > 40 {
-		layers &^= LayerHeat | LayerContour | LayerDepth
+		layers &^= LayerHeat | LayerContour | LayerDepth | LayerSpace
 	}
 	n := v.Cols * v.Rows
 	if len(v.Heat) != n {
-		layers &^= LayerHeat
+		layers &^= LayerHeat | LayerSpace
 	}
 	if len(v.Mask) != n || !(v.Confidence > 0) {
 		layers &^= LayerContour
@@ -39,7 +41,7 @@ func Overlay(bgra []byte, width, height int, v Vision, layers uint32, opacity fl
 	if len(v.Palette) == 0 {
 		layers &^= LayerPalette
 	}
-	if layers&(LayerPalette|LayerLuminance|LayerHeat|LayerDepth) != 0 {
+	if layers&(LayerPalette|LayerLuminance|LayerHeat|LayerDepth|LayerSpace|LayerClipping) != 0 {
 		canvas.tint(&v, layers)
 	}
 	if layers&LayerThirds != 0 {
@@ -114,6 +116,13 @@ func (c visionCanvas) tint(v *Vision, flags uint32) {
 		for x := 0; x < c.w; x++ {
 			p := row[4*x : 4*x+4]
 			b, g, r := int(p[0]), int(p[1]), int(p[2])
+			if flags&LayerSpace != 0 {
+				// Only tint regions with little local salience. A quiet area
+				// isn't necessarily empty, so this is a composition hint.
+				if v.Heat[(y*v.Rows/c.h)*v.Cols+x*v.Cols/c.w] <= 25 {
+					visionBlend(p, 0x39dfba, alpha/2)
+				}
+			}
 			if flags&LayerPalette != 0 {
 				best, rgb := 1<<30, 0
 				for _, s := range swatches {
@@ -133,6 +142,14 @@ func (c visionCanvas) tint(v *Vision, flags uint32) {
 					rgb = 0xff9d4d
 				}
 				visionBlend(p, rgb, alpha*3/5)
+			}
+			if flags&LayerClipping != 0 {
+				lum := (54*r + 183*g + 19*b + 128) >> 8
+				if lum <= 8 {
+					visionBlend(p, 0x3961ff, alpha)
+				} else if lum >= 247 {
+					visionBlend(p, 0xff4259, alpha)
+				}
 			}
 			if flags&LayerDepth != 0 {
 				k := v.Depth[(y*v.Rows/c.h)*v.Cols+x*v.Cols/c.w]

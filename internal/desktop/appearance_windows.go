@@ -9,6 +9,8 @@ import (
 )
 
 type appearanceSettings struct {
+	ExposureMode                 int        `json:",omitempty"`
+	HideExposure                 uint8      `json:",omitempty"`
 	Home                         homeLayout `json:",omitzero"`
 	Preset                       int        `json:",omitempty"`
 	Theme                        int
@@ -31,6 +33,10 @@ func loadAppearance() {
 		if a.Preset < 0 || a.Preset > len(visualPresets) || a.Preset > 0 && a.Theme != visualPresets[a.Preset-1].mode {
 			a.Preset = 0
 		}
+		if a.ExposureMode < 0 || a.ExposureMode > 2 {
+			a.ExposureMode = 0
+		}
+		a.HideExposure &= 15
 		appearance = a
 	}
 	updateTheme()

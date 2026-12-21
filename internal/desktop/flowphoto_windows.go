@@ -19,7 +19,8 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 	}
 	if path != c.file || c.w != w || c.h != h {
 		var old []byte
-		if !tile && !flow.focus && w == c.w && h == c.h && path != "" && flowMotion() {
+		// Keep the last safe frame while decoding even when motion is disabled.
+		if !tile && !flow.focus && w == c.w && h == c.h && path != "" && !c.protected && !vaultLocked() && !vaultHidden(c.file) && !viewerPending(c.file) && !vaultHidden(path) && !viewerPending(path) {
 			old = flowFrame(c)
 		}
 		*c = deskPreview{file: path, w: w, h: h, old: old}
@@ -50,6 +51,9 @@ func flowLoad(c *deskPreview, path string, w, h int32, tile bool) {
 		c.mist = photo.mist
 
 		c.pixels = p
+		if !flowMotion() || c.protected {
+			c.old = nil
+		}
 		if c.old != nil {
 			c.since = time.Now()
 			c.blend = make([]byte, len(p))

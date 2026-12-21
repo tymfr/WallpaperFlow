@@ -51,7 +51,7 @@ var navGroups = [][]navItem{
 	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
 	{{idLibrary, "我的图库"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
 	{{idAIStudio, "AI 工作台"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "作品解析"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
+	{{idPhotoStudio, "作品解析"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
 	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -299,7 +299,7 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openCullingStudio()
 	case idRotationSource, idSourceAction:
 		return true, sourceCommand(id)
-	case idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
+	case psInspire, psGrowth, idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
 		return true, openPhotoStudio("", id)
 	case idPeople:
 		return true, openPeople(false)

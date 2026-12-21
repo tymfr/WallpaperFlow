@@ -125,7 +125,11 @@ func manageWallpaper(h uintptr, path string, slot int, remove bool, confirm func
 			return errors.Join(err, startViewerLoad(path, item, nil))
 		}
 		aiViewed.path = ""
-		closePhotoViewer()
+		if catViewer.sequence.quick && len(book.Records) > 0 {
+			advanceRecycledPick(h, book.Records[len(book.Records)-1])
+		} else {
+			closePhotoViewer()
+		}
 	}
 	if err == nil {
 		status = iqText("已移入拾景回收站。可在「重复管理 → 回收记录」恢复。", "Moved to the recycle bin. Restore from Duplicates → Recycle history.")

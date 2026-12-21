@@ -134,7 +134,13 @@ func paintHomeButton(d drawItem) bool {
 func pollHomeImages() {
 	if !desk.settings && !flow.focus && !flow.hidden && !appearance.Home.Simple && !privateMode() && !vaultLocked() {
 		for i, panel := range flowPanels() {
-			if flow.shots[i].poll() {
+			shot := &flow.shots[i]
+			if shot.path != "" && (appearance.ExposureMode == 2 || appearance.HideExposure == 15 || vaultHidden(shot.path) || viewerPending(shot.path) || shot.path != flowPath(flowPanelIndex(i))) {
+				*shot = homeShot{}
+				homeDamage(homeExposureArea(panel))
+				continue
+			}
+			if shot.poll() && (appearance.ExposureMode != 1 || panel == flow.exposureHover) {
 				homeDamage(homeExposureArea(panel))
 			}
 		}

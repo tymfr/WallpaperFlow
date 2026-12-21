@@ -156,3 +156,37 @@ func TestHomeExposureLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestHomeExposureChoices(t *testing.T) {
+	deskSession(t)
+	prior, screen, oldRenderer := flow, mainWindow, renderer
+	defer func() { flow, mainWindow, renderer = prior, screen, oldRenderer }()
+	flow, mainWindow, renderer = flowView{}, 0, nil
+	e := photolab.EXIF{ISO: 400, Aperture: 2.8, Shutter: .002, Focal: 85}
+	for hidden, want := range map[uint8]string{15: "", 14: "ISO 400", 13: "f/2.8", 11: "1/500 s", 7: "85 mm", 5: "f/2.8  ·  85 mm"} {
+		if got := exposureSelection(e, hidden); got != want {
+			t.Fatal(hidden, got)
+		}
+	}
+	appearance.ExposureMode = 1
+	p := rect{30, 40, 330, 460}
+	drawHomeMetadata(0, p, "example.jpg", &flow.shots[0])
+	if flow.shots[0] != (homeShot{}) {
+		t.Fatal("off-hover EXIF read")
+	}
+	appearance.ExposureMode = 2
+	flow.shots[0] = homeShot{path: "example.jpg", text: "old"}
+	drawHomeMetadata(0, p, "example.jpg", &flow.shots[0])
+	if flow.shots[0] != (homeShot{}) {
+		t.Fatal("disabled EXIF retained")
+	}
+
+	appearance.ReduceMotion = true
+	for _, protected := range []bool{false, true} {
+		c := deskPreview{file: "old.jpg", w: 1, h: 1, pixels: []byte{1, 2, 3, 4}, protected: protected}
+		flowLoad(&c, "new.jpg", 1, 1, false)
+		if (len(flowFrame(&c)) != 0) == protected {
+			t.Fatal("unsafe transition", protected)
+		}
+	}
+}

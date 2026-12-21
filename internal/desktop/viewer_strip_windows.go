@@ -7,7 +7,7 @@ func (d *viewerDeck) tools() []viewerTool {
 	y := v.h - 242
 	if s.focus {
 		y = v.h - 195
-	} else if s.undo != nil {
+	} else if s.undo != nil || s.lastPick != nil {
 		y -= 46
 	}
 	if v.w < 490 || y < 185 || s.review != nil {

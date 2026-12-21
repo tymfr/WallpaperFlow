@@ -24,6 +24,8 @@ const (
 )
 
 var hub struct {
+	exposure                                                                                       uintptr
+	exposureFields                                                                                 [4]uintptr
 	presets                                                                                        [6]uintptr
 	system, minimal                                                                                uintptr
 	operations, questions, topic, article                                                          uintptr
@@ -134,11 +136,20 @@ func hubSave() error {
 		a.NoGlow = !ticked(hub.glow)
 		a.ReduceMotion = !ticked(hub.motion)
 		a.FixedColor = selected(hub.fixed)
+		a.ExposureMode = selected(hub.exposure)
+		a.HideExposure = 0
+		for i, c := range hub.exposureFields {
+			if !ticked(c) {
+				a.HideExposure |= 1 << i
+			}
+		}
 		if err := atomicJSON(dataPath("appearance.json"), a); err != nil {
 			return err
 		}
 		a.Language = appearance.Language
 		appearance = a
+		flow.shots = [3]homeShot{}
+		flow.exposureHover = rect{}
 		glass.clear()
 		repaintTheme()
 	case idDisplaySettings:

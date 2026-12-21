@@ -11,6 +11,8 @@ import (
 // Keep a stable, path-only snapshot. Rescoring a photo can immediately
 // reorder the page behind us. Browsing never advances the wallpaper queue.
 type viewerSequence struct {
+	quick    bool
+	lastPick *quickUndo
 	focus    bool
 	paths    []string
 	index    int

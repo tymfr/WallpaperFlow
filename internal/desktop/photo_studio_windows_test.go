@@ -145,6 +145,50 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		}
 	}
 	capture("01-analysis")
+	cmd(psInspire)
+	setText(u.controls[psProjectTitle], "自动测试计划")
+	setText(u.controls[psProjectPose], "动作示例")
+	cmd(psProjectAdd)
+	cmd(psProjectAdd)
+	if len(u.book.Projects) != 1 || len(u.book.Projects[0].Shots) != 1 {
+		t.Fatal("missing or duplicate link", u.notice)
+	}
+	cmd(psNext)
+	wait(&u.shot)
+	cmd(psProjectMy)
+	capture("17-inspiration")
+	loaded, readErr := readStudies()
+	if readErr != nil || len(loaded.Projects) != 1 || loaded.Projects[0].Fields[3] != "动作示例" || len(loaded.Projects[0].Shots) != 2 || !loaded.Projects[0].Shots[1].Own {
+		t.Fatal("project didn't persist", readErr)
+	}
+	raw, readErr := os.ReadFile(dataPath(photoNotebookFile))
+	if readErr != nil || bytes.Contains(raw, []byte("动作示例")) || bytes.Contains(raw, []byte(photos[0])) {
+		t.Fatal("project privacy", readErr)
+	}
+	cmd(psGrowth)
+	capture("18-growth")
+	cmd(psInspire)
+	cmd(psProjectView)
+	wait(&u.shot)
+	if u.shot.path != photos[0] {
+		t.Fatal("wrong link")
+	}
+	cmd(psProjectRemove)
+	if len(u.book.Projects[0].Shots) != 1 {
+		t.Fatal("unlink failed")
+	}
+	// Exercise the real compositor and hit targets without switching the user's screen.
+	u.inspect = &studyInspection{width: studyW, height: studyH, prior: psInspire, image: u.shot.preview}
+	oldLayers := u.layers
+	oldPreview := bytes.Clone(u.shot.preview.px)
+	rLayer := u.inspect.button(9)
+	u.inspectClick(point{rLayer.Left + 4, rLayer.Top + 4})
+	capture("19-inspect")
+	if u.layers&photolab.LayerSpace == 0 || !bytes.Equal(oldPreview, u.shot.preview.px) {
+		t.Fatal("destructive layer")
+	}
+	u.inspect = nil
+	u.layers = oldLayers
 	cmd(idPhotoGrid)
 	cmd(psLayers + 2)
 	setSelection(u.controls[psCrop], 4)

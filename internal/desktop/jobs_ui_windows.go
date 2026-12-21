@@ -63,9 +63,11 @@ const (
 	jRejudge
 	jPickRules
 	jPickReview
+	jPurpose
 )
 
 var jobView struct {
+	purpose                                                                     uintptr
 	pickHint                                                                    uintptr
 	target                                                                      uintptr
 	targets                                                                     []renderSize
@@ -217,8 +219,10 @@ func setupJobs(h uintptr) {
 	head("适配屏幕", 260, 503, 80)
 	jobView.target = combo(0, nil, 346, 496, 202)
 	jobView.pickHint = label("计划按本机时间增量甄选，错过后启动补跑一次。", 22, 535, 530)
+	jobView.purpose = combo(jPurpose, pickPurposeNames(), 562, 496, 194)
+	setSelection(jobView.purpose, 0)
 	showDailyPlan()
-	btn(jRun, "加入任务队列", 565, 520, 191)
+	btn(jRun, "加入任务队列", 565, 530, 191)
 	page = 2
 	jobView.heading = head("", 22, 70, 734)
 	jobView.filter = combo(jFilter, []string{"全部", resultReview, resultFailure, resultCopy, resultDuplicate, resultReject, resultWeak, "已分析", resultAccepted}, 22, 106, 191)
@@ -268,6 +272,7 @@ func resetJobMenus() {
 	setRawChoices(jobView.watches, names)
 }
 func loadJobSpec(spec jobSpec) {
+	setSelection(jobView.purpose, 0)
 	setSelection(jobView.ai, spec.AI)
 	showPickTargets(spec)
 	setSelection(jobView.level, spec.Selectivity)
@@ -477,7 +482,7 @@ func showJobReport() error {
 	setText(jobView.pageLabel, fmt.Sprintf(tr("%d / %d   共 %d 项"), jobView.offset+1, max(1, (count+pageSize-1)/pageSize), count))
 	heading := tr(j.Spec.Kind) + " · " + tr(j.State)
 	if j.Spec.AI == pickStudio {
-		heading = tr("智能甄选 2.0") + " · " + tr(j.State)
+		heading = tr("智能甄选 4.0") + " · " + tr(j.State)
 	}
 	if j.Spec.ScreenW > 0 {
 		heading += fmt.Sprintf("  ·  %d × %d", j.Spec.ScreenW, j.Spec.ScreenH)

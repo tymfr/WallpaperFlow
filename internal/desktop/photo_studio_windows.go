@@ -80,6 +80,8 @@ type studyShot struct {
 	pending <-chan *studyImage
 }
 type studyUI struct {
+	inspect                 *studyInspection
+	inspiration             inspirationPanel
 	proofMode               int
 	mentor                  mentorPanel
 	h, tab                  uintptr
@@ -201,13 +203,17 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	for i, s := range studyTabs {
 		btn(idPhotoStudio+uintptr(i), 0, s, 20+int32(i)*115, 64, 111)
 	}
-	btn(idPhotoGear, 0, "我的器材", 20, 523, 118)
-	btn(idPhotoSim, 0, "拍摄模拟", 146, 523, 118)
-	btn(idPhotoChat, 0, "摄影问答", 272, 523, 118)
-	btn(psLearn, 0, "加入学习清单", 398, 523, 150)
-	btn(psList, 0, "学习清单", 556, 523, 121)
-	btn(psOriginal, 0, "全屏看图", 685, 523, 116)
-	btn(psWallpaper, 0, "设为壁纸", 809, 523, 131)
+	u.setupProjects(btn, combo)
+	btn(idPhotoGear, 0, "我的器材", 20, 523, 88)
+	btn(idPhotoSim, 0, "拍摄模拟", 113, 523, 88)
+	btn(idPhotoChat, 0, "摄影问答", 206, 523, 88)
+	btn(psLearn, 0, "加入学习清单", 299, 523, 113)
+	btn(psList, 0, "学习清单", 417, 523, 88)
+	btn(psOriginal, 0, "全屏看图", 510, 523, 88)
+	btn(psWallpaper, 0, "设为壁纸", 603, 523, 88)
+	btn(psInspect, 0, "大图解析", 696, 523, 81)
+	btn(psInspire, 0, "灵感库", 782, 523, 72)
+	btn(psGrowth, 0, "成长报告", 859, 523, 81)
 	for i, s := range studyLayers {
 		btn(psLayers+uintptr(i), idPhotoGrid, s, 632+int32(i%3)*98, 158+int32(i/3)*39, 93)
 	}
@@ -260,7 +266,21 @@ func (u *studyUI) refresh() {
 	}
 }
 func (u *studyUI) page(tab uintptr) {
+	if tab == psInspect {
+		if u.inspect == nil {
+			u.inspectStart()
+			if u.inspect != nil {
+				u.tab = tab
+			}
+		}
+		u.refresh()
+		return
+	}
+	u.inspectStop()
 	u.tab = tab
+	if tab == psInspire {
+		u.loadProject(u.inspiration.index)
+	}
 	if tab == psMentor || tab == idMasterPhoto {
 		u.mentor.reload()
 	}
@@ -270,7 +290,7 @@ func (u *studyUI) page(tab uintptr) {
 			deskShow(u.controls[id], p == tab)
 		}
 	}
-	if tab == idPhotoProfile || tab == idPhotoPlan {
+	if tab == idPhotoProfile || tab == idPhotoPlan || tab == psGrowth {
 		u.refreshReport()
 	}
 	u.refresh()
@@ -304,6 +324,10 @@ func (u *studyUI) load(path string) {
 	u.waiting = 0
 	u.lesson = 0
 	u.shot = studyShot{path: path}
+	if u.inspect != nil {
+		u.inspect.pending = nil
+		u.inspect.image = nil
+	}
 	u.other = studyShot{}
 	u.mentor.page = psRetake
 	u.chooseGenre(path)
@@ -386,7 +410,7 @@ func (u *studyUI) tick() {
 		photoStudioPrivate()
 		return
 	}
-	if u.dirty && time.Since(u.edited) > 800*time.Millisecond {
+	if (u.dirty || u.inspiration.dirty) && time.Since(u.edited) > 800*time.Millisecond {
 		if err := u.flush(); err != nil {
 			u.notice = err.Error()
 			u.edited = time.Now().Add(4 * time.Second)
@@ -417,6 +441,9 @@ func (u *studyUI) tick() {
 		}
 		u.bindState()
 	}
+	if u.inspectPoll() {
+		changed = true
+	}
 	if u.other.poll() {
 		changed = true
 	}
@@ -425,7 +452,7 @@ func (u *studyUI) tick() {
 		u.bindState()
 		changed = true
 	}
-	if (u.tab == idPhotoProfile || u.tab == idPhotoPlan) && u.refreshReport() {
+	if (u.tab == idPhotoProfile || u.tab == idPhotoPlan || u.tab == psGrowth) && u.refreshReport() {
 		changed = true
 	}
 	if changed {
@@ -438,6 +465,9 @@ func (u *studyUI) tick() {
 	}
 }
 func (u *studyUI) flush() error {
+	if err := u.flushProject(); err != nil {
+		return err
+	}
 	// Windows does not send EN_CHANGE for WM_SETTEXT in multiline edits.
 	if !u.dirty && (!u.shot.valid() || editText(u.controls[psEdit]) == u.book.Items[u.shot.rec.Digest].Text) {
 		return nil
@@ -506,6 +536,8 @@ func (u *studyUI) action(id uintptr) error {
 		u.waiting = 0
 	}
 	switch {
+	case id >= psInspire && id <= psProjectBack:
+		return u.projectAction(id)
 	case id == idMasterPhoto:
 		u.page(id)
 	case id >= proofChoose && id <= proofReturn:
@@ -728,6 +760,13 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			if u.binding {
 				return 0
 			}
+			if id >= psProjectTitle && id <= psProjectReview {
+				if code == 0x300 {
+					u.inspiration.dirty = true
+					u.edited = time.Now()
+				}
+				return 0
+			}
 			if id == psEdit {
 				if code == 0x300 {
 					u.edited = time.Now()
@@ -740,10 +779,31 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 0
 		case 0x201, 0x202, 0x200, 0x215:
+			if u.inspect != nil {
+				if msg == 0x201 {
+					u.inspectClick(point{int32(int16(l)), int32(int16(l >> 16))})
+				}
+				return 0
+			}
 			if u.mouse(msg, point{int32(int16(l)), int32(int16(l >> 16))}) {
 				return 0
 			}
 		case 0x100:
+			if u.inspect != nil {
+				switch w {
+				case 27, vkFullscreen:
+					u.page(u.inspect.prior)
+				case 0xbb, 0x6b:
+					u.perform(psAlphaUp)
+				case 0xbd, 0x6d:
+					u.perform(psAlphaDown)
+				case 37:
+					u.perform(psPrev)
+				case 39:
+					u.perform(psNext)
+				}
+				return 0
+			}
 			switch w {
 			case 'T':
 				u.perform(psMentor)
@@ -765,7 +825,7 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 }
 func init() {
 	for zh, en := range map[string]string{
-		"学习计划": "Study plan", "摄影研习室": "Photo Lab", "拾景 · 摄影研习室": "WallpaperFlow · Photo Lab", "作品解析": "Analysis", "构图实验室": "Framing", "光影与色彩": "Light & color", "拍摄信息": "EXIF", "我的摄影审美": "My taste", "练习与笔记": "Practice", "作品对比": "Compare", "摄影解析  P": "Photo lab  P", "摄影  P": "Lab  P", "选择摄影作品": "Choose a photo", "每日摄影一课": "Daily lesson", "选择照片": "Choose photo", "全屏看图": "Full screen", "学习清单": "Study list", "加入学习清单": "Save to study", "移出学习清单": "Unsave", "我的器材": "My kit", "拍摄模拟": "Simulator", "摄影问答": "Ask coach",
+		"灵感库": "Inspiration", "成长报告": "Growth", "大图解析": "Overlays", "学习计划": "Study plan", "摄影研习室": "Photo Lab", "拾景 · 摄影研习室": "WallpaperFlow · Photo Lab", "作品解析": "Analysis", "构图实验室": "Framing", "光影与色彩": "Light & color", "拍摄信息": "EXIF", "我的摄影审美": "My taste", "练习与笔记": "Practice", "作品对比": "Compare", "摄影解析  P": "Photo lab  P", "摄影  P": "Lab  P", "选择摄影作品": "Choose a photo", "每日摄影一课": "Daily lesson", "选择照片": "Choose photo", "全屏看图": "Full screen", "学习清单": "Study list", "加入学习清单": "Save to study", "移出学习清单": "Unsave", "我的器材": "My kit", "拍摄模拟": "Simulator", "摄影问答": "Ask coach",
 	} {
 		english[zh] = en
 	}

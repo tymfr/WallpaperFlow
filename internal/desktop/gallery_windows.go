@@ -55,6 +55,8 @@ var galleryFilters = []string{"当前屏幕", "播放历史", "全部图片", "�
 var gallerySort = []string{"默认顺序", "文件名", "像素从高到低", "文件从大到小", "最近修改", "播放次数", "最近播放", "推荐分数", "亮度", "最近添加", "画质评分", "个人匹配度", "相似聚合"}
 
 const albumFilter = 17
+const basketFilter = 18
+const untaggedFilter = 19
 
 var activeAlbum album
 
@@ -305,7 +307,7 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 		}
 		for index, v := range items {
 			pos = index
-			if len(excluded) > 0 && excluded[strings.ToLower(v.Path)] {
+			if filter != basketFilter && len(excluded) > 0 && excluded[strings.ToLower(v.Path)] {
 				continue
 			}
 			switch filter {
@@ -354,6 +356,10 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 				}
 			case 15:
 				if len(v.Tags) == 0 && len(v.AutoTags) == 0 {
+					continue
+				}
+			case untaggedFilter:
+				if len(v.Tags)+len(v.AutoTags) > 0 {
 					continue
 				}
 			case curatedFilter:
@@ -464,11 +470,17 @@ func galleryReload(reset bool) {
 	old, had := selectedTile()
 	filter := selected(gallery.filter)
 	var items []CatalogItem
-	if filter == 2 || filter > 4 {
+	if filter == 2 || filter > 4 && filter != basketFilter {
 		items = catalogItems()
 	}
 	search := editText(gallery.query)
+	if filter == basketFilter {
+		items = basketItems(pickBasket)
+	}
 	gallery.tiles = filterItems(items, filter, selected(gallery.sort), search)
+	if v.scope != (galleryScope{}) {
+		gallery.tiles = v.scope.apply(gallery.tiles)
+	}
 	if reset {
 		gallery.page, gallery.pick = 0, 0
 		anchor, delta = 0, 0
@@ -525,7 +537,9 @@ func galleryReload(reset bool) {
 	if _, _, err := galleryQuery(search); err != nil {
 		progress = galleryError(err)
 	}
-	setText(gallery.progress, progress)
+	setText(gallery.progress, v.scope.summary(progress))
+	basketLabel := fmt.Sprintf(iqText("收藏篮 %d ▾", "Basket %d ▾"), len(pickBasket))
+	setText(galleryChild(gBasket), basketLabel)
 	oldTarget := selected(gallery.target)
 	var names []string
 	for i := 0; i < screenCount(); i++ {
@@ -681,6 +695,12 @@ func galleryAction(id uintptr) error {
 	t, ok := selectedTile()
 	index := selected(gallery.target)
 	switch id {
+	case gWorkBench:
+		return gallery.view.workbench()
+	case gBasket:
+		return basketMenu(gallery.window)
+	case gAddBasket:
+		return basketAddSelection()
 	case gCompare:
 		return gallery.view.toggleCompare()
 	case gTimeline:
@@ -850,6 +870,7 @@ func galleryMenu(h uintptr) error {
 	for i := 0; i < screenCount(); i++ {
 		menuItem(menu, uintptr(1000+i), fmt.Sprintf(tr("设置到屏幕 %d"), i+1), 0)
 	}
+	menuItem(menu, gAddBasket, iqText("加入收藏篮    B", "Add to basket    B"), 0)
 	menuItem(menu, gQuickRating, "快速评分", 0)
 	menuItem(menu, gView, "全屏查看", 0)
 	menuItem(menu, gPhotoStudy, tr("摄影解析  P"), 0)

@@ -86,12 +86,18 @@ func homeModeMenu() error {
 
 // Keep all file access off the paint thread, even during rapid resize or rotation.
 func drawHomeMetadata(dc uintptr, panel rect, path string, shot *homeShot) {
-	if appearance.Home.Simple || path == "" || privateMode() || vaultLocked() || vaultHidden(path) {
+	if appearance.Home.Simple || path == "" || privateMode() || vaultLocked() || vaultHidden(path) || viewerPending(path) {
 		*shot = homeShot{}
 		return
 	}
 	it := viewerItem(path)
-	shot.load(path, it.Modified)
+	if appearance.ExposureMode == 2 || appearance.HideExposure == 15 {
+		*shot = homeShot{}
+	} else if appearance.ExposureMode != 1 || panel == flow.exposureHover {
+		shot.load(path, it.Modified)
+	} else if shot.path != path || shot.modified != it.Modified {
+		*shot = homeShot{}
+	}
 	badge := overviewScoreBounds(panel)
 	if panel.Right-panel.Left < 466 || it.Width <= 0 || it.Height <= 0 {
 		drawHomeExposure(dc, panel, badge.Right, *shot)

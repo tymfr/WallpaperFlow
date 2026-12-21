@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
-	"slices"
 	"strings"
+	"unsafe"
 )
 
 const peopleClass = "WallpaperFlowPeople"
@@ -27,23 +27,36 @@ const (
 	pmSkip
 	pmPrivacy
 	pmAlbumFull
+	pmSearch
+	pmReview
+	pmReject
+	pmUndo
+	pmAll
+	pmControls
 )
 
 type peopleUI struct {
 	reviewWindow
-	grid         peopleLayout
-	restore      *peopleFrame
-	style        uintptr
-	choice, edit uintptr
-	albums       []string
-	covers       map[string]int
-	counts       map[string]int
-	entries      []personMember
-	indexes      []int
-	pick         int
-	press        overviewPress
-	status       string
-	focus        string
+	expanded             int
+	stale                map[string]bool
+	grid                 peopleLayout
+	restore              *peopleFrame
+	style                uintptr
+	choice, edit, search uintptr
+	marked               map[int]bool
+	undo                 []personEdit
+	revision             uint64
+	config               bool
+	query                string
+	albums               []string
+	covers               map[string]int
+	counts               map[string]int
+	entries              []personMember
+	indexes              []int
+	pick                 int
+	press                overviewPress
+	status               string
+	focus                string
 }
 
 var peopleView *peopleUI
@@ -87,7 +100,8 @@ func openPeople(config bool) error {
 			return e
 		}
 		setupPeople(h)
-	} else if config {
+	}
+	if config {
 		peopleView.permissions(true)
 	}
 	if peopleView.restore != nil {
@@ -108,6 +122,14 @@ func setupPeople(h uintptr) {
 	btn(pmOff, "停用")
 	btn(pmClear, "清除人物数据")
 	btn(pmPrivacy, "隐私中心")
+	u.search = formControl(h, "EDIT", "", 0x810080, 220, 18, 180, 32, pmSearch)
+	send(u.search, 0xc5, 64, 0)
+	send(u.search, 0x1501, 1, uintptr(unsafe.Pointer(wide(iqText("搜索人物 · Ctrl+F", "Find · Ctrl+F")))))
+	btn(pmReview, iqText("待确认", "Review"))
+	btn(pmReject, iqText("非此人", "Reject"))
+	btn(pmUndo, iqText("撤销", "Undo"))
+	btn(pmAll, iqText("总览", "All"))
+	btn(pmControls, iqText("返回相册", "Albums"))
 	u.choice = formCombo(h, 22, 87, 290, nil, pmSelect)
 	btn(pmPrev, "‹")
 	btn(pmNext, "›")
@@ -129,6 +151,13 @@ func setupPeople(h uintptr) {
 	}
 }
 func (u *peopleUI) permissions(config bool) {
+	u.config = config
+	show := !config && people.mode != 0
+	deskShow(u.search, show)
+	deskShow(u.buttons[pmControls], config && people.mode != 0)
+	for _, id := range []uintptr{pmAll, pmReview, pmReject, pmUndo} {
+		deskShow(u.buttons[id], show)
+	}
 	for _, id := range []uintptr{pmNames, pmMatch, pmOff, pmClear} {
 		deskShow(u.buttons[id], config)
 	}
@@ -139,13 +168,19 @@ func (u *peopleUI) reset() {
 		u.toggleAlbum()
 	}
 	u.entries, u.indexes, u.albums = nil, nil, nil
+	u.covers, u.counts, u.marked, u.undo = nil, nil, nil, nil
+	u.revision++
+	u.stale = nil
+	u.query = ""
+	setText(u.search, "")
 	u.pick, u.press, u.focus, u.notice = 0, overviewPress{}, "", ""
-	u.permissions(privacyCenterWindow() != 0)
+	u.permissions(privacyCenterWindow() != 0 && people.mode == 0)
 	setText(u.edit, "")
 	setRawChoices(u.choice, nil)
 	u.thumbs.mu.Lock()
 	clear(u.thumbs.cache)
 	u.thumbs.mu.Unlock()
+	u.updateActions()
 	u.loadPage()
 	for _, id := range []uintptr{pmPrev, pmNext, pmFull, pmAlbumFull, pmScan, pmAssign, pmMerge, pmAccept, pmSeparate, pmSkip} {
 		deskShow(u.buttons[id], people.mode != 0)
@@ -180,6 +215,12 @@ func personVisible(p personMember) bool {
 }
 func (u *peopleUI) show(rows []personMember) {
 	// A background scan can finish while the user is typing a name.
+	type identity struct{ path, digest, key, name, suggest, hint string }
+	id := func(p personMember) identity { return identity{p.Path, p.Digest, p.Key, p.Name, p.Suggest, p.Hint} }
+	marks := map[identity]bool{}
+	for i := range u.marked {
+		marks[id(u.entries[u.indexes[i]])] = true
+	}
 	var selected personMember
 	var draft string
 	dirty := false
@@ -190,55 +231,54 @@ func (u *peopleUI) show(rows []personMember) {
 			draft = editText(u.edit)
 		}
 	}
+	u.revision++
+	u.stale = nil
 	counts := map[string]int{}
 	u.counts = counts
 	u.covers = map[string]int{}
-	pending := 0
 	u.entries = nil
 	u.albums = nil
-	for _, r := range rows {
+	// Translate the matching reference's original row through privacy filtering.
+	visible := make([]int, len(rows))
+	for i, r := range rows {
 		if !personVisible(r) {
 			continue
 		}
 		u.entries = append(u.entries, r)
-		if r.Suggest != "" || r.Source == "姓名冲突" {
-			pending++
-		}
+		visible[i] = len(u.entries)
+
 		if counts[r.Name] == 0 {
 			u.covers[r.Name] = len(u.entries) - 1
-			u.albums = append(u.albums, r.Name)
+		} else if r.Source == "手动" && u.entries[u.covers[r.Name]].Source != "手动" {
+			u.covers[r.Name] = len(u.entries) - 1
 		}
 		counts[r.Name]++
 	}
-	slices.SortFunc(u.albums, func(a, b string) int {
-		if strings.HasPrefix(a, "未命名 · ") != strings.HasPrefix(b, "未命名 · ") {
-			if strings.HasPrefix(a, "未命名 · ") {
-				return 1
+	for i := range u.entries {
+		e := &u.entries[i].evidence
+		if e.best > 0 {
+			e.reference = visible[e.reference] - 1
+		}
+	}
+	u.searchAlbums(u.focus)
+	if len(marks) > 0 {
+		restored := map[int]bool{}
+		for i, index := range u.indexes {
+			if marks[id(u.entries[index])] {
+				restored[i] = true
 			}
-			return -1
 		}
-		if v := counts[b] - counts[a]; v != 0 {
-			return v
+		if len(restored) == len(marks) {
+			u.marked = restored
+			u.updateActions()
+		} else {
+			u.notice = iqText("匹配已变化，请重新勾选。", "Matches changed. Select again.")
 		}
-		return strings.Compare(a, b)
-	})
-	labels := []string{fmt.Sprintf("人物总览    %d", len(u.albums)), fmt.Sprintf("待确认    %d", pending)}
-	for _, s := range u.albums {
-		labels = append(labels, fmt.Sprintf("%s    %d", s, counts[s]))
 	}
-	setRawChoices(u.choice, labels)
-	sel := 0
-	if u.focus == "\x00" {
-		sel = 1
-	} else if i := slices.Index(u.albums, u.focus); i >= 0 {
-		sel = i + 2
-	}
-	setSelection(u.choice, sel)
-	u.filter(sel)
 	if selected.Path != "" {
 		for i, index := range u.indexes {
 			m := u.entries[index]
-			if m.Path == selected.Path && m.Key == selected.Key && m.Digest == selected.Digest && m.Name == selected.Name {
+			if id(m) == id(selected) {
 				u.selectItem(i)
 				if dirty {
 					setText(u.edit, draft)
@@ -252,10 +292,11 @@ func (u *peopleUI) show(rows []personMember) {
 func (u *peopleUI) filter(n int) {
 	u.focus = ""
 	if n == 1 {
-		u.focus = "\x00"
+		u.focus = pendingPeople
 	} else if n >= 2 && n-2 < len(u.albums) {
 		u.focus = u.albums[n-2]
 	}
+	u.marked = nil
 	u.indexes = nil
 	if n == 0 {
 		for _, name := range u.albums {
@@ -265,7 +306,7 @@ func (u *peopleUI) filter(n int) {
 		return
 	}
 	for i, m := range u.entries {
-		if u.focus == "" || u.focus == "\x00" && (m.Suggest != "" || m.Source == "姓名冲突") || u.focus == m.Name {
+		if u.focus == pendingPeople && personPending(m, u.query) || u.focus == m.Name {
 			u.indexes = append(u.indexes, i)
 		}
 	}
@@ -274,6 +315,7 @@ func (u *peopleUI) filter(n int) {
 func (u *peopleUI) selectItem(n int) {
 	u.pick = max(0, min(n, len(u.indexes)-1))
 	u.press = overviewPress{}
+	u.updateActions()
 	u.loadPage()
 	u.editSelection()
 }
@@ -293,7 +335,7 @@ func (u *peopleUI) loadPage() {
 		m := u.entries[u.indexes[i]]
 		if personVisible(m) {
 			paths = append(paths, m.Path)
-			if j, ok := u.covers[m.Suggest]; ok && personVisible(u.entries[j]) {
+			if j, ok := u.reference(m); ok {
 				paths = append(paths, u.entries[j].Path)
 			}
 		}
@@ -353,6 +395,8 @@ func (u *peopleUI) action(id uintptr) error {
 		}
 		closePeople()
 		return nil
+	case pmControls:
+		u.permissions(false)
 	case pmPrivacy:
 		if e := openPrivacyCenter(); e != nil {
 			return e
@@ -399,8 +443,21 @@ func (u *peopleUI) action(id uintptr) error {
 			people.paused = false
 			peopleRun(true, true)
 		}
+	case pmReview:
+		u.jumpTo(1)
+	case pmAll:
+		if editText(u.search) != "" {
+			setText(u.search, "")
+		}
+		u.jumpTo(0)
+	case pmUndo:
+		return u.revert()
 	case pmSelect:
-		u.filter(selected(u.choice))
+		n := selected(u.choice)
+		if n == 514 {
+			n = u.expanded
+		}
+		u.filter(n)
 	case pmPrev, pmNext:
 		start, end := u.grid.page(u.pick, len(u.indexes))
 		if id == pmPrev && start > 0 {
@@ -413,53 +470,8 @@ func (u *peopleUI) action(id uintptr) error {
 		u.toggleAlbum()
 	case pmFull:
 		return u.view(u.screen())
-	case pmAssign, pmAccept, pmMerge, pmSeparate, pmSkip:
-		if len(u.indexes) == 0 {
-			return nil
-		}
-		m := u.entries[u.indexes[u.pick]]
-		if !personVisible(m) {
-			return errLocalOnly
-		}
-		target := cleanPerson(editText(u.edit))
-		if id == pmAccept {
-			target = m.Suggest
-			if target == "" && m.Source == "姓名冲突" {
-				target = m.Hint
-			}
-		}
-		if id == pmSeparate {
-			target = "单独 · " + strings.TrimPrefix(unnamedPerson(m), "未命名 · ")
-		}
-		if id == pmSkip {
-			target = ""
-		} else if target == "" {
-			u.notice = "请填写姓名或选中待确认的匹配。"
-			return nil
-		}
-		list := []personMember{m}
-		if id == pmMerge {
-			list = nil
-			for _, v := range u.entries {
-				if v.Name == m.Name {
-					list = append(list, v)
-				}
-			}
-			if !confirm(fmt.Sprintf("将「%s」的 %d 条人物标记全部改为「%s」？同名相册会合并。", m.Name, len(list), target)) {
-				return nil
-			}
-		} else if id == pmSkip && !confirm("只移除此标记？不会删除原图。") {
-			return nil
-		}
-		resume := people.result != nil && people.refresh
-		peopleCancel()
-		if e := peopleEdit(people.base, list, target); e != nil {
-			return e
-		}
-		u.focus = target
-		u.notice = "已在本机保存，原图保持不变。"
-		people.follow = resume
-		peopleRun(false, false)
+	case pmAssign, pmAccept, pmMerge, pmSeparate, pmSkip, pmReject:
+		return u.correct(id)
 	}
 	return nil
 }
@@ -485,7 +497,9 @@ func (u *peopleUI) paint(dc uintptr) {
 		return
 	}
 	label(dc, rect{20, 10, 204, 60}, tr("人物相册"), desk.title, ink, 0)
-	label(dc, rect{204, 10, min(w-590, 375), 60}, tr([]string{"已停用", "仅按姓名", "AI 优先"}[people.mode]), font, teal, 0)
+	if people.mode == 0 {
+		label(dc, rect{204, 10, min(w-590, 375), 60}, tr([]string{"已停用", "仅按姓名", "AI 优先"}[people.mode]), font, teal, 0)
+	}
 	if people.mode == 0 {
 		box(dc, rect{22, 88, w - 22, h - 118}, white, studioLine, 19)
 		label(dc, rect{60, 127, w - 60, 184}, tr("同一个人，收进同一本相册"), desk.title, ink, 0)
@@ -504,7 +518,7 @@ func (u *peopleUI) paint(dc uintptr) {
 			}
 			b := g.tile(i - start)
 			fill, edge := uintptr(white), uintptr(studioLine)
-			if i == u.pick {
+			if i == u.pick || u.marked[i] {
 				fill, edge = pale, teal
 			}
 			box(dc, b, fill, edge, 13)
@@ -516,7 +530,7 @@ func (u *peopleUI) paint(dc uintptr) {
 					box(dc, r, studioNavy, studioNavy, 9)
 				}
 			}
-			if j, ok := u.covers[p.Suggest]; ok && personVisible(u.entries[j]) {
+			if j, ok := u.reference(p); ok {
 				l, r := photo, photo
 				l.Right = (photo.Left+photo.Right)/2 - 2
 				r.Left = l.Right + 4
@@ -525,12 +539,19 @@ func (u *peopleUI) paint(dc uintptr) {
 			} else {
 				drawPic(p, photo)
 			}
-			label(dc, rect{b.Left + 10, b.Bottom - 52, b.Right - 7, b.Bottom - 26}, p.Name, boldFont, ink, 0x8000)
+			title := p.Name
+			if u.marked[i] {
+				title = "✓  " + title
+			}
+			label(dc, rect{b.Left + 10, b.Bottom - 52, b.Right - 7, b.Bottom - 26}, title, boldFont, ink, 0x8000)
 			note := p.Source
 			if u.focus == "" {
 				note = fmt.Sprintf("%d 项   ·   %s", u.counts[p.Name], note)
 			}
 			if p.Suggest != "" {
+				if p.Source == "姓名冲突" {
+					note = p.Hint
+				}
 				note += " → " + p.Suggest
 			} else if p.Source == "姓名冲突" {
 				note += " · " + p.Hint
@@ -540,7 +561,7 @@ func (u *peopleUI) paint(dc uintptr) {
 		if len(u.indexes) == 0 {
 			label(dc, rect{22, 133, w - 22, h - 134}, tr("暂无匹配标记。更新完成后可在下拉框中选择人物。"), font, muted, 1)
 		}
-		label(dc, rect{24, h - 87, w - 24, h - 54}, tr("双击封面进入相册，再双击看原图。待确认项左边为本图，右边为候选人。"), smallFont, muted, 0x8000)
+		label(dc, rect{24, h - 87, w - 24, h - 54}, u.help(), smallFont, muted, 0x8000)
 	}
 	label(dc, rect{24, h - 50, w / 2, h - 11}, u.status, smallFont, teal, 0x8000)
 	label(dc, rect{w/2 + 8, h - 50, w - 24, h - 11}, u.notice, smallFont, ink, 0x8000)
@@ -588,6 +609,10 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x2b:
 			return reviewButton(l, w == pmAlbumFull || w == pmMatch || w == pmAssign || w == pmAccept)
 		case wmCommand:
+			if w&0xffff == pmSearch && w>>16 == 0x300 && u.search != 0 && people.mode != 0 && !privateMode() && !vaultLocked() {
+				u.searchAlbums("")
+				return 0
+			}
 			if w>>16 == 0 || w>>16 == 1 {
 				e := u.action(w & 0xffff)
 				if peopleView == u {
@@ -596,6 +621,13 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 					}
 					u.refresh()
 				}
+			}
+			return 0
+		case 0x20a:
+			if int16(w>>16) > 0 {
+				_ = u.action(pmPrev)
+			} else {
+				_ = u.action(pmNext)
 			}
 			return 0
 		case 0x201, 0x203:
@@ -609,10 +641,16 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				t, _, _ := user.NewProc("GetMessageTime").Call()
 				hit := overviewPress{p, uint32(t), i, u.entries[u.indexes[i]].Path}
 				open := u.press.matches(hit, msg == 0x203)
+
+				user.NewProc("SetFocus").Call(h)
+				if u.focus != "" && (w&12) != 0 {
+					u.toggleMark(i, w&4 != 0)
+					return 0
+				}
+				u.marked = nil
 				u.selectItem(i)
 				if open && u.focus == "" {
-					setSelection(u.choice, i+2)
-					u.filter(i + 2)
+					u.jumpTo(i + 2)
 				} else if open {
 					describeError(u.view(clickScreen(h, p)))
 				} else {

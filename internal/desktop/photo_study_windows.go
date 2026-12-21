@@ -23,6 +23,7 @@ type studyEntry struct {
 	Completed            [7]string
 }
 type studyBook struct {
+	Projects   []inspirationProject `json:",omitempty"`
 	Items      map[string]studyEntry
 	Day, Daily string
 	Dates      map[string]int

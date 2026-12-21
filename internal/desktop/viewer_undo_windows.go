@@ -9,6 +9,12 @@ type viewerUndo struct {
 }
 
 func (v *viewerRating) undo(h uintptr) {
+	if catViewer.sequence.lastPick != nil {
+		if err := undoPick(h); err != nil {
+			quickNotice(h, err.Error())
+		}
+		return
+	}
 	u := catViewer.sequence.undo
 	if u == nil || privateMode() || vaultLocked() || vaultHidden(u.path) {
 		return
@@ -38,7 +44,7 @@ func (v *viewerRating) undo(h uintptr) {
 }
 
 func (v *viewerRating) undoButton() rect {
-	if catViewer.sequence.undo == nil {
+	if catViewer.sequence.undo == nil && catViewer.sequence.lastPick == nil {
 		return rect{}
 	}
 	r := v.layout().body

@@ -27,7 +27,7 @@ const (
 	pickQuota        = "超出本次精选名额"
 )
 
-var pickModes = []string{"常规评分", "AI 综合评分", "AI · A 级及以上", "AI · S 级及以上", "AI · S+ 级", "AI · 前 1%", "AI · 前 100 张", "AI · 人像审美", "AI · 我的审美", "智能甄选 2.0"}
+var pickModes = []string{"常规评分", "AI 综合评分", "AI · A 级及以上", "AI · S 级及以上", "AI · S+ 级", "AI · 前 1%", "AI · 前 100 张", "AI · 人像审美", "AI · 我的审美", "智能甄选 4.0"}
 var pickCriteria = [7]string{"AI 美学", "技术质量", "屏幕适配", "构图", "色彩", "纯净度", "个人偏好"}
 var personalWeights = [7]int{15, 10, 5, 10, 5, 5, 50}
 var pickWeights = [7]int{30, 15, 15, 10, 10, 10, 10}
@@ -44,7 +44,7 @@ func (s jobSpec) title() string {
 		return tr("每日甄选")
 	}
 	if s.AI == pickStudio {
-		name := tr("智能甄选 2.0")
+		name := tr("智能甄选 4.0")
 		if s.Virtual {
 			name += " · " + tr("仅建虚拟相册")
 		}

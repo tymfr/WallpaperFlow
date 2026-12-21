@@ -136,6 +136,15 @@ func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
 		}
 		return nil
 	}
+	if key == 'K' {
+		return galleryQuickViewer()
+	}
+	if key == 'B' {
+		if ctrl {
+			return galleryAction(gBasket)
+		}
+		return galleryAction(gAddBasket)
+	}
 	if key == 'T' {
 		v.timeline()
 		return nil

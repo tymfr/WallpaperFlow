@@ -44,6 +44,7 @@ var Lookup = func() map[string]Facet {
 }()
 
 type Image struct {
+	Overrides                     map[string]bool
 	Tags, Auto                    []string
 	Category, Predicted, Dominant string
 	W, H, Plays                   int
@@ -52,6 +53,9 @@ type Image struct {
 }
 
 func (i Image) Has(f Facet) bool {
+	if value, ok := i.Overrides[f.ID]; ok {
+		return value
+	}
 	switch f.ID {
 	case "wide":
 		return i.W > i.H && i.H > 0

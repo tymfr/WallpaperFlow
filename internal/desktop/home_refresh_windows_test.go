@@ -86,6 +86,26 @@ func TestHomeRepaintScope(t *testing.T) {
 		return r
 	}
 	tile := controlID(idFlowTile)
+	func() {
+		oldMode := appearance.ExposureMode
+		defer func() { appearance.ExposureMode = oldMode; flow.exposureHover = rect{} }()
+		appearance.ExposureMode = 1
+		p := flowPanels()[0]
+		redraw.Call(h, 0, 0, 0x88)
+		setExposureHover(p)
+		if dirty(h) != homeExposureArea(p) || dirty(tile) != (rect{}) {
+			t.Fatal("unexpected hover damage", dirty(h))
+		}
+		redraw.Call(h, 0, 0, 0x88)
+		setExposureHover(p)
+		if dirty(h) != (rect{}) {
+			t.Fatal("stationary panel invalidation")
+		}
+		setExposureHover(rect{})
+		if dirty(h) != homeExposureArea(p) {
+			t.Fatal("label not cleared")
+		}
+	}()
 	redraw.Call(h, 0, 0, 0x81)
 	if dirty(h) != board || dirty(tile) == (rect{}) {
 		t.Fatalf("invalid full redraw control %v / %v / %v", dirty(h), board, dirty(tile))

@@ -102,7 +102,7 @@ func semanticGate(q string) (searchGate, error) {
 		return searchGate{}, e
 	}
 	for _, s := range terms {
-		if s == "@fav" || s == "@fav6" || s == "@unfav" {
+		if s == "@fav" || s == "@fav6" || s == "@favyear" || s == "@unfav" {
 			continue
 		}
 		if id, ok := strings.CutPrefix(s, "@i:"); ok {
@@ -126,6 +126,10 @@ func (g searchGate) matches(r *catalogRow, fav bool, stamp int64) bool {
 	}
 	for _, s := range g.terms {
 		switch s {
+		case "@favyear":
+			if !fav || stamp <= 0 || time.Unix(stamp, 0).In(g.now.Location()).Year() != g.now.Year()-1 {
+				return false
+			}
 		case "@fav6":
 			if !fav || stamp < intent.Since(g.now, 6).Unix() || stamp > g.now.Unix() {
 				return false
@@ -279,7 +283,7 @@ func semanticLibrary(ctx context.Context, q semanticRequest) (semanticResults, e
 		limit = max(limit, 400)
 	}
 	top := make(semanticTop, 0, limit)
-	recent := slices.Contains(g.terms, "@fav6")
+	recent := slices.Contains(g.terms, "@fav6") || slices.Contains(g.terms, "@favyear")
 	for _, key := range keys {
 		if ctx.Err() != nil || aiPrivate.Load() || catalogLive.Load() != c {
 			return semanticResults{}, context.Canceled

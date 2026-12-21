@@ -253,7 +253,10 @@ func jobsAction(action uintptr) error {
 			setTick(jobView.review, true)
 			setTick(jobView.best, true)
 		}
+	case jPurpose:
+		applyPurpose(selected(jobView.purpose))
 	case jAIPick:
+		setSelection(jobView.purpose, 0)
 		mode := selected(jobView.ai)
 		if mode == pickStudio {
 			studioPreset()
@@ -280,6 +283,7 @@ func jobsAction(action uintptr) error {
 		}
 		return jobs.startAlbum(j)
 	case jDefaults:
+		setSelection(jobView.purpose, 0)
 		setSelection(jobView.level, 0)
 		switchPickMode(true)
 		setText(jobView.cutoff, "60")

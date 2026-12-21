@@ -171,9 +171,11 @@ func excludePhoto(path string) error {
 	}
 	closePeek()
 	hideMiniPreview()
-	closePhotoViewer()
+	if !catViewer.sequence.quick || catViewer.rating.path != path {
+		closePhotoViewer()
+	}
 	if idx < 0 {
-		_ = aiPrefer(path, -10)
+		// Excluding a wallpaper is not an aesthetic rating.
 		return replaceInvalid()
 	}
 	for _, p := range allLists() {

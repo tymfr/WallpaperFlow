@@ -35,6 +35,10 @@ func TestVisual28ThemeCards(t *testing.T) {
 		t.Fatal("unexpected preset count")
 	}
 	for i, name := range names {
+		setSelection(hub.exposure, i%3)
+		for j, h := range hub.exposureFields {
+			setTick(h, i&(1<<j) == 0)
+		}
 		id := presetCard + uintptr(i)
 		card := hub.presets[i]
 		if name != editText(card) {
@@ -49,6 +53,9 @@ func TestVisual28ThemeCards(t *testing.T) {
 		}
 		appearance = appearanceSettings{}
 		loadAppearance()
+		if appearance.ExposureMode != i%3 || appearance.HideExposure != uint8(i) {
+			t.Fatal("EXIF selection not persisted", appearance)
+		}
 		if appearance.Preset != i+1 || appearance.Theme != visualPresets[i].mode || visualPreset().Name != name {
 			t.Fatal("lost preset", name, appearance)
 		}

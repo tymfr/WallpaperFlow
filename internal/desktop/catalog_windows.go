@@ -429,6 +429,10 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 		next := &catalogRow{CatalogItem: CatalogItem{Path: f.path, Size: f.size, Added: f.added, Modified: f.stamp / 1e9, Category: "待识别"}}
 		if r != nil {
 			next.Plays, next.LastPlayed, next.Tags = r.Plays, r.LastPlayed, r.Tags
+			next.editDigest, next.FacetEdits = r.Digest, r.FacetEdits
+			if r.editDigest != "" {
+				next.editDigest = r.editDigest
+			}
 			next.Feedback, next.Snooze = r.Feedback, r.Snooze
 		}
 		if r == nil {
@@ -483,6 +487,9 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 				} else {
 					old := c.rows[k]
 					built.Feedback, built.Snooze = old.Feedback, old.Snooze
+					if built.Digest != "" && built.Digest == old.editDigest {
+						built.FacetEdits = old.FacetEdits
+					}
 					built.Plays, built.LastPlayed, built.Tags = old.Plays, old.LastPlayed, old.Tags
 					c.rows[k] = &built
 					if err := c.db.save(&built); err != nil {

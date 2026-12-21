@@ -49,10 +49,16 @@ func (u *peopleUI) resize() {
 	}
 	btn := func(id uintptr, x, y, width int32) { move(u.buttons[id], x, y, width, 36) }
 	btn(pmPrivacy, w-179, 17, 157)
+	move(u.search, 190, 19, min(404, w-734), 32)
+	btn(pmAll, w-536, 17, 72)
+	btn(pmReview, w-456, 17, 97)
+	btn(pmReject, w-351, 17, 78)
+	btn(pmUndo, w-265, 17, 78)
 	btn(pmClear, w-203, 17, 181)
 	btn(pmOff, w-305, 17, 93)
 	btn(pmNames, w-412, 17, 98)
 	btn(pmMatch, w-580, 17, 159)
+	btn(pmControls, 195, 17, 112)
 	x := g.selectorWidth() + 32
 	move(u.choice, 22, 87, g.selectorWidth(), 300)
 	btn(pmPrev, x, 82, 46)
@@ -137,7 +143,16 @@ func (u *peopleUI) albumKey(key, l uintptr) bool {
 
 func peopleKeyMessage(m message) bool {
 	u := peopleView
-	return u != nil && m.ID == 0x100 && belongs(u.h, m.Window) && !keyPressed(17) && !keyPressed(18) && !keyPressed(16) && u.albumKey(m.WParam, m.LParam)
+	if u == nil || m.ID != 0x100 || !belongs(u.h, m.Window) || keyPressed(18) || keyPressed(16) {
+		return false
+	}
+	if !keyPressed(17) && u.albumKey(m.WParam, m.LParam) {
+		return true
+	}
+	if people.mode == 0 || privateMode() || vaultLocked() || send(u.choice, 0x157, 0, 0) != 0 {
+		return false
+	}
+	return u.quickKey(m, keyPressed(17))
 }
 
 func (u *peopleUI) minSize(l uintptr) {

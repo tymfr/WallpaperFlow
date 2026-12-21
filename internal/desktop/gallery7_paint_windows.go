@@ -174,7 +174,7 @@ func paintGallery(hwnd uintptr) {
 	label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
 	tint := flowMix(bg, galleryAccent(), 15)
 	box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
-	label(mem, rect{18, 61, 175, 103}, "我的图库", desk.title, ink, 0)
+
 	label(mem, rect{133, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
 	if len(gallery.tiles) == 0 {
 		y := v.height / 2
@@ -208,7 +208,7 @@ func paintGallery(hwnd uintptr) {
 	} else {
 		box(mem, rect{right, 0, right + 1, v.height}, 0xdce6ea, 0xdce6ea, 0)
 		x := right + 18
-		label(mem, rect{x, 10, v.width - 16, 51}, v.selectionTitle(), desk.title, ink, 0x8000)
+		label(mem, rect{x, 10, v.width - 148, 51}, v.selectionTitle(), desk.title, ink, 0x8000)
 		for _, y := range []int32{121, 316, 483} {
 			box(mem, rect{x, y, v.width - 18, y + 1}, 0xdce6ea, 0xdce6ea, 0)
 		}

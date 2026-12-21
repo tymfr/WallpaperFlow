@@ -19,24 +19,25 @@ type homeShot struct {
 	done     bool
 }
 
-func exposureText(e photolab.EXIF) string {
+func exposureText(e photolab.EXIF) string { return exposureSelection(e, 0) }
+func exposureSelection(e photolab.EXIF, hide uint8) string {
 	var values []string
-	if e.ISO > 0 {
+	if hide&1 == 0 && e.ISO > 0 {
 		values = append(values, fmt.Sprintf("ISO %d", e.ISO))
 	}
-	if e.Aperture > 0 {
+	if hide&2 == 0 && e.Aperture > 0 {
 		values = append(values, fmt.Sprintf("f/%.3g", e.Aperture))
 	}
-	if s := e.ShutterText(); s != "" {
+	if s := e.ShutterText(); hide&4 == 0 && s != "" {
 		values = append(values, s)
 	}
-	if e.Focal > 0 {
+	if hide&8 == 0 && e.Focal > 0 {
 		values = append(values, fmt.Sprintf("%.4g mm", e.Focal))
 	}
 	return strings.Join(values, "  ·  ")
 }
 
-func readHomeExposure(path string) string {
+func readHomeExposure(path string, hide uint8) string {
 	if !privacyLocalPath(path) {
 		return ""
 	}
@@ -49,7 +50,7 @@ func readHomeExposure(path string) string {
 	if err != nil {
 		return ""
 	}
-	return exposureText(e)
+	return exposureSelection(e, hide)
 }
 
 // A rapid sequence of display changes must not build an unbounded disk queue.
@@ -71,9 +72,10 @@ func (s *homeShot) load(path string, modified int64) {
 	case homeShotReaders <- struct{}{}:
 		out := make(chan string, 1)
 		s.pending = out
+		hide := appearance.HideExposure
 		go func() {
 			defer func() { <-homeShotReaders }()
-			out <- readHomeExposure(path)
+			out <- readHomeExposure(path, hide)
 		}()
 	default:
 	}
@@ -114,10 +116,13 @@ func exposureBounds(panel rect, after, width int32) rect {
 }
 
 func drawHomeExposure(dc uintptr, panel rect, after int32, shot homeShot) {
-	if !shot.done {
+	if !shot.done || appearance.ExposureMode == 2 || appearance.HideExposure == 15 || appearance.ExposureMode == 1 && panel != flow.exposureHover {
 		return
 	}
 	text, ink := shot.text, uintptr(0xe6f7ff)
+	if text == "" && appearance.HideExposure != 0 {
+		return
+	}
 	if text == "" {
 		text, ink = iqText("未记录拍摄参数", "No exposure data"), 0xb4c7d6
 	}
@@ -135,4 +140,38 @@ func drawHomeExposure(dc uintptr, panel rect, after int32, shot homeShot) {
 	b := exposureBounds(panel, after, width)
 	box(dc, b, 0x102335, 0x334959, 14)
 	label(dc, b, text, desk.exposureFont, ink, 1|0x8000)
+}
+
+// Restrict damage to the two affected EXIF strips. Mouse motion inside
+// an unchanged panel must not schedule a repaint or another disk read.
+func setExposureHover(target rect) {
+	if target == flow.exposureHover {
+		return
+	}
+	previous := flow.exposureHover
+	flow.exposureHover = target
+	if mainWindow == 0 || len(veil.pixels) != 0 {
+		return
+	}
+	for _, r := range []rect{previous, target} {
+		if r != (rect{}) {
+			homeDamage(homeExposureArea(r))
+		}
+	}
+}
+func checkExposureHover() {
+	var target rect
+	if mainWindow != 0 && !desk.settings && !flow.focus && !flow.hidden && !appearance.Home.Simple && !privateMode() && !vaultLocked() && len(veil.pixels) == 0 {
+		if p, ok := cursorPoint(); ok {
+			if ok, _, _ := user.NewProc("ScreenToClient").Call(mainWindow, uintptr(unsafe.Pointer(&p))); ok != 0 {
+				for _, r := range flowPanels() {
+					if r.contains(p) {
+						target = r
+						break
+					}
+				}
+			}
+		}
+	}
+	setExposureHover(target)
 }

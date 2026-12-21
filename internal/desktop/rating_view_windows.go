@@ -90,6 +90,7 @@ func (v *viewerRating) save(h uintptr, reset bool) {
 		v.notice = err.Error()
 	} else {
 		after, saved := personalRating(v.source.Digest)
+		catViewer.sequence.lastPick = nil
 		catViewer.sequence.undo = &viewerUndo{v.path, before, after, exists, saved}
 		v.edited = true
 		if reset {
@@ -318,7 +319,11 @@ func (v *viewerRating) paint(dc uintptr) {
 	drawViewerTools(dc)
 	if u := v.undoButton(); u.Right > 0 {
 		box(dc, u, bgc, edge, 19)
-		label(dc, u, tr("撤销评分 · Ctrl+Z"), smallFont, accent, 1)
+		caption := tr("撤销评分 · Ctrl+Z")
+		if catViewer.sequence.lastPick != nil {
+			caption = iqText("撤销快选 · Ctrl+Z", "Undo pick · Ctrl+Z")
+		}
+		label(dc, u, caption, smallFont, accent, 1)
 	}
 	b := r.body
 	if !v.ready {
@@ -360,6 +365,9 @@ func (v *viewerRating) paint(dc uintptr) {
 	info := v.notice
 	if info == "" {
 		info = tr("数字评分 · ↑↓ 微调 · 回车保存 · B 反馈 · H 隐藏")
+		if catViewer.sequence.quick {
+			info = quickHint()
+		}
 		if v.changed() {
 			info = tr("未保存 · 按回车或点击保存评分")
 		}

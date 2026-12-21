@@ -22,6 +22,9 @@ const (
 	viewMove
 	viewRecycle
 	viewExclude
+	viewInspect
+	viewInspire
+	viewTogglePicks
 )
 
 type viewerTool struct {
@@ -59,7 +62,7 @@ func viewerTools(w, h int32, undo bool) []viewerTool {
 
 func drawViewerTools(dc uintptr) {
 	v := catViewer.canvas
-	for _, a := range viewerTools(v.w, v.h, catViewer.sequence.undo != nil) {
+	for _, a := range viewerTools(v.w, v.h, catViewer.sequence.undo != nil || catViewer.sequence.lastPick != nil) {
 		color := viewerActionColor(a.action, 0xf2f7fc)
 		if a.action == viewFavorite && pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
 			color = 0xffd58a
@@ -145,8 +148,17 @@ func viewerAction(h, action uintptr) {
 	var err error
 	note := ""
 	switch action {
-	case viewStudy, viewMentor:
+	case viewTogglePicks:
+		togglePicks(h)
+		return
+	case viewStudy, viewMentor, viewInspect, viewInspire:
 		page := uintptr(idPhotoStudio)
+		if action == viewInspect {
+			page = psInspect
+		}
+		if action == viewInspire {
+			page = psInspire
+		}
 		if action == viewMentor {
 			page = psMentor
 		}
@@ -214,6 +226,10 @@ func viewerAction(h, action uintptr) {
 			return
 		}
 		defer user.NewProc("DestroyMenu").Call(menu)
+		menuItem(menu, viewTogglePicks, iqText("快速选片    K", "Quick picks    K"), 0)
+		menuItem(menu, viewInspect, iqText("摄影解析", "Inspect photo"), 0)
+		menuItem(menu, viewInspire, iqText("灵感库", "Inspiration"), 0)
+		menuItem(menu, 0, "", 0x800)
 		menuItem(menu, viewCopy, tr("复制到文件夹…"), 0)
 		menuItem(menu, viewMove, tr("移动到文件夹…"), 0)
 		menuItem(menu, viewRecycle, tr("移到拾景回收站…"), 0)
@@ -224,6 +240,12 @@ func viewerAction(h, action uintptr) {
 		}
 		return
 	case viewRecycle, viewExclude:
+		if catViewer.sequence.quick {
+			if e := quickPick(h, action, albumConfirm); e != nil {
+				quickNotice(h, e.Error())
+			}
+			return
+		}
 		err = manageWallpaper(h, path, -1, action == viewRecycle, albumConfirm)
 	case viewCopy, viewMove:
 		if catViewer.loading != nil {
@@ -313,7 +335,7 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 	}
 	if msg == 0x201 || msg == 0x203 {
 		v := catViewer.canvas
-		for _, a := range viewerTools(v.w, v.h, catViewer.sequence.undo != nil) {
+		for _, a := range viewerTools(v.w, v.h, catViewer.sequence.undo != nil || catViewer.sequence.lastPick != nil) {
 			if a.box.contains(p) {
 				if msg == 0x201 {
 					viewerAction(h, a.action)
@@ -324,6 +346,9 @@ func viewerToolEvent(h uintptr, msg uint32, w, l uintptr, p point) bool {
 	}
 	if msg != 0x100 {
 		return false
+	}
+	if quickKey(h, w, l) {
+		return true
 	}
 	var action uintptr
 	switch w {

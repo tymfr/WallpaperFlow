@@ -44,6 +44,13 @@ const (
 	iqReference
 	iqPairs
 	iqModels
+	iqFollowText
+	iqFollow
+	iqBack
+	iqConfirmFacet
+	iqDenyFacet
+	iqClearFacet
+	iqVirtual
 )
 const iqClass = "WallpaperFlow.Intelligence"
 
@@ -51,6 +58,8 @@ var iqView *intelligenceUI
 var iqRegistered bool
 
 type intelligenceUI struct {
+	steps        []refineStep
+	minutes      int
 	search       semanticPanel
 	h            uintptr
 	controls     map[uintptr]uintptr
@@ -93,7 +102,7 @@ func openIntelligence(tab int) error {
 			}
 			iqRegistered = true
 		}
-		h, e := centered(iqClass, iqText("拾景 · 智能图库", "WallpaperFlow · Smart library"), 912, 574, 0x02ca0000)
+		h, e := centered(iqClass, iqText("拾景 · 智能图库", "WallpaperFlow · Smart library"), 912, 622, 0x02ca0000)
 		if e != nil {
 			return e
 		}
@@ -137,7 +146,16 @@ func setupIntelligence(h uintptr) {
 	btn(iqReference, "用预览图找相似", "Use preview", 436, 515, 164)
 	btn(iqPairs, "双屏搭配", "Find pairs", 610, 515, 124)
 	btn(iqModels, "管理模型", "Models", 745, 515, 128)
-	btn(iqEvidence, "评分依据", "Evidence", 623, 15, 151)
+	btn(iqEvidence, "影像档案", "Photo profile", 623, 15, 151)
+	edit(iqFollowText, "", 35, 567, 559)
+	send(u.controls[iqFollowText], 0x1501, 1, uintptr(unsafe.Pointer(wide(iqText("排除最近一个月展示过的，前50张，每5分钟轮换", "Try landscape, top 50")))))
+	btn(iqFollow, "追问筛选", "Refine", 604, 562, 133)
+	btn(iqBack, "撤回条件", "Undo filter", 747, 562, 126)
+	u.controls[iqVirtual] = formCombo(h, 35, 515, 298, themeChoices(), iqVirtual)
+	setSelection(u.controls[iqVirtual], 0)
+	btn(iqConfirmFacet, "确认分类", "Confirm", 345, 560, 164)
+	btn(iqDenyFacet, "移出分类", "Remove", 522, 560, 164)
+	btn(iqClearFacet, "恢复自动判断", "Use analysis", 699, 560, 174)
 	edit(iqRule, "", 121, 130, 561)
 	btn(iqCheck, "更新预览", "Update", 694, 127, 177)
 	btn(iqPrevious, "‹", "‹", 34, 421, 65)
@@ -164,7 +182,7 @@ func (u *intelligenceUI) facets() {
 	setSelection(u.controls[iqFacet], 0)
 }
 func (u *intelligenceUI) show(tab int) {
-	if u.tab != tab && (u.search.active || u.search.cancel != nil) {
+	if u.tab != tab && (u.snapshot() || u.search.cancel != nil) {
 		u.resetSearch()
 	}
 	u.tab = tab
@@ -173,7 +191,7 @@ func (u *intelligenceUI) show(tab int) {
 		u.status = iqText("请解析当前语句，或编辑规则并更新预览。", "Interpret your request, or edit the rule and update.")
 	}
 	for id, h := range u.controls {
-		deskShow(h, id <= iqAsk || tab == 0 && id >= iqGroup && id <= iqReplace || tab == 2 && (id == iqPhrase || id == iqParse) || tab != 1 && id >= iqEvidence && id <= iqPlay || tab == 1 && id >= iqPause && id < iqTick || tab == 2 && id >= iqLevel)
+		deskShow(h, id <= iqAsk || tab == 0 && id >= iqGroup && id <= iqReplace || tab == 2 && (id == iqPhrase || id == iqParse) || tab != 1 && id >= iqEvidence && id <= iqPlay || tab == 1 && id >= iqPause && id < iqTick || tab == 2 && id >= iqLevel && id <= iqBack || tab == 0 && id >= iqConfirmFacet)
 	}
 	if tab == 1 {
 		u.learning()
@@ -216,6 +234,7 @@ func (u *intelligenceUI) preview(q string) error {
 			}
 		}
 	}
+	u.clearFollow()
 	u.phrase = editText(u.controls[iqPhrase])
 	u.rule = q
 	setText(u.controls[iqRule], q)
@@ -262,6 +281,18 @@ func (u *intelligenceUI) save(play bool) error {
 	if play && len(u.items) == 0 {
 		return errors.New(iqText("没有可轮换的图片。", "No matches to play."))
 	}
+	if len(u.steps) > 0 || play {
+		summary := fmt.Sprintf(iqText("保存相册「%s」 · 当前匹配 %d 张", "Save album %s · %d matches"), editText(u.controls[iqName]), len(u.items))
+		if play {
+			summary += iqText("\n切换全局轮换来源到此相册。", "\nUse this album for global rotation.")
+			if u.minutes != 0 {
+				summary += fmt.Sprintf(iqText("\n全局随机不重复，每 %d 分钟切换。", "\nShuffle without repeats every %d minutes."), u.minutes)
+			}
+		}
+		if !albumConfirm(u.h, summary) || iqView != u || privateMode() || !vaultGalleryAllowed() || !u.previewCurrent() {
+			return nil
+		}
+	}
 	b, e := loadAlbums()
 	if e != nil {
 		return e
@@ -270,7 +301,7 @@ func (u *intelligenceUI) save(play bool) error {
 		return errors.New(iqText("请先保存并关闭相册编辑器。", "Save and close the album editor first."))
 	}
 	a := album{Name: strings.TrimSpace(editText(u.controls[iqName])), Query: u.rule}
-	if u.search.active {
+	if u.snapshot() {
 		paths, err := u.resultPaths()
 		if err != nil {
 			return err
@@ -281,12 +312,25 @@ func (u *intelligenceUI) save(play bool) error {
 		return e
 	}
 	u.status = iqText("已保存动态相册 · ", "Smart album saved · ") + a.Name
-	if u.search.active {
+	if u.snapshot() {
 		u.status = iqText("已保存当前结果快照 · ", "Result snapshot saved · ") + a.Name
 	}
 	if play {
 		if e = b.play(len(b.Albums) - 1); e != nil {
 			return fmt.Errorf("%s   ·   %w", u.status, e)
+		}
+		if u.minutes > 0 {
+			cfg := prefs.Rotation
+			if !cfg.Valid() {
+				cfg = rotation.Default()
+			}
+			cfg.Mode = rotation.Once
+			if err := changeRotation(cfg, false); err != nil {
+				return fmt.Errorf("%s · %w", u.status, err)
+			}
+			if err := applySearchMinutes(u.minutes); err != nil {
+				return fmt.Errorf("%s · %w", u.status, err)
+			}
 		}
 	}
 	return nil
@@ -302,6 +346,10 @@ func (u *intelligenceUI) action(id, code uintptr) error {
 		closeIntelligence()
 	case iqShelf, iqLearn, iqAsk:
 		u.show(int(id - iqShelf))
+	case iqVirtual:
+		if code == 1 {
+			return u.chooseVirtual(selected(u.controls[iqVirtual]))
+		}
 	case iqGroup:
 		if code == 1 {
 			u.facets()
@@ -317,17 +365,10 @@ func (u *intelligenceUI) action(id, code uintptr) error {
 			q = strings.Join(old, " ")
 		}
 		return u.preview(q)
-	case iqEvidence:
-		if u.score == nil {
-			return errors.New(iqText("请先完成 AI 分析。", "Run AI analysis first."))
-		}
-		a := u.score
-		tech := iqText("基于图像细节的估计", "Image detail estimate")
-		if a.HasNima {
-			tech = iqText("NIMA 与图像细节综合估计", "NIMA and image detail estimate")
-		}
-		text := fmt.Sprintf(iqText("构图 %d  ·  视觉重心与分布平衡\n技术质量 %d  ·  %s\n色彩 %d  ·  色调与明暗分布\n整洁 %d  ·  文字、水印与图标区域干扰\n桌面适配 %d  ·  分辨率与裁切空间\n个人匹配 %d  ·  评分、标签及学习样本\n\n分项为启发式估计，不代表概率。当前作品的人工评分优先于综合估计。", "Composition %d  ·  Layout and balance\nTechnical %d  ·  %s\nColor %d  ·  Tone and brightness\nClarity %d  ·  Text, watermark and icon interference\nDesktop fit %d  ·  Resolution and crop\nPreference %d  ·  Ratings and learning signals\n\nScores are estimates, not probabilities. An explicit rating overrides the total."), a.Composition, a.Technical, tech, a.Color, a.Clean, a.Fit, a.Preference)
-		user.NewProc("MessageBoxW").Call(u.h, uintptr(unsafe.Pointer(wide(text))), uintptr(unsafe.Pointer(wide(iqText("评分依据", "Evidence")))), 0x40)
+	case iqEvidence, iqConfirmFacet, iqDenyFacet, iqClearFacet:
+		return u.profileAction(id)
+	case iqFollow, iqBack:
+		return u.follow(id == iqBack)
 	case iqSemantic, iqReference, iqPairs, iqModels:
 		return u.semanticAction(id)
 	case iqParse:
@@ -337,7 +378,7 @@ func (u *intelligenceUI) action(id, code uintptr) error {
 		}
 		u.resetSearch()
 		p, e := intent.Parse(raw)
-		if parsed, err := intent.Describe(raw); err == nil && (e != nil || parsed.Pairs || parsed.Reference || slices.Contains(parsed.Filter.Terms, "@fav6")) {
+		if parsed, err := intent.Describe(raw); err == nil && (e != nil || parsed.Pairs || parsed.Reference || slices.Contains(parsed.Filter.Terms, "@fav6") || slices.Contains(parsed.Filter.Terms, "@favyear")) {
 			return u.startSearch(semanticRequest{text: raw})
 		}
 		if e != nil {
@@ -374,7 +415,7 @@ func (u *intelligenceUI) action(id, code uintptr) error {
 		if !u.previewCurrent() {
 			return errors.New(iqText("请先更新预览。", "Update the preview first."))
 		}
-		if u.search.active {
+		if u.snapshot() {
 			paths, err := u.resultPaths()
 			if err != nil {
 				return err
@@ -503,7 +544,7 @@ func intelligenceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	return v
 }
 func (u *intelligenceUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, 912, 574}, bg, bg, 0)
+	box(dc, rect{0, 0, 912, 622}, bg, bg, 0)
 	if privateMode() || !vaultGalleryAllowed() {
 		return
 	}
@@ -552,6 +593,9 @@ func (u *intelligenceUI) paint(dc uintptr) {
 		if u.search.active {
 			summary = u.search.describe(summary)
 		}
+		for _, s := range u.steps {
+			summary += "  +  " + s.text
+		}
 		line(35, 178, 830, summary, boldFont, teal)
 		box(dc, rect{33, 212, 408, 409}, 0x142735, studioLine, 12)
 		if u.search.result.pairs && len(u.items) > 1 {
@@ -599,6 +643,11 @@ func (u *intelligenceUI) paint(dc uintptr) {
 	}
 	line(35, 481, 835, status, smallFont, teal)
 	if u.tab == 2 {
+		return
+	}
+	if u.tab == 0 {
+		line(35, 565, 303, iqText("修正当前照片的上方所选分类", "Edit selected facet for this photo"), smallFont, ink)
+		line(345, 517, 528, iqText("仅引用本机原图，保存后随索引更新。", "Local references only. Saved rules follow the index."), smallFont, muted)
 		return
 	}
 	line(35, 517, 835, iqText("仅使用本机数据    ·    相册可随时在轮换管理中切回目录    ·    评分为估计值", "On-device only    ·    Restore folders in Rotation at any time    ·    Scores are estimates"), smallFont, muted)

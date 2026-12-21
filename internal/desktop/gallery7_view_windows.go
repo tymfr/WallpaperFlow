@@ -15,6 +15,9 @@ const (
 	gThumbTimer
 	gCompare
 	gQuickRating
+	gWorkBench
+	gBasket
+	gAddBasket
 )
 const (
 	galleryTop  = 112
@@ -36,6 +39,7 @@ func init() {
 }
 
 type galleryView struct {
+	scope                      galleryScope
 	drag                       galleryDrag
 	grid                       galleryGrid
 	sel                        gallerySelection
@@ -54,7 +58,7 @@ type galleryView struct {
 func setupGallery(h uintptr) {
 	v := &galleryView{thumbs: newGalleryThumbs(), hover: -1}
 	gallery.view = v
-	gallery.filter = formCombo(h, 18, 19, 145, append(galleryFilters, "当前相册"), gFilter)
+	gallery.filter = formCombo(h, 18, 19, 145, append(galleryFilters, "当前相册", iqText("收藏篮", "Basket"), iqText("尚无标签", "Untagged")), gFilter)
 	gallery.sort = formCombo(h, 173, 19, 145, gallerySort, gOrder)
 	gallery.query = formControl(h, "EDIT", "", 0x810080, 328, 19, 200, 28, gSearch)
 	cue := func(ctrl uintptr, text string) {
@@ -64,6 +68,7 @@ func setupGallery(h uintptr) {
 	btn := func(id uintptr, text string, x, y, w int32) uintptr {
 		return formControl(h, "BUTTON", text, 0x1000b, x, y, w, 34, id)
 	}
+	btn(gWorkBench, iqText("工作台 ▾", "Library ▾"), 18, 65, 102)
 	btn(gTimeline, "时间轴", 0, 65, 94)
 	btn(gTileSize, "中图", 0, 0, 96)
 	btn(gCompare, "多图对比", 0, 65, 112)
@@ -89,7 +94,7 @@ func setupGallery(h uintptr) {
 	gallery.target = formCombo(h, 0, 138, 250, []string{"屏幕 1"}, gTarget)
 	gallery.tags = formControl(h, "EDIT", "", 0x810080, 0, 360, 250, 28, 0)
 	cue(gallery.tags, "标签用逗号分隔")
-	v.actions = []uintptr{gallery.title, gallery.desc, gallery.target, gallery.tags}
+	v.actions = []uintptr{gallery.title, gallery.desc, gallery.target, gallery.tags, btn(gBasket, iqText("收藏篮 ▾", "Basket ▾"), 0, 14, 124)}
 	for _, spec := range []struct {
 		id   uintptr
 		name string
@@ -136,6 +141,7 @@ func (v *galleryView) resize() {
 	move(v.importButton, (right-156)/2, v.height/2+50, 156, 34)
 	move(v.scroll, right-16, galleryTop, 16, v.height-galleryTop-43)
 	move(v.back, v.width-104, 14, 88, 34)
+	move(galleryChild(gBasket), v.width-142, 14, 124, 34)
 	x := right + 18
 	move(gallery.title, x, 62, 250, 26)
 	move(gallery.desc, x, 90, 250, 22)

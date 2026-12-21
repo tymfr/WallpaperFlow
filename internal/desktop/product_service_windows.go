@@ -85,6 +85,7 @@ func productPrivate() {
 	if product.stopInspect != nil {
 		product.stopInspect()
 	}
+	clearPickBasket()
 	peoplePrivate()
 	photoStudioPrivate()
 	closePrivacyCenter()

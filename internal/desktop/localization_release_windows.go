@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"7.6.0", []string{"人物相册新增搜索、复核、批量纠错与撤销。", "支持快选、收藏篮、用途甄选、分类修正和多轮筛选。", "新增摄影分析图层、灵感库与成长报告。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"6.6.5", []string{"首页播放栏的排除和删除按钮只显示图标。", "鼠标悬停时提示操作和目标显示器。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"6.6.4", []string{"首页专业视图按屏显示 ISO、光圈、快门和焦距。", "从原图读取拍摄参数，窄屏自动换行。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"6.6.3", []string{"首页播放栏和全屏看图新增「排除」与「删除」。", "排除保留文件，确认删除后可从拾景回收站恢复。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -113,6 +114,11 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"人物相册新增搜索、复核、批量纠错与撤销。":     "Find people, review matches, correct groups and undo edits.",
+		"支持快选、收藏篮、用途甄选、分类修正和多轮筛选。": "Quick picks, a selection basket, purpose presets, editable categories and follow-up filters.",
+		"新增摄影分析图层、灵感库与成长报告。":       "Explore photo overlays, inspiration boards and progress reports.",
+		"摄影灵感库":  "Inspiration",
+		"摄影成长报告": "Progress report",
 		"私人审美与摄影导师，提供探索和复拍建议。":      "Explore personal taste and recreate a shot with Photo Mentor.",
 		"新增影像资产、离线图库与个性化桌面空间。":      "Manage assets, offline libraries and personalized desktop spaces.",
 		"GitHub 更新增加发布清单签名验证。":      "GitHub updates verify signed release inventories.",

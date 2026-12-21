@@ -92,7 +92,13 @@ func setupThemePanel(h uintptr) {
 	hub.glow = check("背景微光", 338, 218, 115, !appearance.NoGlow)
 	hub.motion = check("界面动效", 465, 218, 133, !appearance.ReduceMotion)
 	hub.minimal = check("极简", 26, 256, 140, appearance.Minimal)
-	hubLabel("主题立即生效，语言将在下次启动时应用。", 167, 260, 430, false)
+	for i, name := range []string{"ISO", "光圈", "快门", "焦距"} {
+		hub.exposureFields[i] = check(name, 167+int32(i)*106, 256, 102, appearance.HideExposure&(1<<i) == 0)
+	}
+	hubLabel("拍摄参数", 311, 304, 104, false)
+	hub.exposure = formCombo(h, 419, 304, 169, []string{"常驻显示", "悬停显示", "关闭显示"}, 0)
+	setSelection(hub.exposure, appearance.ExposureMode)
+	setText(hub.notice, iqText("拍摄参数仅用于专业视图。语言更改将在重启后生效。", "EXIF is shown in Pro view. Restart to apply language changes."))
 	hubBtn(hubDaylight, "日出日落与壁纸联动", 26, 301, 264)
 	hubBtn(hubClose, "取消", 310, 387, 124)
 	hubBtn(hubApply, "应用", 446, 387, 144)
@@ -159,7 +165,7 @@ func drawPresetCard(d drawItem, i int) {
 }
 
 func init() {
-	for zh, en := range map[string]string{"极夜黑": "Polar night", "月光白": "Moonlight", "极光玻璃": "Aurora", "墨韵": "Ink", "暮色": "Twilight", "随景而变": "Adaptive", "主题与外观": "Themes"} {
+	for zh, en := range map[string]string{"拍摄参数": "Exposure", "常驻显示": "Always", "悬停显示": "On hover", "关闭显示": "Off", "光圈": "Aperture", "快门": "Shutter", "焦距": "Focal length", "极夜黑": "Polar night", "月光白": "Moonlight", "极光玻璃": "Aurora", "墨韵": "Ink", "暮色": "Twilight", "随景而变": "Adaptive", "主题与外观": "Themes"} {
 		english[zh] = en
 	}
 }

@@ -14,6 +14,7 @@ import (
 // CatalogItem contains no decoded pixels. Thumbs are shared on disk by digest.
 // Added, Modified and LastPlayed are Unix seconds. Score and Brightness are in [0,1].
 type CatalogItem struct {
+	FacetEdits                        map[string]bool `json:",omitempty"`
 	Quality                           int
 	Camera, Captured                  string `json:",omitempty"`
 	Recommendation                    string `json:",omitempty"`
@@ -35,6 +36,7 @@ type catVector [48]uint8
 
 // Only compact metadata belongs in this always-resident row.
 type catalogRow struct {
+	editDigest string
 	// Zero means a pre-health-index row. Detail is stored as score+1.
 	HealthDetail uint8    `json:",omitempty"`
 	HealthMark   bool     `json:",omitempty"`

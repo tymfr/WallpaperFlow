@@ -35,6 +35,7 @@ func (u *intelligenceUI) stopSearch() {
 	u.search = semanticPanel{}
 }
 func (u *intelligenceUI) resetSearch() {
+	u.clearFollow()
 	u.stopSearch()
 	u.pos, u.rule, u.items, u.score = 0, "", nil, nil
 	setText(u.controls[iqSemantic], iqText("语义搜索", "Semantic search"))
@@ -164,7 +165,7 @@ func (p semanticPanel) describe(rule string) string {
 		line += "  ·  " + iqText("参照 ", "Reference ") + filepath.Base(p.req.reference)
 	}
 	if rule != "" {
-		rule = strings.NewReplacer("@fav6", iqText("近半年收藏", "Favorited in last 6 months"), "@fav", iqText("仅收藏", "Favorites"), "@unfav", iqText("未收藏", "Not favorited")).Replace(rule)
+		rule = strings.NewReplacer("@favyear", iqText("去年收藏", "Last year's favorites"), "@fav6", iqText("近半年收藏", "Favorited in last 6 months"), "@fav", iqText("仅收藏", "Favorites"), "@unfav", iqText("未收藏", "Not favorited")).Replace(rule)
 		line += "   ·   " + iqText("严格筛选 ", "Filters ") + rule
 	}
 	return line

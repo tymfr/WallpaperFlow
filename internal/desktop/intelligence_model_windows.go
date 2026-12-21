@@ -89,7 +89,7 @@ func adaptiveImport(base string, d archivePayload) (json.RawMessage, error) {
 	return json.Marshal(v)
 }
 func intentImage(i CatalogItem) intent.Image {
-	return intent.Image{Tags: i.Tags, Auto: i.AutoTags, Category: i.Category, Predicted: i.Predicted, Dominant: i.Dominant, W: i.Width, H: i.Height, Brightness: i.Brightness, Added: i.Added, Plays: i.Plays}
+	return intent.Image{Overrides: i.FacetEdits, Tags: i.Tags, Auto: i.AutoTags, Category: i.Category, Predicted: i.Predicted, Dominant: i.Dominant, W: i.Width, H: i.Height, Brightness: i.Brightness, Added: i.Added, Plays: i.Plays}
 }
 func adaptiveRecord(r *catalogRow, kind int) {
 	s := adaptive.Load()
@@ -217,6 +217,9 @@ func adaptiveTransfer() error {
 func intentFacet(id string, it CatalogItem, now time.Time) bool {
 	if it.Broken || it.Path == "" || vaultHidden(it.Path) || !vaultGalleryAllowed() {
 		return false
+	}
+	if answer, ok := it.FacetEdits[id]; ok {
+		return answer
 	}
 	switch id {
 	case "liked":

@@ -191,7 +191,7 @@ func (e *jobEngine) rankCandidates() ([]rankedCandidate, error) {
 }
 
 func (p pickEvidence) explain(score int, model string) []string {
-	line := fmt.Sprintf(tr("智能甄选 2.0  ·  %d 分  ·  门槛 %d"), score, p.Minimum)
+	line := fmt.Sprintf(tr("智能甄选 4.0  ·  %d 分  ·  门槛 %d"), score, p.Minimum)
 	if p.ScreenW > 0 {
 		line += fmt.Sprintf("  ·  %d × %d", p.ScreenW, p.ScreenH)
 	}
@@ -264,11 +264,11 @@ func showPickTargets(s jobSpec) {
 
 func init() {
 	for zh, en := range map[string]string{
-		"智能甄选 2.0": "Smart picks 2.0", "适配屏幕": "Target", "任意屏幕": "Any display", "请重新选择目标屏幕。": "Choose a display again.", "已保存": "Saved",
+		"智能甄选 4.0": "Smart picks 4.0", "适配屏幕": "Target", "任意屏幕": "Any display", "请重新选择目标屏幕。": "Choose a display again.", "已保存": "Saved",
 		"仅建相册不复制。关闭后可选先复核，或直接复制到甄选目录。": "Album only skips copying. Otherwise review first or copy directly.",
 		"六维评分 + 题材多样性": "6 scores + diversity", "审美匹配": "Taste", "清晰细节": "Detail", "光影": "Light", "桌面适配": "Display", "题材多样性": "Diversity",
 		pickShot: "Possible screenshot", pickSeam: "Possible collage", "智能甄选缺少评分依据": "Incomplete scoring data",
-		"智能甄选 2.0  ·  %d 分  ·  门槛 %d": "Smart picks 2.0  ·  %d points  ·  Minimum %d", "  ·  去重前排名 %d / %d": "  ·  Rank before grouping %d / %d",
+		"智能甄选 4.0  ·  %d 分  ·  门槛 %d": "Smart picks 4.0  ·  %d points  ·  Minimum %d", "  ·  去重前排名 %d / %d": "  ·  Rank before grouping %d / %d",
 		"各项分数乘权重后取加权平均": "Weighted average of scores", "同题材「%s」共 %d 张不同图片，题材越少见，多样性分越高。": "%s · %d distinct photos share this theme. Uncommon themes earn a higher diversity score.",
 		"未参与题材统计时，多样性按 50 分计算。": "Diversity defaults to 50 without a theme comparison.",
 	} {

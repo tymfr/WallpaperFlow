@@ -17,6 +17,7 @@ type Semantic struct {
 }
 
 var pairRequest = regexp.MustCompile("双屏(?:组合|搭配|配对)|两屏搭配|pairs? for two screens|dual screen pairs?")
+var previousYear = regexp.MustCompile("去年(?:的|内)?收藏|last year(?:'s)? favorites?")
 var favWindow = regexp.MustCompile("(?:最近|过去|近)?(?:半年|六个月|6个月)(?:内)?(?:的)?收藏|last (?:six|6) months? favorites?")
 var semIgnore = strings.NewReplacer("找出最适合", "", "最适合", "", "二十组", "", "20组", "", "从我", "", "帮我找一些", "", "帮我找", "", "跟这张图相似", "", "与这张照片构图类似", "", "构图类似", "", "但是", "", "的图片", "", "的照片", "", "的壁纸", "", "照片中", "", "的，", "", "请找", "", "图片中", "", "里，", "里", "加入图库", "", "新增", "", "入库", "", "桌面壁纸", "", "还没有展示过", "", "找出", "", "找一张", "", "我的", "")
 var semReject = regexp.MustCompile("删除|移除|移动|复制|上传|清空|覆盖文件|格式化|delete |remove |upload ")
@@ -33,6 +34,10 @@ func Describe(text string) (Semantic, error) {
 	out.Reference = strings.Contains(s, "这张") || strings.Contains(s, "当前壁纸") || strings.Contains(s, "like this photo")
 	out.Pairs = pairRequest.MatchString(s)
 	s = pairRequest.ReplaceAllString(s, " ")
+	if previousYear.MatchString(s) {
+		s = previousYear.ReplaceAllString(s, " ")
+		out.Filter.add("@favyear")
+	}
 	if favWindow.MatchString(s) {
 		s = favWindow.ReplaceAllString(s, " ")
 		out.Filter.add("@fav6")

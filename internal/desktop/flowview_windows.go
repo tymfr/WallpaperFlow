@@ -27,6 +27,7 @@ const (
 var hero = rect{201, 112, 939, 480}
 
 type flowView struct {
+	exposureHover          rect
 	update                 homeUpdate
 	shots                  [3]homeShot
 	pointer                point
@@ -50,6 +51,7 @@ func flowDropFrames() {
 	flow.press = overviewPress{}
 	flow.update = homeUpdate{}
 	flow.shots = [3]homeShot{}
+	flow.exposureHover = rect{}
 	clear(flow.buttonFrames)
 	flow.panelFrame = false
 	glass.clear()
@@ -167,6 +169,9 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 	if !flow.focus && (moved || msg == 0x100 || msg == 0x201 || msg == 0x18 && w != 0) {
 		flow.lastMove = time.Now()
 		setDeckHidden(false)
+	}
+	if moved && appearance.ExposureMode == 1 {
+		checkExposureHover()
 	}
 	if msg == 0x201 || msg == 0x203 {
 		p := point{int32(int16(l)), int32(int16(l >> 16))}
@@ -433,6 +438,9 @@ func flowPanelIndex(i int) int {
 }
 func flowInset(r rect, n int32) rect { return rect{r.Left + n, r.Top + n, r.Right - n, r.Bottom - n} }
 func flowCheckHover() {
+	if appearance.ExposureMode == 1 {
+		checkExposureHover()
+	}
 	if flow.hot != 0 {
 		if p, ok := cursorPoint(); !ok || !windowBounds(flow.hot).contains(p) {
 			homeButtonDamage(flow.hot)

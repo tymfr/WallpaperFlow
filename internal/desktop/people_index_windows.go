@@ -35,6 +35,8 @@ type personMember struct {
 	Area                                     [4]float64
 	Hint                                     string
 	feature                                  []byte
+	// Evidence is ephemeral and never serialized to the metadata index.
+	evidence personEvidence
 }
 type personResult struct {
 	members []personMember
@@ -59,7 +61,7 @@ func (photo personPhoto) entries(withFace bool) []personMember {
 			source = "手动"
 			hint = ""
 		}
-		out = append(out, personMember{photo.Path, photo.Digest, key, name, source, "", area, hint, v})
+		out = append(out, personMember{Path: photo.Path, Digest: photo.Digest, Key: key, Name: name, Source: source, Area: area, Hint: hint, feature: v})
 	}
 	hints := make([]string, len(photo.Faces))
 	for _, tag := range photo.Names {
@@ -111,99 +113,8 @@ func unnamedPerson(p personMember) string {
 // Cluster by visual evidence only. User corrections may be trusted as anchors.
 // Metadata supplies display names only after identity assignments are complete.
 func groupPeople(ctx context.Context, entries []personMember) error {
-	type anchor struct {
-		name string
-		v    []byte
-	}
-	var anchors []anchor
-	samples := map[string]int{}
-	buckets := map[int][]int{}
-	// Bounded candidate search on large collections. No all-pairs matrix.
-	hash := func(v []byte, band int) int {
-		h := band << 8
-		for j := range 8 {
-			h |= int(v[band*8+j]>>7) << j
-		}
-		return h
-	}
-	add := func(p personMember) {
-		if len(p.feature) != 128 || samples[p.Name] >= 6 {
-			return
-		}
-		samples[p.Name]++
-		for b := range 16 {
-			k := hash(p.feature, b)
-			buckets[k] = append(buckets[k], len(anchors))
-		}
-		anchors = append(anchors, anchor{p.Name, p.feature})
-	}
-	used := map[string]map[string]bool{}
-	mark := func(p personMember) {
-		if used[p.Path] == nil {
-			used[p.Path] = map[string]bool{}
-		}
-		used[p.Path][p.Name] = true
-	}
-	for _, p := range entries {
-		if p.Name != "" {
-			if p.Source == "手动" && !strings.HasPrefix(p.Name, "单独 · ") {
-				add(p)
-			}
-			mark(p)
-		}
-	}
-	for i := range entries {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		p := &entries[i]
-		if p.Name != "" {
-			continue
-		}
-		best, runner := 0., 0.
-		var name string
-		consider := func(a anchor) {
-			if used[p.Path][a.name] {
-				return
-			}
-			score := personCosine(a.v, p.feature)
-			if name == a.name {
-				best = max(best, score)
-				return
-			}
-			if score > best {
-				runner, best, name = best, score, a.name
-			} else {
-				runner = max(runner, score)
-			}
-		}
-		if len(anchors) < 768 {
-			for _, a := range anchors {
-				consider(a)
-			}
-		} else {
-			for b := range 16 {
-				k := hash(p.feature, b)
-				for _, mask := range []int{0, 1, 2, 4, 8, 16, 32, 64, 128} {
-					ids := buckets[k^mask]
-					for _, id := range ids[:min(len(ids), 24)] {
-						consider(anchors[id])
-					}
-				}
-			}
-		}
-		p.Name = unnamedPerson(*p)
-		switch {
-		case best >= .59 && best-runner >= .09:
-			p.Name = name
-			p.Source = "AI 匹配"
-		case best >= .32:
-			p.Suggest = name
-			p.Source = "待确认"
-		default:
-			add(*p)
-		}
-		mark(*p)
+	if err := matchPeople(ctx, entries); err != nil {
+		return err
 	}
 	names := map[string]string{}
 	conflicts := map[string]bool{}
@@ -242,9 +153,9 @@ func groupPeople(ctx context.Context, entries []personMember) error {
 	}
 	for i := range entries {
 		p := &entries[i]
-		if conflicts[p.Name] {
+		if conflicts[p.Name] && p.Source != "手动" {
 			p.Source = "姓名冲突"
-		} else if p.Hint != "" && labels[p.Name] != p.Name {
+		} else if p.Source != "姓名冲突" && p.Suggest == "" && p.Hint != "" && labels[p.Name] != p.Name {
 			p.Source = "AI · 姓名标注"
 		}
 		if p.Suggest != "" {
@@ -489,33 +400,72 @@ func peopleScan(ctx context.Context, base string, c *localCatalog, mode int, ref
 }
 
 func peopleEdit(base string, entries []personMember, name string) error {
-	if len(entries) == 0 || privateMode() || vaultLocked() {
-		return errLocalOnly
+	_, err := applyPersonEdits(base, personTargets(entries, name, false))
+	return err
+}
+
+// Undo lives only as long as this album window. Distinguish a removed
+// mark (present, empty) from the absence of any manual decision.
+type personEdit struct {
+	member         personMember
+	name, expected string
+	forget, check  bool
+}
+
+func personTargets(entries []personMember, name string, separate bool) []personEdit {
+	edits := make([]personEdit, 0, len(entries))
+	for _, p := range entries {
+		if separate {
+			name = "单独 · " + strings.TrimPrefix(unnamedPerson(p), "未命名 · ")
+		}
+		p.feature = nil
+		edits = append(edits, personEdit{member: p, name: name})
+	}
+	return edits
+}
+
+func applyPersonEdits(base string, edits []personEdit) ([]personEdit, error) {
+	if len(edits) == 0 || privateMode() || vaultLocked() {
+		return nil, errLocalOnly
 	}
 	d, e := peopleDB(base)
 	if e != nil {
-		return e
+		return nil, e
 	}
 	defer d.close()
 	if e = d.query("BEGIN IMMEDIATE", nil); e != nil {
-		return e
+		return nil, e
 	}
 	defer d.query("ROLLBACK", nil)
-	for _, m := range entries {
+	var reverse []personEdit
+	for _, edit := range edits {
+		m := edit.member
 		if vaultHidden(m.Path) || sensitivePending(m.Digest) || !privacyLocalPath(m.Path) {
-			return errLocalOnly
+			return nil, errLocalOnly
 		}
 		p, e := peopleRead(d, m.Path)
 		if e != nil || p.Digest != m.Digest || p.Path != m.Path {
-			return errPrivateData
+			return nil, errPrivateData
 		}
-		if p.Manual == nil {
-			p.Manual = map[string]string{}
+		prior, ok := p.Manual[m.Key]
+		if edit.check && (!ok || prior != edit.expected) {
+			return nil, errPrivateData
 		}
-		p.Manual[m.Key] = name
+		reverse = append(reverse, personEdit{member: m, name: prior, forget: !ok, expected: edit.name, check: true})
+		if edit.forget {
+			delete(p.Manual, m.Key)
+		} else {
+			if p.Manual == nil {
+				p.Manual = map[string]string{}
+			}
+			p.Manual[m.Key] = edit.name
+		}
 		if e = peopleWrite(d, p); e != nil {
-			return e
+			return nil, e
 		}
 	}
-	return d.query("COMMIT", nil)
+	if e = d.query("COMMIT", nil); e != nil {
+		return nil, e
+	}
+	return reverse, nil
 }

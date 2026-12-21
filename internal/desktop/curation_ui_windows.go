@@ -102,7 +102,7 @@ func setupCuration(h uintptr) {
 	}
 	srcLabel := label("来源文件夹  ·  包含子文件夹", 20, true)
 	user.NewProc("SetWindowPos").Call(srcLabel, 0, 0, 0, 376, 26, 2|4|swpNoActivate)
-	button(curateStudio, "智能甄选 2.0", 432, 10, 180)
+	button(curateStudio, "智能甄选 4.0", 432, 10, 180)
 	curateUI.source = formControl(h, "EDIT", initial, 0x810080, 24, 54, 468, 30, 0)
 	curateUI.browse = button(curateBrowse, "浏览…", 504, 51, 108)
 	label("适配任意一块屏幕", 108, true)

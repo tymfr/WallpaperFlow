@@ -199,6 +199,17 @@ func TestStudioPickControls(t *testing.T) {
 	if err != nil || spec != saved {
 		t.Fatal(saved, err)
 	}
+	for i, p := range pickPurposes {
+		if i == 0 {
+			continue
+		}
+		setSelection(jobView.purpose, i)
+		send(h, wmCommand, jPurpose|1<<16, jobView.purpose)
+		actual, e := readJobSpec()
+		if e != nil || actual.Quality.Weights != p.weights || actual.AI != p.mode || actual.seriesLimit() != p.keep || !actual.Virtual || actual.Source != spec.Source {
+			t.Fatal(i, e, actual)
+		}
+	}
 	spec.ScreenH = 0
 	if err := spec.validate(); err == nil {
 		t.Fatal("missing height accepted")

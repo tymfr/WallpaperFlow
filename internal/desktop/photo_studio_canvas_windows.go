@@ -20,6 +20,10 @@ type studyCrop struct {
 }
 
 func startStudyPreview(path string) <-chan *studyImage {
+	return studyPreviewSized(path, renderSize{566, 336})
+}
+
+func studyPreviewSized(path string, bounds renderSize) <-chan *studyImage {
 	if !studyAllowed(path) {
 		return nil
 	}
@@ -59,7 +63,7 @@ func startStudyPreview(path string) <-chan *studyImage {
 		}
 		defer im.close()
 		out.source = im.size
-		_, b := renderLayout(im.size, renderSize{566, 336}, "fit")
+		_, b := renderLayout(im.size, bounds, "fit")
 		out.size = renderSize{b.w, b.h}
 		out.px, err = renderSample(im, im.size.box(), out.size)
 		if err != nil || !dst.valid() {

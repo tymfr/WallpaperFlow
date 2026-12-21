@@ -63,23 +63,31 @@ func (u *studyUI) paint() {
 	if dc == 0 {
 		return
 	}
+	w, h := uintptr(studyW), uintptr(studyH)
+	if u.inspect != nil {
+		w, h = uintptr(u.inspect.width), uintptr(u.inspect.height)
+	}
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
 	if mem == 0 {
 		return
 	}
 	defer gdi.NewProc("DeleteDC").Call(mem)
-	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, studyW, studyH)
+	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, w, h)
 	if bmp == 0 {
 		return
 	}
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
-	box(mem, rect{0, 0, studyW, studyH}, studyNight, studyNight, 0)
+	box(mem, rect{0, 0, int32(w), int32(h)}, studyNight, studyNight, 0)
 	if !privateMode() && vaultGalleryAllowed() && !vaultHidden(u.shot.path) && !vaultHidden(u.other.path) {
-		u.compose(mem)
+		if u.inspect != nil {
+			u.paintInspection(mem)
+		} else {
+			u.compose(mem)
+		}
 	}
-	gdi.NewProc("BitBlt").Call(dc, 0, 0, studyW, studyH, mem, 0, 0, 0xcc0020)
+	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0xcc0020)
 }
 func studyLineText(dc uintptr, x, y, right int32, text string, color uintptr) {
 	label(dc, rect{x, y, right, y + 23}, text, smallFont, color, 0x8000)
@@ -128,6 +136,14 @@ func (u *studyUI) compose(dc uintptr) {
 		}
 	}
 	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	if u.tab == psInspire {
+		u.paintInspire(dc)
+		return
+	}
+	if u.tab == psGrowth {
+		u.paintGrowth(dc)
+		return
+	}
 	if u.tab == idMasterPhoto {
 		u.paintProof(dc)
 		return
