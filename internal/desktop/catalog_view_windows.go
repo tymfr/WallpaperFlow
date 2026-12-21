@@ -5,7 +5,6 @@ import (
 	"math"
 	"os"
 	"runtime"
-	"slices"
 	"syscall"
 	"time"
 	"unsafe"
@@ -108,21 +107,7 @@ func fullScreenAt(p point) rect {
 
 func viewPhoto(path string) error { return photoSequence([]string{path}, 0).open(catFullScreen(), nil) }
 func viewPhotoAt(path string, bounds rect) error {
-	var paths []string
-	for i := range displays.screens {
-		if p := flowPath(i); p != "" && !slices.Contains(paths, p) {
-			paths = append(paths, p)
-		}
-	}
-	if !slices.Contains(paths, path) {
-		paths = append(paths, path)
-	}
-	for _, p := range flow.labels {
-		if p != "" && !slices.Contains(paths, p) {
-			paths = append(paths, p)
-		}
-	}
-	return photoSequence(paths, slices.Index(paths, path)).open(bounds, nil)
+	return homeSequence(path, flowSlot()).open(bounds, nil)
 }
 func showPhotoViewer() {
 	catViewer.rating.reveal(catViewer.window)
@@ -346,8 +331,10 @@ func catalogViewerProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return 1
 	case 0x100:
 		switch w {
-		case 27:
-			requestViewerExit(hwnd)
+		case 27, vkFullscreen:
+			if w != vkFullscreen || l&(1<<30) == 0 {
+				requestViewerExit(hwnd)
+			}
 		case 0x6a:
 			catViewer.frame.notice = ""
 			v.reset(v.w, v.h)

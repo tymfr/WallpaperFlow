@@ -144,7 +144,7 @@ func runPanel(mode string) error {
 	if err := register(edgeClass, edgeProc, 0); err != nil {
 		return err
 	}
-	const style = 0x02CE0000 // Clip children when repainting the background.
+	const style = 0x02CF0000 // WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN
 	r := rect{Right: panelW, Bottom: panelH}
 	user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), style, 0)
 	const wsExAppWindow = 0x00040000
@@ -432,7 +432,7 @@ func command(id uintptr) error {
 	}
 	if needsSetup && !privateMode() {
 		switch id {
-		case idStart, idAIStudio, idFlowAdd, idSave, idNext, idPrev, idPeek, idPreview, idInstall, idBrowse, idDifferent, idIndependent, idAdvanced, idAuto,
+		case idStart, idAIStudio, idHomeFullscreen, idFlowAdd, idSave, idNext, idPrev, idPeek, idPreview, idInstall, idBrowse, idDifferent, idIndependent, idAdvanced, idAuto,
 			idFlowLibrary, idLibrary, idCurate, idMini, idDisplaySettings, idPickStar, idFavorites, idHistory, idDedup, idAlbums:
 
 			return openHub(idWelcome)

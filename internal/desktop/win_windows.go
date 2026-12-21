@@ -109,7 +109,7 @@ func loop() {
 			return
 		}
 		if mainWindow != 0 {
-			if cullingMessage(msg) || quickSearchMessage(msg) {
+			if fullscreenMessage(msg) || cullingMessage(msg) || quickSearchMessage(msg) {
 				continue
 			}
 			dialog := mainWindow

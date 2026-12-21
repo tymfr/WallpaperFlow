@@ -237,6 +237,8 @@ func flowCommand(id uintptr) (bool, error) {
 		return true, nil
 	}
 	switch id {
+	case idHomeFullscreen:
+		return true, openHomeFullscreen()
 	case idFlowAdd:
 		if !privateMode() {
 			return true, browseFolder()

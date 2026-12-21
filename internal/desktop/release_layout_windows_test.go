@@ -103,7 +103,7 @@ func TestReleaseDisplayLayout(t *testing.T) {
 						edge := r.Left + 184
 						// Page arrows, monitor tabs and actions must have disjoint hit regions.
 						var header []rect
-						for _, id := range []uintptr{idDeskScreen, idDeskScreen + 1, idDeskScreen + 2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idAskLibrary, idFlowAdd, idFlowTheme, idMini, idHide} {
+						for _, id := range []uintptr{idDeskScreen, idDeskScreen + 1, idDeskScreen + 2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idAskLibrary, idFlowAdd, idFlowTheme, idHomeFullscreen, idMini, idHide} {
 							c := controlID(id)
 							if !layoutButtonShown(c) {
 								continue

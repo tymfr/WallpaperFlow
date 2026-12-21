@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='全新首页、智能分类、个性化学习、轮换洞察、摄影诊断与归档助手。'
+ [string]$Notes='主窗口支持最大化。首页按 F11 全屏看图，左右键连续翻图，Esc 返回。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

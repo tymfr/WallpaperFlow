@@ -29,19 +29,19 @@ var playerKeys = []playerButton{
 }
 
 var mini struct {
-	expanded, popup bool
-	floatingAnchor  rect
-	changeAt        time.Time
-	actions         [2]uintptr
-	active          bool
-	full, last      rect
-	style           uintptr
-	normalControls  map[uintptr]rect
-	hot             uintptr
-	tooltip         uintptr
-	tips            map[uintptr]*uint16
-	skin            art.PlayerSkin
-	pixels          map[playerDrawing][]uint32
+	expanded, popup, maximized bool
+	floatingAnchor             rect
+	changeAt                   time.Time
+	actions                    [2]uintptr
+	active                     bool
+	full, last                 rect
+	style                      uintptr
+	normalControls             map[uintptr]rect
+	hot                        uintptr
+	tooltip                    uintptr
+	tips                       map[uintptr]*uint16
+	skin                       art.PlayerSkin
+	pixels                     map[playerDrawing][]uint32
 }
 
 func windowBounds(h uintptr) rect {
@@ -112,6 +112,12 @@ func setMiniMode(active bool) {
 	if iconic, _, _ := user.NewProc("IsIconic").Call(mainWindow); iconic != 0 {
 		user.NewProc("ShowWindow").Call(mainWindow, 9)
 	}
+	if active {
+		mini.maximized = homeMaximized()
+		if mini.maximized {
+			user.NewProc("ShowWindow").Call(mainWindow, 9)
+		}
+	}
 	wasVisible, _, _ := user.NewProc("IsWindowVisible").Call(mainWindow)
 	r := windowBounds(mainWindow)
 	center := point{(r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2}
@@ -154,7 +160,12 @@ func setMiniMode(active bool) {
 		}
 	}
 	applyPlayerLayout(active, fitWindow(r, work))
-	user.NewProc("ShowWindow").Call(mainWindow, 5)
+	show := uintptr(5)
+	if !active && mini.maximized {
+		show = 3
+		mini.maximized = false
+	}
+	user.NewProc("ShowWindow").Call(mainWindow, show)
 	user.NewProc("SetForegroundWindow").Call(mainWindow)
 	user.NewProc("SetFocus").Call(mainWindow)
 	refreshPanel()

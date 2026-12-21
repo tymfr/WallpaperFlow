@@ -6,12 +6,9 @@ import (
 	"unsafe"
 )
 
-// Keep the decoded wallpaper and blur buffers bounded even on multi-4K setups.
+// Let Windows choose the maximum size for the current monitor.
 // The rail and font metrics use logical px. Extra space goes to the photos.
 var board = rect{Right: panelW, Bottom: panelH}
-
-const homeMaxWidth = 1920
-const homeMaxHeight = 1200
 
 var setupBounds map[uintptr]rect
 
@@ -20,12 +17,12 @@ func homeClient() rect {
 	if mainWindow != 0 {
 		user.NewProc("GetClientRect").Call(mainWindow, uintptr(unsafe.Pointer(&c)))
 	}
-	c.Right = max(panelW, min(c.Right, homeMaxWidth))
-	c.Bottom = max(panelH, min(c.Bottom, homeMaxHeight))
+	c.Right = max(panelW, c.Right)
+	c.Bottom = max(panelH, c.Bottom)
 	return c
 }
 func homeResize(msg uint32, w, l uintptr) bool {
-	if mini.active || flow.focus || mainWindow == 0 {
+	if mini.active || mainWindow == 0 {
 		return false
 	}
 	if msg == 0x24 && l != 0 { // WM_GETMINMAXINFO, include the current non-client frame.
@@ -37,12 +34,17 @@ func homeResize(msg uint32, w, l uintptr) bool {
 		user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&size)), style, 0)
 		m := *(**[5]point)(unsafe.Pointer(&l))
 		m[3] = point{size.Right - size.Left, size.Bottom - size.Top}
-		m[4] = point{m[3].X + homeMaxWidth - panelW, m[3].Y + homeMaxHeight - panelH}
 		return true
 	}
 	if msg == wmSize && w != 1 && font != 0 && controlID(idOverview) != 0 {
 		if next := homeClient(); next != board {
 			board = next
+			if flow.focus {
+				moveHome(idFlowFocus, board.Right-60, 20, 40, 40)
+				immersiveTools(true)
+				user.NewProc("InvalidateRect").Call(mainWindow, 0, 0)
+				return false
+			}
 			layoutHome()
 			desk.count = 0
 			layoutMonitors()

@@ -81,7 +81,7 @@ func TestHomeResizeNative(t *testing.T) {
 			boxes = append(boxes, r)
 		}
 	}
-	for _, sz := range []point{{1260, 824}, {1920, 1200}, {960, 650}} {
+	for _, sz := range []point{{1260, 824}, {1920, 1200}, {2560, 1440}, {3840, 2160}, {1080, 1920}, {960, 650}} {
 		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, uintptr(sz.X), uintptr(sz.Y), 2|4|swpNoActivate)
 		if board.Right != sz.X || board.Bottom != sz.Y {
 			t.Fatal("resize", sz, board)
@@ -89,7 +89,7 @@ func TestHomeResizeNative(t *testing.T) {
 		for _, compact := range []bool{true, false} {
 			appearance.CompactRail = compact
 			showDeskPage(false)
-			check(idAskLibrary, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowLock, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
+			check(idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowLock, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
 			showDeskPage(true)
 			check(idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide)
 			if flowControlRect(folderList).Left <= railWidth() {

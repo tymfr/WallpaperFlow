@@ -168,7 +168,9 @@ func showPanel() {
 		setMiniMode(false)
 		checkpoint()
 	}
-	user.NewProc("ShowWindow").Call(mainWindow, 9)
+	if !homeMaximized() {
+		user.NewProc("ShowWindow").Call(mainWindow, 9)
+	}
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(mainWindow); visible == 0 {
 		user.NewProc("ShowWindow").Call(mainWindow, 5)
 	}

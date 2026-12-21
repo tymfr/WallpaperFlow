@@ -1,5 +1,12 @@
 # 拾景 5.9 · 体验指南
 
+## 最大化和全屏浏览
+
+- 想保留双屏同览和控制区，点标题栏的最大化按钮，或双击标题栏。再次双击可还原。
+- 想专心看单张照片，先选中显示器，再按 F11，或点首页右上方迷你视图旁的全屏按钮。也可从「桌面 → 全屏浏览」进入。双击预览图片可直接打开带工具的全屏查看器。
+- 按左右方向键或 Page Up / Page Down 连续翻图，滚轮缩放，放大后可拖动。按 M 切换欣赏模式，按 Esc 或 F11 返回。
+- 打开时保留当前照片，后续从所选屏幕的预览和轮换列表中取图。切换来源后请重新进入。手动翻页不会推进壁纸队列，定时轮换仍按原有设置运行。
+
 ## 先找到一张想用的照片
 
 拉动主窗口边缘可以调整大小。标题区调色板提供极夜黑、月光白、极光玻璃、墨韵、暮色和随景而变。选中显示器，在图片上方核对轮换来源和匹配数量。想扩大范围时点「切回目录」。有单屏相册时，进入「桌面 → 整组历史」检查对应屏幕的绑定。
@@ -48,6 +55,8 @@
 使用「首页 → 产品维护」管理资源、诊断和索引快照。升级前单独保存原片。密码备份、偏好迁移与索引快照用途不同。更新时请参考[发布校验](release.md)。程序不要求注册，网络权限由隐私中心控制。
 
 ## English
+
+Maximize the main window to keep all controls visible. On Home, select a display and press F11 for full-screen browsing. Use Left/Right or Page Up/Page Down, scroll to zoom, and press Esc or F11 to return. Browsing does not consume the wallpaper queue.
 
 Resize the home window by its edges. The palette opens themes. Review the source and matching count above the image. Use the [smart library](intelligence-59.md) to preview a rule before saving or playing an album. See [rotation and displays](wall-lab-59.md) for per-monitor overrides.
 

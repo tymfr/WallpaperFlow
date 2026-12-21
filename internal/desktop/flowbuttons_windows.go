@@ -8,7 +8,7 @@ import (
 
 func flowIconOnly(id uintptr) bool {
 	switch id {
-	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idFlowTheme, idAppearance, idMini, idHide:
+	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idHomeFullscreen, idFlowTheme, idAppearance, idMini, idHide:
 		return true
 	}
 	return false
@@ -170,7 +170,7 @@ func flowTransport(d drawItem) {
 			flowWake()
 		}
 	case idFlowFocus:
-		glyph = "\ue740"
+		glyph = "\ue7b3"
 		if flow.focus {
 			glyph = "\ue73f"
 		}
@@ -199,7 +199,11 @@ func drawFlowButton(d drawItem) bool {
 		fill := glassSurface(d, white, 155)
 		box(dc, r, fill, edge, 19)
 		label(dc, rect{7, 0, 41, r.Bottom}, "\ue721", desk.symbol, flowInk(), 1)
-		label(dc, rect{46, 0, r.Right - 46, r.Bottom}, tr("搜索照片或描述画面"), smallFont, glassText(), 0x8000)
+		hint := "搜索照片或描述画面"
+		if r.Right < 212 {
+			hint = "搜索照片"
+		}
+		label(dc, rect{46, 0, r.Right - 46, r.Bottom}, tr(hint), smallFont, glassText(), 0x8000)
 		label(dc, rect{r.Right - 44, 0, r.Right - 7, r.Bottom}, "\ue72a", desk.symbol, flowInk(), 1)
 		if d.State&0x210 == 0x10 {
 			flowFocusRing(dc, r)
@@ -260,6 +264,19 @@ func drawFlowButton(d drawItem) bool {
 		for i, c := range []uintptr{flowAccent(), 0xf9b97a, 0x8d8fea, 0x6ed7b8} {
 			x, y := int32(10+i%2*11), int32(9+i/2*11)
 			box(dc, rect{x, y, x + 9, y + 9}, c, flowMix(c, glassText(), 35), 5)
+		}
+	case id == idHomeFullscreen:
+		glassButtonBase(d, bg)
+		fg := flowInk()
+		if hot {
+			box(dc, r, flowWash(), fg, 15)
+		}
+		icon := r
+		icon.Right = 40
+		label(dc, icon, "\ue740", desk.symbol, fg, 1)
+		if r.Right > 40 {
+			r.Left = 38
+			label(dc, r, tr("全屏 F11"), smallFont, fg, 1)
 		}
 	case id == idMini || id == idHide || id == idFlowTheme:
 		glyph := "\ue706"

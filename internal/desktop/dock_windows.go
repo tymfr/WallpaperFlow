@@ -250,6 +250,9 @@ func (d *edgeDock) finishMove() {
 		return
 	}
 	d.detach()
+	if homeMaximized() {
+		return
+	}
 	p, ok := cursorPoint()
 	if !ok {
 		return

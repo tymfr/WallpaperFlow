@@ -186,6 +186,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	home(idAskLibrary, "用一句话找图", 415, 14, 226, 38)
 	home(idFlowAdd, "添加照片", 685, 14, 112, 38)
 	home(idAppearance, "外观与语言", 761, 14, 38, 38)
+	home(idHomeFullscreen, "全屏浏览    F11", 805, 14, 40, 38)
 	home(idFlowTheme, "切换明暗主题", 805, 14, 38, 38)
 	home(idFlowLock, "锁定此屏", 445, 366, 40, 44)
 	prevBtn = home(idPrev, "上一张", 491, 366, 40, 44)

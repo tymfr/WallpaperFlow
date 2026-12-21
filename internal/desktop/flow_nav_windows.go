@@ -47,7 +47,7 @@ type navItem struct {
 }
 
 var navGroups = [][]navItem{
-	{{idOverview, "桌面总览"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
+	{{idOverview, "桌面总览"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
 	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
 	{{idLibrary, "我的图库"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
 	{{idAIStudio, "AI 工作台"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
@@ -72,12 +72,17 @@ func layoutHome() {
 	hero.Bottom = board.Bottom - 170 - min(int32(42), (board.Bottom-panelH)/6)
 	positionSettings()
 	moveHome(idRailToggle, 12, board.Bottom-49, 42, 40)
-	moveHome(idFlowAdd, hero.Right-299, 15, 115, 38)
-	moveHome(idAppearance, hero.Right-175, 15, 40, 38)
-	moveHome(idFlowTheme, hero.Right-131, 15, 40, 38)
+	extra := int32(44)
+	if hero.Right-hero.Left >= 860 {
+		extra = 122
+	}
+	moveHome(idHomeFullscreen, hero.Right-86-extra, 15, extra-4, 38)
+	moveHome(idFlowAdd, hero.Right-299-extra, 15, 115, 38)
+	moveHome(idAppearance, hero.Right-175-extra, 15, 40, 38)
+	moveHome(idFlowTheme, hero.Right-131-extra, 15, 40, 38)
 	moveHome(idMini, hero.Right-86, 15, 40, 38)
 	moveHome(idHide, hero.Right-40, 15, 40, 38)
-	moveHome(idAskLibrary, hero.Left+174, 15, hero.Right-hero.Left-488, 38)
+	moveHome(idAskLibrary, hero.Left+174, 15, hero.Right-hero.Left-488-extra, 38)
 	moveHome(idPickStar, hero.Right-103, hero.Top+12, 40, 40)
 	moveHome(idFlowFocus, hero.Right-56, hero.Top+12, 40, 40)
 	for i, n := range deskLinks {
