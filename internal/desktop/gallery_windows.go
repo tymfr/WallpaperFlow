@@ -361,6 +361,23 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 		}
 	}
 	if len(positions) > 0 {
+		// Sorting compact keys avoids shuffling hundreds of bytes per tile
+		// and re-extracting the same base name on every comparison.
+		if order == 1 {
+			type namedPosition struct {
+				name string
+				pos  int
+			}
+			keys := make([]namedPosition, len(positions))
+			for i, n := range positions {
+				keys[i] = namedPosition{filepath.Base(items[n].Path), n}
+			}
+			slices.SortStableFunc(keys, func(a, b namedPosition) int { return strings.Compare(a.name, b.name) })
+			for i, k := range keys {
+				positions[i] = k.pos
+			}
+			order = -1
+		}
 		result = make([]tile, len(positions))
 		for i, index := range positions {
 			result[i] = tile{items[index], nil, -1}
@@ -375,7 +392,7 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 	if order == 12 {
 		return gallerySeries(result)
 	}
-	if order != 0 {
+	if order > 0 {
 		var matches map[string]int
 		if order == 11 {
 			matches = make(map[string]int, len(result))

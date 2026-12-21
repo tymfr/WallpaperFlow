@@ -31,7 +31,7 @@ try{
   [Environment]::SetEnvironmentVariable($k,$envValues[$k],'Process')
  }
  $exe=Join-Path $work 'ReleaseCheck.test.exe'
- go vet -tags releasecheck .
+ go vet -tags releasecheck ./internal/desktop
  if($LASTEXITCODE -ne 0){throw 'Release gate static checks failed'}
  go test -c -tags releasecheck -trimpath -ldflags '-s -w' -o $exe ./internal/desktop
  if($LASTEXITCODE -ne 0){throw 'Release gate compilation failed'}

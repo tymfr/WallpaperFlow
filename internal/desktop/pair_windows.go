@@ -90,6 +90,38 @@ func smartPairScore(mode, slot int, first, item *catalogRow) int {
 			return 0
 		}
 		return (subject*2 + min(100, int(distance*340))) / 3
+	case pairPalette + 1:
+		temperature := func(s string) float64 {
+			var r, b int
+			if len(s) != 7 || s[0] != '#' {
+				return 0
+			}
+			for _, i := range []int{1, 2, 5, 6} {
+				ch := s[i]
+				var n int
+				switch {
+				case ch >= '0' && ch <= '9':
+					n = int(ch - '0')
+				case ch >= 'a' && ch <= 'f':
+					n = int(ch-'a') + 10
+				case ch >= 'A' && ch <= 'F':
+					n = int(ch-'A') + 10
+				default:
+					return 0
+				}
+				if i < 3 {
+					r = r*16 + n
+				} else {
+					b = b*16 + n
+				}
+			}
+			return float64(r - b)
+		}
+		a, b := temperature(first.Dominant), temperature(item.Dominant)
+		if a*b >= 0 {
+			return 0
+		}
+		return min(100, int(45+math.Abs(a-b)*.16))
 	case pairHarmony, pairPalette:
 		if color == 0 {
 			return 0

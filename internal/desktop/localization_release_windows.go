@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"5.9.0", []string{"全新首页与智能分类，支持用一句话找图。", "新增个性化学习、轮换洞察、整组历史和那年今日。", "摄影诊断支持对比试调，归档助手支持本地规则扩展。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"4.5.0", []string{"私人审美与摄影导师，提供探索和复拍建议。", "新增影像资产、离线图库与个性化桌面空间。", "GitHub 更新增加发布清单签名验证。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"3.9.0", []string{"在轮换管理中查看覆盖进度，调整选图策略。", "全屏按 M 欣赏照片与拍摄参数，支持极光玻璃主题。", "新增视觉中心和专业选片，按组比较并复核作品。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"3.5.0", []string{"新增摄影研习室，查看构图、光影、器材和 EXIF。", "对比收藏与图库，生成每日练习、复拍建议和摄影笔记。", "支持本地摄影问答和可选的离线视觉模型。", "在此离线查看更新历史，无需下载额外组件。"}},

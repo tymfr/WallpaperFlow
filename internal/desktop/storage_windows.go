@@ -84,6 +84,7 @@ type savedQueue struct {
 	Locks            map[int]string
 }
 type playbackState struct {
+	Visits                       []wallVisit `json:",omitempty"`
 	Dirs, Monitors               []string
 	Mirror, Shared, Paused, Mini bool
 	Docked                       bool
@@ -114,6 +115,7 @@ func sessionID() string {
 }
 func stateSnapshot() playbackState {
 	s := playbackState{Dirs: activeDirs(), Monitors: screenIDs(), Mirror: mirrorMode(), Shared: current.SharedDesktops, Paused: paused, Desktops: map[string]savedQueue{}, Mini: mini.active || restoreMini, MiniBounds: mini.last, FullBounds: mini.full}
+	s.Visits = visitSnapshot(labTimeline)
 	s.Docked = dock.tab != 0
 	s.Edge = dock.side
 	if configOnly {
@@ -210,6 +212,7 @@ func (s playbackState) playlists(dirs []string, count int) map[string]*playlist 
 }
 
 func restoreSession(s playbackState) {
+	labTimeline = visitSnapshot(s.Visits)
 	mini.last = s.MiniBounds
 	if mini.last.Right != 0 {
 		w, h := miniDimensions()

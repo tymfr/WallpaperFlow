@@ -250,6 +250,7 @@ func afterChange(previous photoSet) {
 	if !services {
 		return
 	}
+	recordWallVisit()
 	if wall != nil && rotationEnabled() && !privateMode() {
 		wall.commitRotation(previous)
 	}
@@ -306,7 +307,7 @@ func syncPlaybackCatalog(sourceChanged bool) {
 		return
 	}
 	catalogVersion = version
-	items := catalogPlayRefs(albumSharedMode())
+	items := catalogPlayRefs(albumSharedMode() || hasScreenAlbums())
 	dirs := activeDirs()
 	latest := make(map[string]bool, len(items))
 	for _, item := range items {

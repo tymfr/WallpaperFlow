@@ -344,7 +344,10 @@ func (s *renderService) preparePanorama(j renderJob) (photoSet, error) {
 		}
 	}
 	for i, m := range j.screens {
-		key := sha256.Sum256([]byte(fmt.Sprintf("span-v5|%v|%s|%d|%d|%v|%v|%d|%v|%t", work, path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout, j.opt.Portrait)))
+		key := sha256.Sum256([]byte(fmt.Sprintf("span-v6|%v|%s|%d|%d|%v|%v|%d|%v|%t", struct {
+			Area  []subjectBox
+			Icons int32
+		}{work, labIcons.Load()}, path, info.ModTime().UnixNano(), info.Size(), all, m.bounds, j.opt.Brightness, layout, j.opt.Portrait)))
 		name := filepath.Join(s.dir, fmt.Sprintf("wall-%x.jpg", key[:16]))
 		if stat, e := os.Stat(name); e == nil && stat.Mode().IsRegular() && stat.Size() > 0 {
 			out[i] = name
@@ -412,7 +415,7 @@ func (s *renderService) prepareFile(path string, size renderSize, opt RenderOpti
 	var safe subjectBox
 	if opt.Mode == "subject" && len(screens) > 0 {
 		safe = monitorSubjectArea(screens[0])
-		mode += fmt.Sprint("work-v1", safe)
+		mode += fmt.Sprint("work-v2", safe, labIcons.Load())
 	}
 	if frame.Mode != "" {
 		mode = fmt.Sprintf("custom|%v", frame)

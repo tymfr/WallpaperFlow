@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增私人审美、摄影导师、影像资产、离线图库和桌面空间。'
+ [string]$Notes='全新首页、智能分类、个性化学习、轮换洞察、摄影诊断与归档助手。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -55,7 +55,7 @@ try {
  $docs=@(
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
-  'home-39.png','culling-39.png','rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
+  'home-59.png','proof-59.png','intelligence-59.md','wall-lab-59.md','experience-59.md','home-39.png','culling-39.png','rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',
   'curation.png','albums.png','duplicates.png','jobs.png','jobs-new.png','media.png'
  )
  $files=@('PhotoRotator.exe','PhotoRotator.scr')

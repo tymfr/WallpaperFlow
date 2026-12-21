@@ -89,13 +89,20 @@ func albumsRecordPlayback(previous, current photoSet, manual bool) {
 		if _, remains := next[key]; !ok || remains || r == nil {
 			continue
 		}
+		// Keep per-image time-band feedback separate from the reversible category model.
+		adaptiveActive := adaptiveDwell(r, manual, now.Sub(started))
+		if adaptiveActive && (!manual || adaptiveModel().Paused || !adaptiveUsable(r)) {
+			continue
+		}
 		old := r.Feedback
 		if !manual && now.Sub(started) < 15*time.Second {
 			continue
 		}
 		updateFeedback(r, started, now.Sub(started))
 		if old != r.Feedback {
-			aiLearn(r.AutoTags, r.Feedback[started.Hour()/6]-old[started.Hour()/6])
+			if !adaptiveActive {
+				aiLearn(r.AutoTags, r.Feedback[started.Hour()/6]-old[started.Hour()/6])
+			}
 			if err := c.db.save(r); err != nil {
 				c.lastError = err
 			}

@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -66,13 +67,26 @@ func moveHome(id uintptr, x, y, w, h int32) {
 }
 func layoutHome() {
 	hero.Left = railWidth() + 17
+	hero.Right = board.Right - 21
+	hero.Top = 112
+	hero.Bottom = board.Bottom - 170 - min(int32(42), (board.Bottom-panelH)/6)
+	positionSettings()
+	moveHome(idRailToggle, 12, board.Bottom-49, 42, 40)
+	moveHome(idFlowAdd, hero.Right-299, 15, 115, 38)
+	moveHome(idAppearance, hero.Right-175, 15, 40, 38)
+	moveHome(idFlowTheme, hero.Right-131, 15, 40, 38)
+	moveHome(idMini, hero.Right-86, 15, 40, 38)
+	moveHome(idHide, hero.Right-40, 15, 40, 38)
+	moveHome(idAskLibrary, hero.Left+174, 15, hero.Right-hero.Left-488, 38)
+	moveHome(idPickStar, hero.Right-103, hero.Top+12, 40, 40)
+	moveHome(idFlowFocus, hero.Right-56, hero.Top+12, 40, 40)
 	for i, n := range deskLinks {
-		x, y, width := int32(12), int32(74+42*i), int32(160)
+		x, y, width := int32(12), int32(78+43*i), int32(160)
 		primary := i < len(navGroups)
 		if primary {
 			width -= 34
 		} else {
-			y += 43
+			y += 40
 		}
 		if appearance.CompactRail {
 			x, width = 10, 48
@@ -80,7 +94,7 @@ func layoutHome() {
 		moveHome(n.id, x, y, width, 40)
 		deskShow(controlID(n.id), true)
 		if primary {
-			id := idNavGroup + uintptr(i)
+			id := idNavGroup + uintptr(homeGroups[i])
 			moveHome(id, 138, y, 34, 40)
 			deskShow(controlID(id), !appearance.CompactRail)
 		}
@@ -92,33 +106,34 @@ func layoutHome() {
 	}
 	flowSetCaption(idRailToggle, tr(title))
 	width := hero.Right - hero.Left
-	moveHome(idRotationSource, hero.Left, 59, width-137, 37)
-	moveHome(idSourceAction, hero.Right-127, 59, 127, 37)
+	moveHome(idRotationSource, hero.Left, 64, width-137, 37)
+	moveHome(idSourceAction, hero.Right-127, 64, 127, 37)
 	for i := range flowQueueSize {
 		a, b := int32(i)*(width+12)/flowQueueSize, int32(i+1)*(width+12)/flowQueueSize
-		moveHome(idFlowTile+uintptr(i), hero.Left+a, 528, b-a-12, 72)
+		moveHome(idFlowTile+uintptr(i), hero.Left+a, hero.Bottom+44, b-a-12, board.Bottom-hero.Bottom-100)
 	}
 	for i, shortcut := range homeShortcuts {
 		id := shortcut.id
 		a, b := int32(i)*(width+12)/6, int32(i+1)*(width+12)/6
-		moveHome(id, hero.Left+a, 606, b-a-12, 38)
+		moveHome(id, hero.Left+a, board.Bottom-47, b-a-12, 38)
 	}
 	for _, id := range []uintptr{idJournalCover, idPairNext} {
-		moveHome(id, 702, 490, 105, 32)
+		moveHome(id, hero.Right-237, hero.Bottom+6, 105, 32)
 	}
 	for _, id := range []uintptr{idFlowLibrary, idPairSettings} {
-		moveHome(id, 815, 490, 122, 32)
+		moveHome(id, hero.Right-124, hero.Bottom+6, 122, 32)
 	}
 	layoutTransport()
 }
 func layoutTransport() {
-	dx := (hero.Left - 201) / 2
+	dx := homeCenter() - 569
+	dy := hero.Bottom - 481
 	for i, id := range []uintptr{idFlowLock, idPrev, idStart, idNext, idPeek} {
 		if id == idStart {
-			moveHome(id, 542+dx, 403, 54, 54)
+			moveHome(id, 542+dx, 403+dy, 54, 54)
 			continue
 		}
-		moveHome(id, []int32{445, 491, 0, 607, 653}[i]+dx, 408, 40, 44)
+		moveHome(id, []int32{445, 491, 0, 607, 653}[i]+dx, 408+dy, 40, 44)
 	}
 }
 func layoutPairActions() {
@@ -138,10 +153,10 @@ func paintRail(dc uintptr) {
 		drawBrand(dc, 19, 23)
 		label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
 		label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
-		label(dc, rect{26, 370, 170, 403}, tr("常用工具"), smallFont, glassText(), 0)
-		label(dc, rect{61, 601, 175, 641}, "v"+productVersion, smallFont, glassText(), 0)
+		label(dc, rect{26, 383, 170, 416}, tr("常用工具"), smallFont, glassText(), 0)
+		label(dc, rect{61, board.Bottom - 49, 175, board.Bottom - 9}, "v"+productVersion, smallFont, glassText(), 0)
 	}
-	for _, y := range []int32{366, 596} {
+	for _, y := range []int32{380, board.Bottom - 58} {
 		box(dc, rect{17, y, railWidth() - 17, y + 1}, glassLine(), glassLine(), 0)
 	}
 }
@@ -164,6 +179,17 @@ func drawNavButton(d drawItem) bool {
 	return true
 }
 
+func homeMenu(group int) []navItem {
+	items := slices.Clone(navGroups[group])
+	if group == 5 {
+		items = append([]navItem{{idOverview, "首页"}, {idHelp, "帮助与关于"}, {0, ""}}, items...)
+	}
+	if extra := v5NavItems(group); len(extra) > 0 {
+		items = append(items, navItem{})
+		items = append(items, extra...)
+	}
+	return items
+}
 func navPopup(button uintptr, items []navItem, checked map[uintptr]bool) uintptr {
 	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
@@ -258,7 +284,7 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openQuickSearch()
 	}
 	if id >= idNavGroup && id < idNavGroup+uintptr(len(navGroups)) {
-		if picked := navPopup(id, navGroups[id-idNavGroup], nil); picked != 0 {
+		if picked := navPopup(id, homeMenu(int(id-idNavGroup)), nil); picked != 0 {
 			return true, command(picked)
 		}
 		return true, nil
@@ -376,7 +402,7 @@ func hideDeckIfIdle() {
 	setDeckHidden(true)
 }
 func init() {
-	for zh, en := range map[string]string{"沉浸 · 跟随壁纸": "Immersive · wallpaper", "极简": "Minimal", "常用工具": "Quick access", "折叠导航": "Collapse sidebar", "展开导航": "Expand sidebar", "桌面": "Desktop", "发现": "Discover", "图库": "Library", "工具": "Tools", "设置": "Settings", "播放或暂停": "Play or pause", "审美学习": "Taste learning"} {
+	for zh, en := range map[string]string{"首页": "Home", "摄影": "Photography", "AI 中心": "AI center", "早上好": "Morning", "下午好": "Afternoon", "晚上好": "Evening", "搜索照片或描述画面": "Find by description", "沉浸 · 跟随壁纸": "Immersive · wallpaper", "极简": "Minimal", "常用工具": "Quick access", "折叠导航": "Collapse sidebar", "展开导航": "Expand sidebar", "桌面": "Desktop", "发现": "Discover", "图库": "Library", "工具": "Tools", "设置": "Settings", "播放或暂停": "Play or pause", "审美学习": "Taste learning"} {
 		english[zh] = en
 	}
 }

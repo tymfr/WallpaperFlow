@@ -93,6 +93,9 @@ func albumPlayingName() string {
 // Dedicated feeds may overlap the base library. Keep those paths in the
 // shared working queue, then enforce album membership per shared display.
 func albumSlotAllows(slot int, path string) bool {
+	if a := screenAlbum(slot); a != "" {
+		return labFeeds[a][catKey(path)]
+	}
 	if !albumSharedMode() || playbackAlbum.fallback || albumDedicated(slot) != "" {
 		return true
 	}
@@ -102,7 +105,7 @@ func albumQueueAllows(item CatalogItem) bool {
 	if !albumSharedMode() || playbackAlbum.fallback {
 		return true
 	}
-	if playbackAlbum.matches[catKey(item.Path)] {
+	if playbackAlbum.matches[catKey(item.Path)] || screenQueued(item.Path) {
 		return true
 	}
 	if customDisplays() {
@@ -140,6 +143,9 @@ func albumMatchItems(items []CatalogItem) {
 }
 
 func albumQueue(paths []string) []string {
+	if hasScreenAlbums() {
+		refreshScreenAlbums(catalogItems())
+	}
 	if !albumSharedMode() || len(paths) == 0 {
 		return paths
 	}
@@ -176,6 +182,9 @@ func albumQueue(paths []string) []string {
 	return out
 }
 func albumPrepare(items []CatalogItem) {
+	if hasScreenAlbums() {
+		refreshScreenAlbums(items)
+	}
 	if !albumSharedMode() {
 		return
 	}
@@ -186,7 +195,7 @@ func albumPrepare(items []CatalogItem) {
 	albumReconcile()
 }
 func albumReconcile() {
-	if !albumSharedMode() {
+	if !albumSharedMode() && !hasScreenAlbums() {
 		return
 	}
 	for _, p := range allLists() {
@@ -205,6 +214,7 @@ func albumReconcile() {
 	}
 }
 func albumCalendarTick() {
+	pollScreenAlbums()
 	if !albumSharedMode() || privateMode() || playbackAlbum.source.Query == "" || playbackAlbum.day == time.Now().YearDay() {
 		return
 	}

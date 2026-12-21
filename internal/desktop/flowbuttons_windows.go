@@ -8,7 +8,7 @@ import (
 
 func flowIconOnly(id uintptr) bool {
 	switch id {
-	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idFlowTheme, idMini, idHide:
+	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idFlowTheme, idAppearance, idMini, idHide:
 		return true
 	}
 	return false
@@ -63,35 +63,13 @@ func flowTransport(d drawItem) {
 	if w <= 0 || h <= 0 || w*h > 10000 {
 		return
 	}
-	p := make([]byte, w*h*4)
-	for i := 0; i < len(p); i += 4 {
-		p[i], p[i+1], p[i+2] = 56, 38, 24
-	}
-	for i, area := range flowPanels() {
-		c := &desk.previews[i]
-		src := c.pixels
-		if len(c.old) > 0 {
-			src = c.blend
-			if len(src) == 0 {
-				src = c.old
-			}
-		}
-		if len(src) == 0 || privateMode() || c.w != area.Right-area.Left || c.h != area.Bottom-area.Top {
-			continue
-		}
-		x0, x1 := max(r.Left, area.Left), min(r.Right, area.Right)
-		if x0 >= x1 {
-			continue
-		}
-		for y := max(r.Top, area.Top); y < min(r.Bottom, area.Bottom); y++ {
-			k := 4 * ((y-area.Top)*c.w + x0 - area.Left)
-			j := 4 * ((y-r.Top)*int32(w) + x0 - r.Left)
-			copy(p[j:j+(x1-x0)*4], src[k:k+(x1-x0)*4])
-		}
-	}
 	accent := flowAccent()
+	var p []byte
 	if !flow.focus && id != idFlowFocus && id != idPickStar {
+		p = make([]byte, w*h*4)
 		deckSurface(p, r)
+	} else {
+		p = homeOverlay(r)
 	}
 	hot := flowHot(d)
 	fill, fg := uintptr(0x0b1c30), uintptr(0xf4f7ff)
@@ -212,6 +190,20 @@ func drawFlowButton(d drawItem) bool {
 		defer flowFocusRing(dc, r)
 	}
 	switch {
+	case id == idAskLibrary:
+		glassButtonBase(d, bg)
+		edge := glassLine()
+		if hot {
+			edge = flowInk()
+		}
+		fill := glassSurface(d, white, 155)
+		box(dc, r, fill, edge, 19)
+		label(dc, rect{7, 0, 41, r.Bottom}, "\ue721", desk.symbol, flowInk(), 1)
+		label(dc, rect{46, 0, r.Right - 46, r.Bottom}, tr("搜索照片或描述画面"), smallFont, glassText(), 0x8000)
+		label(dc, rect{r.Right - 44, 0, r.Right - 7, r.Bottom}, "\ue72a", desk.symbol, flowInk(), 1)
+		if d.State&0x210 == 0x10 {
+			flowFocusRing(dc, r)
+		}
 	case id == idRotationSource || id == idSourceAction:
 		drawSourceButton(d)
 	case id == idJournalCover:
@@ -244,24 +236,31 @@ func drawFlowButton(d drawItem) bool {
 			}
 			label(dc, rect{7, 7, 33, 33}, "\ue768", desk.symbol, 0x0a1c2c, 1)
 		}
-	case id == idFlowPair || id >= idDeskScreen && id < idDeskScreen+3:
+	case id == idFlowPair || id >= idDeskScreen && id < idDeskScreen+3 || id == idPrevScreen || id == idMoreScreen:
 		selected := id == idFlowPair && flow.pair || !flow.pair && id == idDeskScreen+uintptr(desk.selected-desk.offset)
-		fill, fg := uintptr(bg), glassText()
+		rPhoto := flowControlRect(d.Window)
+		flowBlit(dc, 0, 0, r.Right, r.Bottom, homeOverlay(rPhoto))
+		fill, fg, edge := uintptr(0x142535), uintptr(0xf5fbff), uintptr(0x395367)
 		if selected || hot {
-			fill = flowWash()
-			fg = flowInk()
+			fill = flowAccent()
+			fg = 0x0c192b
+			edge = fill
 		}
-		glassButtonBase(d, bg)
-		if selected || hot {
-			fill = glassSurface(d, fill, 194)
-			box(dc, r, fill, fill, 18)
-		}
-		if id != idFlowPair {
-			label(dc, rect{3, 0, 32, r.Bottom}, "\ue7f4", desk.symbol, fg, 1)
-			r.Left += 27
+		box(dc, r, fill, edge, 19)
+		if id >= idDeskScreen && id < idDeskScreen+3 {
+			label(dc, rect{4, 0, 32, r.Bottom}, "\ue7f4", desk.symbol, fg, 1)
+			r.Left += 26
 		}
 		label(dc, r, editText(d.Window), smallFont, fg, 1)
-
+	case id == idAppearance:
+		glassButtonBase(d, bg)
+		if hot {
+			box(dc, r, flowWash(), flowWash(), 9)
+		}
+		for i, c := range []uintptr{flowAccent(), 0xf9b97a, 0x8d8fea, 0x6ed7b8} {
+			x, y := int32(10+i%2*11), int32(9+i/2*11)
+			box(dc, rect{x, y, x + 9, y + 9}, c, flowMix(c, glassText(), 35), 5)
+		}
 	case id == idMini || id == idHide || id == idFlowTheme:
 		glyph := "\ue706"
 		if !darkUI {
@@ -297,7 +296,7 @@ func drawFlowButton(d drawItem) bool {
 		r.Left += 29
 		r.Right -= 5
 		label(dc, r, editText(d.Window), smallFont, tint, 1|0x8000)
-	case id == idPairSettings || id == idPairNext || id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idAppearance || id == idSpaces || id == idAdvanced || id == idSafe:
+	case id == idPairSettings || id == idPairNext || id == idFlowAdd || id == idFlowLibrary || id == idPrevScreen || id == idMoreScreen || id == idDisplaySettings || id == idOptions || id == idMedia || id == idSpaces || id == idAdvanced || id == idSafe:
 		glassButtonBase(d, bg)
 		fill, edge, fg := uintptr(bg), glassLine(), glassText()
 		s := editText(d.Window)
@@ -306,7 +305,9 @@ func drawFlowButton(d drawItem) bool {
 		}
 		if id == idFlowAdd {
 			s = "＋ " + s
-			fg = ink
+			fg = flowInk()
+			fill = flowWash()
+			edge = glassLine()
 		}
 		if id == idFlowLibrary {
 			s += "  ›"
@@ -323,7 +324,7 @@ func drawFlowButton(d drawItem) bool {
 			fg = edge
 		}
 		if hot || id == idSafe || id == idFlowAdd {
-			weight := uintptr(68)
+			weight := uintptr(160)
 			if hot || id == idSafe {
 				weight = 204
 			}

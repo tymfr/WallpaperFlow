@@ -38,8 +38,9 @@ func artAudioFile(path string) bool {
 }
 
 const artRated = 11
+const artToday = 12
 
-var artThemes = []string{"摄影主题展 · 自动策展", "本地精选", "我的收藏", "山海之间", "城市几何", "人物与街头", "暮色与星空", "四季流转", "暖光记忆", "冷调诗篇", "黑白与极简", "个人展 · 我的评分 90+"}
+var artThemes = []string{"摄影主题展 · 自动策展", "本地精选", "我的收藏", "山海之间", "城市几何", "人物与街头", "暮色与星空", "四季流转", "暖光记忆", "冷调诗篇", "黑白与极简", "个人展 · 我的评分 90+", "那年今日 · 往年同日"}
 
 type artShot struct {
 	standalone         bool
@@ -95,6 +96,13 @@ func artSubject(row *catalogRow) int {
 	}
 	return 9
 }
+func samePhotoDay(capture string, at time.Time) bool {
+	if len(capture) < 10 {
+		return false
+	}
+	date, e := time.Parse(time.DateOnly, strings.ReplaceAll(capture[:10], ":", "-"))
+	return e == nil && date.Year() > 0 && date.Year() < at.Year() && date.Month() == at.Month() && date.Day() == at.Day()
+}
 func artDescribe(row *catalogRow) string {
 	parts := []string{}
 	if s := strings.TrimSpace(row.Camera); s != "" {
@@ -114,18 +122,22 @@ func artDescribe(row *catalogRow) string {
 
 type artProgram struct {
 	shots []artShot
-	count [artRated + 1]int
+	count [artToday + 1]int
+	today []artShot
 	rated []artShot
 }
 
 func (p artProgram) selectTheme(theme int) []artShot {
 	shots := p.shots
+	if theme == artToday {
+		shots = p.today
+	}
 	if theme == artRated {
 		shots = p.rated
 	}
 	out := make([]artShot, 0, len(shots))
 	for _, s := range shots {
-		if !artPermitted(s, theme) || theme >= 3 && theme != artRated && theme != s.theme || theme == 2 && pathIndex(prefs.Favorites, s.path) < 0 {
+		if !artPermitted(s, theme) || theme >= 3 && theme != artRated && theme != artToday && theme != s.theme || theme == 2 && pathIndex(prefs.Favorites, s.path) < 0 {
 			continue
 		}
 		if allowed(s.path) {
@@ -141,14 +153,14 @@ func (p artProgram) selectTheme(theme int) []artShot {
 // Keep a bounded shortlist for each chapter. No pixels, EXIF GPS fields,
 // catalogue vectors or database cursors are held by the exhibition player.
 type artBuilder struct {
-	now              time.Time
-	dirs             []string
-	selected, denied map[string]bool
-	favOnly          bool
-	pools            [11][]artShot
-	stars, rated     []artShot
-	savedRatings     map[string]photoRating
-	blocked          map[string]bool
+	now                 time.Time
+	dirs                []string
+	selected, denied    map[string]bool
+	favOnly             bool
+	pools               [11][]artShot
+	stars, rated, today []artShot
+	savedRatings        map[string]photoRating
+	blocked             map[string]bool
 }
 
 func newArtBuilder(dirs []string) *artBuilder {
@@ -209,6 +221,11 @@ func (b *artBuilder) add(row *catalogRow) {
 		personal.theme = artRated
 		b.rated = artInsert(b.rated, personal)
 	}
+	if samePhotoDay(row.Captured, b.now) {
+		memory := shot
+		memory.theme = artToday
+		b.today = artInsert(b.today, memory)
+	}
 	b.pools[n] = artInsert(b.pools[n], shot)
 	if star {
 		b.stars = artInsert(b.stars, shot)
@@ -237,6 +254,12 @@ func (b *artBuilder) finish() (p artProgram) {
 			p.rated = append(p.rated, s)
 		}
 	}
+	for _, s := range b.today {
+		if privacyLocalPath(s.path) && !vaultHidden(s.path) {
+			p.today = append(p.today, s)
+		}
+	}
+	p.count[artToday] = len(p.today)
 	p.count[artRated] = len(p.rated)
 	p.count[0], p.count[1] = len(p.shots), len(p.shots)
 	return p

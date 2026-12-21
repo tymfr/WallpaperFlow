@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"photo-rotator/internal/photolab"
 	"runtime"
 	"slices"
 	"syscall"
@@ -98,6 +100,18 @@ func artDecode(s artShot, size renderSize, o artOptions) artFrame {
 	}
 	if o.Film {
 		artFilm(pixels)
+	}
+	if o.Info {
+		if file, e := os.Open(s.path); e == nil {
+			ex, _ := photolab.ReadEXIF(file)
+			file.Close()
+			if summary := ex.Summary(); summary != "" {
+				if s.meta != "" {
+					summary += "    /    " + s.meta
+				}
+				s.meta = summary
+			}
+		}
 	}
 	if s.meta == "" {
 		s.meta = fmt.Sprintf("%d × %d", img.size.w, img.size.h)
@@ -322,12 +336,16 @@ func (u *artPlayer) paint(h uintptr, f *artScreen) {
 	gdi.NewProc("SetStretchBltMode").Call(dc, 4)
 	gdi.NewProc("StretchDIBits").Call(dc, 0, 0, uintptr(r.Right), uintptr(r.Bottom), uintptr(dx), uintptr(dy), uintptr(w-2*dx), uintptr(hgt-2*dy), uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
 	if u.opts.Info && r.Right > 230 && r.Bottom > 120 {
+		opacity := uintptr(100)
+		if u.motion && elapsed < artFade {
+			opacity = uintptr(100 * elapsed / artFade)
+		}
 		gdi.NewProc("SetBkMode").Call(dc, 1)
 		name := tr(artThemes[f.shot.theme])
 		x, y := r.Right/25, r.Bottom-r.Bottom/15-65
 		// Shadowed type stays legible without hiding the bottom of the photograph.
 		for _, offset := range []int32{2, 0} {
-			fg := uintptr(0xfafafa)
+			fg := flowMix(0x38434d, 0xfafafa, opacity)
 			if offset != 0 {
 				fg = 0x11161b
 			}

@@ -19,7 +19,7 @@ const (
 	flowTimer = 7753
 )
 
-var hero = rect{201, 106, 939, 484}
+var hero = rect{201, 112, 939, 480}
 
 type flowView struct {
 	press                  overviewPress
@@ -70,6 +70,9 @@ func flowWake() {
 	}
 }
 func flowEvent(msg uint32, w, l uintptr) bool {
+	if homeResize(msg, w, l) {
+		return true
+	}
 	// Commands, WM_CANCELMODE, a title-bar press, right-click or deactivation
 	// end the two-press fallback before another photo can be selected.
 	if msg == wmCommand || msg == 0x1f || msg == 0xa1 || msg == 0x204 || msg == 6 && w&0xffff == 0 {
@@ -111,7 +114,7 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 	if msg == wmCommand && l != 0 && appearance.CompactRail && !vaultLocked() && w>>16 == 0 {
 		for i, link := range deskLinks[:len(navGroups)] {
 			if w == link.id {
-				if picked := navPopup(link.id, navGroups[i], nil); picked != 0 {
+				if picked := navPopup(link.id, homeMenu(homeGroups[i]), nil); picked != 0 {
 					describeError(command(picked))
 				}
 				return true
@@ -166,7 +169,7 @@ func flowFocus(on bool) {
 		deskShow(controlID(id), !on)
 	}
 	h := controlID(idFlowFocus)
-	x, y := uintptr(882), uintptr(hero.Top+15)
+	x, y := uintptr(hero.Right-56), uintptr(hero.Top+12)
 	if on {
 		for _, c := range desk.overview {
 			if c != h {
@@ -179,7 +182,7 @@ func flowFocus(on bool) {
 		for _, id := range []uintptr{idPrevScreen, idMoreScreen, idFlowPair} {
 			deskShow(controlID(id), false)
 		}
-		x, y = 900, 20
+		x, y = uintptr(board.Right-60), 20
 		setText(h, tr("退出沉浸"))
 	} else {
 		setText(h, tr("沉浸查看"))
@@ -320,7 +323,7 @@ func flowPrepare() {
 }
 func flowPanels() []rect {
 	if flow.focus {
-		return []rect{{0, 0, panelW, panelH}}
+		return []rect{board}
 	}
 	if !flow.pair {
 		return []rect{hero}

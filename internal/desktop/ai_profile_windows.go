@@ -75,6 +75,9 @@ func aiPrefer(path string, change int) error {
 	if path == "" || vaultHidden(path) {
 		return nil
 	}
+	if adaptivePrefer(path, change) {
+		return nil
+	}
 	item, ok := catalogLookup(path)
 	if !ok {
 		return nil
@@ -124,9 +127,15 @@ func aiProfile() map[string]int {
 			out[tag] = min(100, max(0, 50+aiService.conf.Affinity[prefix+tag]+x))
 		}
 	}
+	if s := adaptive.Load(); s != nil && !s.model.Paused {
+		s.scores[tasteCurrent().ProfileKey].Adjust(out)
+	}
 	return out
 }
 func aiResetProfile() error {
+	if err := adaptiveReset(); err != nil {
+		return err
+	}
 	if err := dnaReset(); err != nil {
 		return err
 	}

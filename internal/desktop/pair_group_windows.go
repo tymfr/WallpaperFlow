@@ -73,7 +73,7 @@ func sceneFromCurrent() (pairSceneRecord, error) {
 	return s, err
 }
 func (s pairSceneRecord) arrange(monitors []monitor) (photoSet, error) {
-	if privateMode() || vaultLocked() || len(monitors) < 2 || len(s.Paths) != len(monitors) || len(s.Devices) != len(monitors) {
+	if privateMode() || vaultLocked() || len(monitors) < 1 || len(s.Paths) != len(monitors) || len(s.Devices) != len(monitors) {
 		return nil, errors.New("当前屏幕与保存的组合不一致。")
 	}
 	out := make(photoSet, len(s.Paths))

@@ -33,12 +33,20 @@ func rotationEnabled() bool {
 func rotationRecommending() bool { return rotationEnabled() && prefs.Rotation.Mode >= rotation.Quality }
 
 func rotationFeed(slot int) int {
+	if name := screenAlbum(slot); name != "" {
+		for i := 0; i < slot; i++ {
+			if screenAlbum(i) == name {
+				return i + 1
+			}
+		}
+		return slot + 1
+	}
 	dir := albumDedicated(slot)
 	if dir == "" {
 		return 0
 	}
 	for i := 0; i < slot; i++ {
-		if albumDedicated(i) == dir {
+		if screenAlbum(i) == "" && albumDedicated(i) == dir {
 			return i + 1
 		}
 	}

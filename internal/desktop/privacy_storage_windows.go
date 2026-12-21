@@ -202,7 +202,7 @@ func privacyBoot(base string) error {
 	if e := os.MkdirAll(base, 0700); e != nil {
 		return e
 	}
-	names := append(slices.Clone(archiveFiles), "playback.json", "jobs.json", "daily.json", "recycle.json", "welcome-draft.json", "theme-restore.json", "pending-restore.json", pendingIndex, "sync-preview.json", "before-import.json", "maintenance.json", "snapshot-version.json", "privacy.json", "privacy-audit.json", "contour.json")
+	names := append(slices.Clone(archiveFiles), "playback.json", "jobs.json", "daily.json", "recycle.json", "welcome-draft.json", "theme-restore.json", "pending-restore.json", pendingIndex, ticketFile, "sync-preview.json", "before-import.json", "maintenance.json", "snapshot-version.json", "privacy.json", "privacy-audit.json", "contour.json")
 	for _, name := range names {
 		for _, suffix := range []string{"", ".bak"} {
 			if e := migrateProfileFile(filepath.Join(base, name+suffix)); e != nil {

@@ -110,14 +110,14 @@ func paintPanel(hwnd uintptr) {
 		return
 	}
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
-	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, panelW, panelH)
+	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, uintptr(board.Right), uintptr(board.Bottom))
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
 	defer gdi.NewProc("DeleteDC").Call(mem)
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
 	paintDashboard(mem)
 	composeVeil(mem)
-	gdi.NewProc("BitBlt").Call(dc, 0, 0, panelW, panelH, mem, 0, 0, 0x00cc0020)
+	gdi.NewProc("BitBlt").Call(dc, 0, 0, uintptr(board.Right), uintptr(board.Bottom), mem, 0, 0, 0x00cc0020)
 }
 
 type drawItem struct {

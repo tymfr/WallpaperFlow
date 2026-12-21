@@ -60,6 +60,8 @@ func currentSource(slot int) rotationSource {
 	switch {
 	case len(plan.Dirs) > 0:
 		s.kind, s.dirs, s.action, s.override = tr("场景目录"), plan.Dirs, tr("智能场景"), true
+	case screenAlbum(slot) != "":
+		s.kind, s.name, s.action, s.override = tr("本屏相册"), screenAlbum(slot), tr("配置本屏"), true
 	case dedicated != "":
 		s.kind, s.dirs, s.action, s.override = tr("专属目录"), []string{dedicated}, tr("显示器设置"), true
 	case albumSharedMode():
@@ -95,7 +97,9 @@ func currentSource(slot int) rotationSource {
 	if rotationEnabled() {
 		notes = append(notes, tr(rotationModes[prefs.Rotation.Mode-1]))
 	}
-	if n, ok := sourceCounts[dedicated]; ok && catalogReady && catalogVersion != 0 {
+	if a := screenAlbum(slot); a != "" {
+		notes = append(notes, fmt.Sprintf(tr("相册匹配 %d 张"), len(labFeeds[a])))
+	} else if n, ok := sourceCounts[dedicated]; ok && catalogReady && catalogVersion != 0 {
 		if s.album && !playbackAlbum.fallback && sharedFolderFiles > n {
 			notes = append(notes, fmt.Sprintf(tr("相册 %d / 目录 %d 张"), n, sharedFolderFiles))
 		} else {
@@ -213,6 +217,8 @@ func sourceCommand(id uintptr) error {
 		switch {
 		case len(plan.Dirs) > 0:
 			return command(idRules)
+		case screenAlbum(flowSlot()) != "":
+			return openWallLab(1)
 		case s.override:
 			return command(idDisplaySettings)
 		case s.album:

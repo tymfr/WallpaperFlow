@@ -40,18 +40,23 @@ type deskLink struct {
 }
 
 var deskLinks = []deskLink{
-	{idOverview, "桌面", "\ue80f"},
-	{idJournal, "发现", "\ue8fd"},
+	{idOverview, "首页", "\ue80f"},
 	{idLibrary, "图库", "\ueb9f"},
-	{idAIStudio, "AI", "\ue945"},
-	{idPhotoStudio, "摄影研习室", "\ue722"},
-	{idProductCenter, "工具", "\ue896"},
+	{idJournal, "发现", "\ue774"},
+	{idAIStudio, "AI 中心", "\ue945"},
+	{idPhotoStudio, "摄影", "\ue722"},
+	{idHomeDesktop, "桌面", "\ue7f4"},
 	{idLayout, "设置", "\ue713"},
 	{idCurate, "图片甄选", "\ue71c"},
 	{idJobs, "任务中心", "\ue9d5"},
+	{idProductCenter, "资源中心", "\ue9d9"},
 	{idPrivacyCenter, "隐私中心", "\ue72e"},
-	{idHelp, "帮助与关于", "\ue897"},
 }
+
+// Map presentation order to stable menu IDs. Tools remain in Home.
+var homeGroups = [...]int{5, 2, 1, 3, 4, 0, 6}
+
+const idHomeDesktop = 22358
 
 type deskPreview struct {
 	shaded     []byte
@@ -152,6 +157,7 @@ func freeDeskStyle() {
 }
 func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uintptr) {
 	flowReset()
+	board = homeClient()
 	desk.settings = false
 	desk.offset = 0
 	desk.selected = 0
@@ -162,7 +168,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	for i, n := range deskLinks {
 		button(n.id, tr(n.name), 12, 80, 160, 40)
 		if i < len(navGroups) {
-			button(idNavGroup+uintptr(i), tr(n.name)+" ›", 139, 80, 34, 40)
+			button(idNavGroup+uintptr(homeGroups[i]), tr(n.name)+" ›", 139, 80, 34, 40)
 		}
 	}
 	button(idMini, tr("迷你视图"), 853, 14, 38, 38)
@@ -177,7 +183,9 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	}
 	home(idRotationSource, "轮换来源", 201, 59, 601, 37)
 	home(idSourceAction, "管理目录", 812, 59, 127, 37)
+	home(idAskLibrary, "用一句话找图", 415, 14, 226, 38)
 	home(idFlowAdd, "添加照片", 685, 14, 112, 38)
+	home(idAppearance, "外观与语言", 761, 14, 38, 38)
 	home(idFlowTheme, "切换明暗主题", 805, 14, 38, 38)
 	home(idFlowLock, "锁定此屏", 445, 366, 40, 44)
 	prevBtn = home(idPrev, "上一张", 491, 366, 40, 44)
@@ -218,6 +226,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	setup(idWelcome, "初始向导", 212, 544, 154, 38)
 	setup(idSave, "保存设置", 774, 544, 158, 38)
 	refillFolders(0)
+	rememberSetupBounds()
 	showDeskPage(false)
 }
 
@@ -273,11 +282,12 @@ func layoutMonitors() {
 		flow.pair = false
 	}
 	w := int32(101)
+	y := hero.Top + 13
 	if n > 3 {
 		w = 92
 	}
 	pair := controlID(idFlowPair)
-	xPair := hero.Left + int32(k)*(w+4)
+	xPair := hero.Left + 14 + int32(k)*(w+4)
 	deskShow(pair, k > 1 && !desk.settings)
 	if k <= 1 {
 		flow.pair = false
@@ -287,19 +297,26 @@ func layoutMonitors() {
 	} else {
 		setText(pair, tr("多屏同览"))
 	}
-	user.NewProc("SetWindowPos").Call(pair, 0, uintptr(xPair), 14, 105, 38, 4|swpNoActivate)
+	user.NewProc("SetWindowPos").Call(pair, 0, uintptr(xPair), uintptr(y), 105, 38, 4|swpNoActivate)
 	for i, h := range desk.cards {
 		if i >= k || desk.settings {
 			deskShow(h, false)
 			continue
 		}
-		x := hero.Left + int32(i)*(w+4)
-		user.NewProc("SetWindowPos").Call(h, 0, uintptr(x), 14, uintptr(w), 38, 4|swpNoActivate|swpShow)
+		x := hero.Left + 14 + int32(i)*(w+4)
+		user.NewProc("SetWindowPos").Call(h, 0, uintptr(x), uintptr(y), uintptr(w), 38, 4|swpNoActivate|swpShow)
 		setText(h, fmt.Sprintf(tr("显示器 %d"), desk.offset+i+1))
 	}
+	moveHome(idPrevScreen, xPair+110, y, 36, 38)
+	moveHome(idMoreScreen, xPair+150, y, 36, 38)
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
+	for _, h := range v5Windows() {
+		if h != 0 && belongs(h, child) {
+			return h
+		}
+	}
 	for _, h := range []uintptr{spaceWindow(), tastePortraitWindow(), assetCenterWindow(), dashboardRotation.h, cullingWindow(), photoStudioWindow(), photoCoachWindow(), journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
@@ -326,6 +343,8 @@ func deskCommand(id uintptr) (bool, error) {
 	switch id {
 	case idJournal, idJournalCover:
 		return true, openJournal()
+	case idHomeDesktop:
+		return true, openSpaces(idSpaces)
 	case idProductCenter:
 		return true, openProductCenter()
 	case idPrivacyCenter:
@@ -418,7 +437,7 @@ func drawDeskControl(d drawItem) bool {
 			fg = flowInk()
 		}
 		if flowHot(d) {
-			fill = flowMix(flowRail(), flowInk(), 42)
+			fill = flowMix(flowRail(), flowInk(), homeHover(d, 55))
 		}
 		if d.State&4 != 0 {
 			fg = 0x79969e
@@ -436,7 +455,7 @@ func drawDeskControl(d drawItem) bool {
 		} else {
 			label(dc, rect{8, 0, 43, r.Bottom}, link.icon, desk.symbol, fg, 1)
 			face := font
-			if id == idPhotoStudio {
+			if id == idPhotoStudio && appearance.Language == 2 {
 				face = smallFont
 			}
 			label(dc, rect{46, 0, r.Right, r.Bottom}, editText(d.Window), face, fg, 0x8000)
@@ -454,6 +473,10 @@ func paintDashboard(dc uintptr) {
 	glassBase(dc)
 	paintRail(dc)
 	if desk.settings {
+		sx, sy := settingsOrigin()
+		saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
+		defer gdi.NewProc("RestoreDC").Call(dc, saved)
+		gdi.NewProc("SetViewportOrgEx").Call(dc, uintptr(sx), uintptr(sy), 0)
 		title := tr("轮换设置")
 		label(dc, rect{211, 15, 511, 53}, title, desk.title, ink, 0)
 		description := desktopLabel()
@@ -485,8 +508,8 @@ func paintDashboard(dc uintptr) {
 	} else if keysProblem != nil {
 		note = "快捷键未启用，请打开高级设置。"
 	}
-	box(dc, rect{hero.Left + 11, 601, 932, 602}, glassLine(), glassLine(), 0)
-	label(dc, rect{hero.Left + 13, 604, 698, 646}, note, smallFont, glassText(), 0x8000)
+	box(dc, rect{212, 601, 932, 602}, glassLine(), glassLine(), 0)
+	label(dc, rect{214, 604, 698, 646}, note, smallFont, glassText(), 0x8000)
 	if !privateMode() {
 		label(dc, rect{702, 604, 932, 646}, jobsSummary(), smallFont, flowInk(), 2|0x8000)
 	}

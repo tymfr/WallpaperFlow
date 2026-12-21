@@ -10,6 +10,7 @@ import (
 )
 
 func loadDisplayPolicy() {
+	loadWallLab()
 	displayPolicy = displayBook{}
 	clear(displayDue)
 	var b displayBook
@@ -39,6 +40,9 @@ func screenDirectories(base []string) []string {
 	return dirs
 }
 func slotDirectory(i int) []string {
+	if screenAlbum(i) != "" {
+		return current.Directories
+	}
 	if !customDisplays() || i >= len(displays.screens) {
 		return nil
 	}

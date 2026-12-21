@@ -3,6 +3,7 @@
 package desktop
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -131,6 +132,7 @@ func releaseCatalogRows(t *testing.T, n int) {
 	for _, key := range c.paths {
 		items = append(items, c.rows[key].CatalogItem)
 	}
+	assembled := time.Now()
 	filtered := filterItems(items, 2, 1, "width>=3840")
 	if len(filtered) != n/2 {
 		t.Fatal("filter", len(filtered))
@@ -140,10 +142,21 @@ func releaseCatalogRows(t *testing.T, n int) {
 			t.Fatal("unexpected match", item.item.Path)
 		}
 	}
+	filterDone := time.Now()
+	var search quickIndex
+	terms := []string{fmt.Sprintf("photo-%06d.jpg", n-1)}
+	if found := search.find(context.Background(), &c, terms); len(found) != 1 {
+		t.Fatal("search index build", len(found))
+	}
+	ready := time.Now()
+	if found := search.find(context.Background(), &c, terms); len(found) != 1 {
+		t.Fatal("warm search", len(found))
+	}
 	releaseReport(t, map[string]any{
+		"warmSearchMs": time.Since(ready).Milliseconds(), "searchBuildMs": ready.Sub(filterDone).Milliseconds(), "searchCached": search.current.Load() != nil, "filterOnlyMs": filterDone.Sub(assembled).Milliseconds(),
 		"kind": "sqlite-memory-synthetic", "records": n, "ranked": len(ranked), "matched": len(filtered),
 		"insertMs": written.Sub(started).Milliseconds(), "readMs": read.Sub(written).Milliseconds(), "indexMs": indexed.Sub(read).Milliseconds(),
-		"rankMs": sorted.Sub(indexed).Milliseconds(), "filterMs": time.Since(sorted).Milliseconds(), "sample": releaseSampleNow(t),
+		"rankMs": sorted.Sub(indexed).Milliseconds(), "filterMs": filterDone.Sub(sorted).Milliseconds(), "sample": releaseSampleNow(t),
 	})
 	runtime.KeepAlive(&c)
 	runtime.KeepAlive(items)

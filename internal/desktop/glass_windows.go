@@ -140,17 +140,17 @@ func glassStretch(dc uintptr, x, y int32, p []byte, w, h int32) {
 	info := [10]int32{40, w, -h, 1 | 32<<16}
 	gdi.NewProc("SetStretchBltMode").Call(dc, 4)
 	gdi.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-	gdi.NewProc("StretchDIBits").Call(dc, uintptr(-x), uintptr(-y), panelW, panelH, 0, 0, uintptr(w), uintptr(h), uintptr(unsafe.Pointer(&p[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
+	gdi.NewProc("StretchDIBits").Call(dc, uintptr(-x), uintptr(-y), uintptr(board.Right), uintptr(board.Bottom), 0, 0, uintptr(w), uintptr(h), uintptr(unsafe.Pointer(&p[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
 }
 func glassBase(dc uintptr) {
 	if !glass.visible() {
-		box(dc, rect{0, 0, panelW, panelH}, bg, bg, 0)
-		box(dc, rect{0, 0, railWidth(), panelH}, flowRail(), flowRail(), 0)
+		box(dc, board, bg, bg, 0)
+		box(dc, rect{0, 0, railWidth(), board.Bottom}, flowRail(), flowRail(), 0)
 		return
 	}
 	glassStretch(dc, 0, 0, glass.frame, glassWidth, glassHeight)
 	edge := glassLine()
-	box(dc, rect{railWidth() - 1, 0, railWidth(), panelH}, edge, edge, 0)
+	box(dc, rect{railWidth() - 1, 0, railWidth(), board.Bottom}, edge, edge, 0)
 }
 func glassLine() uintptr {
 	if appearance.Preset > 0 {
@@ -188,8 +188,8 @@ func glassSurface(d drawItem, fill, weight uintptr) uintptr {
 		return fill
 	}
 	r := flowControlRect(d.Window)
-	x := max(0, min(glassWidth-1, (r.Left+r.Right)/10))
-	y := max(0, min(glassHeight-1, (r.Top+r.Bottom)/10))
+	x := max(0, min(glassWidth-1, (r.Left+r.Right)*glassWidth/(2*board.Right)))
+	y := max(0, min(glassHeight-1, (r.Top+r.Bottom)*glassHeight/(2*board.Bottom)))
 	i := 4 * (y*glassWidth + x)
 	p := glass.frame
 	c := uintptr(p[i]) | uintptr(p[i+1])<<8 | uintptr(p[i+2])<<16

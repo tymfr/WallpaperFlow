@@ -93,6 +93,11 @@ func taste5Delete(name string) error {
 	}
 	aiService.Lock()
 	defer aiService.Unlock()
+	if v := adaptive.Load(); v != nil {
+		if err := adaptiveSave(v.model.Remove(p.ProfileKey, true)); err != nil {
+			return err
+		}
+	}
 	prefix := taste5Prefix(p)
 	maps.DeleteFunc(aiService.conf.Affinity, func(k string, _ int) bool { return strings.HasPrefix(k, prefix) })
 	return aiWriteLocked()

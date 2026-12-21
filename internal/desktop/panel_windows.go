@@ -144,7 +144,7 @@ func runPanel(mode string) error {
 	if err := register(edgeClass, edgeProc, 0); err != nil {
 		return err
 	}
-	const style = 0x02CA0000 // Clip children when repainting the background.
+	const style = 0x02CE0000 // Clip children when repainting the background.
 	r := rect{Right: panelW, Bottom: panelH}
 	user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), style, 0)
 	const wsExAppWindow = 0x00040000
@@ -418,6 +418,9 @@ func stopWall() {
 }
 
 func command(id uintptr) error {
+	if id >= idSmartShelf && id <= idExtensions {
+		return experienceCommand(id)
+	}
 	if vaultLocked() {
 		return vaultPrompt()
 	}

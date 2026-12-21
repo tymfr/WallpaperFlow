@@ -51,7 +51,7 @@ func immersiveChrome(on bool) {
 		var p point
 		user.NewProc("ClientToScreen").Call(h, uintptr(unsafe.Pointer(&p)))
 		user.NewProc("SetWindowLongW").Call(h, ^uintptr(15), style&^0xcf0000|wsPopup)
-		user.NewProc("SetWindowPos").Call(h, 0, uintptr(p.X), uintptr(p.Y), panelW, panelH, 0x34)
+		user.NewProc("SetWindowPos").Call(h, 0, uintptr(p.X), uintptr(p.Y), uintptr(board.Right), uintptr(board.Bottom), 0x34)
 	} else if immersiveFrame.window == h {
 		r := immersiveFrame.bounds
 		user.NewProc("SetWindowLongW").Call(h, ^uintptr(15), immersiveFrame.style)
@@ -65,9 +65,9 @@ func immersiveTools(on bool) {
 	for i, item := range []struct {
 		id      uintptr
 		x, y, h int32
-	}{{idPrev, 491, 366, 44}, {idNext, 607, 366, 44}, {idPickStar, 836, hero.Top + 15, 40}} {
+	}{{idPrev, 491, 366, 44}, {idNext, 607, 366, 44}, {idPickStar, hero.Right - 103, hero.Top + 12, 40}} {
 		if on {
-			item.x, item.y, item.h = 756+48*int32(i), 20, 40
+			item.x, item.y, item.h = board.Right-204+48*int32(i), 20, 40
 		}
 		user.NewProc("SetWindowPos").Call(controlID(item.id), 0, uintptr(item.x), uintptr(item.y), 40, uintptr(item.h), 4|swpNoActivate|swpShow)
 	}
@@ -134,20 +134,20 @@ func paintImmersive(dc uintptr) {
 	}
 	c := &desk.previews[0]
 	// Only darken the bottom strip while captions are visible.
-	if c.w == panelW && c.h == panelH && len(c.pixels) == panelW*panelH*4 {
+	if c.w == board.Right && c.h == board.Bottom && len(c.pixels) == int(c.w*c.h*4) {
 		const rows = 134
 		if c.shaded == nil {
-			c.shaded = append([]byte(nil), c.pixels[(panelH-rows)*panelW*4:]...)
-			flowShade(c.shaded, panelW, rows, false)
+			c.shaded = append([]byte(nil), c.pixels[(c.h-rows)*c.w*4:]...)
+			flowShade(c.shaded, int(c.w), rows, false)
 		}
-		flowBlit(dc, 0, panelH-rows, panelW, rows, c.shaded)
+		flowBlit(dc, 0, c.h-rows, c.w, rows, c.shaded)
 	}
 	immersiveBadge(dc, path, 24, 23)
-	label(dc, rect{33, 549, 760, 597}, flowCaption(path), headingFont, white, 0x8000)
-	label(dc, rect{34, 598, 780, 631}, tr("移动鼠标显示工具  ·  Esc 退出沉浸"), smallFont, 0xe7f1ff, 0)
+	label(dc, rect{33, board.Bottom - 101, board.Right - 200, board.Bottom - 53}, flowCaption(path), headingFont, white, 0x8000)
+	label(dc, rect{34, board.Bottom - 52, board.Right - 180, board.Bottom - 19}, tr("移动鼠标显示工具  ·  Esc 退出沉浸"), smallFont, 0xe7f1ff, 0)
 	if rotating() {
 		timer, _ := flowProgress()
-		label(dc, rect{766, 557, 932, 600}, timer, desk.number, white, 2)
+		label(dc, rect{board.Right - 194, board.Bottom - 93, board.Right - 28, board.Bottom - 50}, timer, desk.number, white, 2)
 	}
 }
 

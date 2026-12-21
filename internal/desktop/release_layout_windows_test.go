@@ -103,14 +103,14 @@ func TestReleaseDisplayLayout(t *testing.T) {
 						edge := r.Left + 184
 						// Page arrows, monitor tabs and actions must have disjoint hit regions.
 						var header []rect
-						for _, id := range []uintptr{idDeskScreen, idDeskScreen + 1, idDeskScreen + 2, idFlowPair, idPrevScreen, idMoreScreen, idFlowAdd, idFlowTheme, idMini, idHide} {
+						for _, id := range []uintptr{idDeskScreen, idDeskScreen + 1, idDeskScreen + 2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idAskLibrary, idFlowAdd, idFlowTheme, idMini, idHide} {
 							c := controlID(id)
 							if !layoutButtonShown(c) {
 								continue
 							}
 							b := windowBounds(c)
 							for _, a := range header {
-								if b.Left < a.Right && b.Right > a.Left {
+								if b.Left < a.Right && b.Right > a.Left && b.Top < a.Bottom && b.Bottom > a.Top {
 									t.Fatalf("overlap on %d screens for header %d", count, id)
 								}
 							}

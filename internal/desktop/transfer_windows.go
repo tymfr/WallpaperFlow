@@ -37,7 +37,11 @@ func collectTaste() (archiveEnvelope, error) {
 	dna.RLock()
 	weights := dna.cfg.Weights
 	dna.RUnlock()
-	return sealTaste(tasteCurrent(), weights, affinity)
+	a, err := sealTaste(tasteCurrent(), weights, affinity)
+	if err != nil {
+		return archiveEnvelope{}, err
+	}
+	return adaptiveExport(a)
 }
 func validTransfer(f tasteFile) bool {
 	if !taste5Valid(f) || len([]rune(f.Profile)) > 18 || strings.ContainsAny(f.Profile, "\x00\r\n\t") {
@@ -73,7 +77,7 @@ func validTransfer(f tasteFile) bool {
 	return true
 }
 func validTastePayload(d archivePayload) bool {
-	if d.Version != portableTaste || len(d.Notes) != 0 || len(d.Files) != 3 {
+	if d.Version != portableTaste || len(d.Notes) != 0 || (len(d.Files) != 3 && !(len(d.Files) == 4 && validIntelligence(d.Files[adaptiveFile]))) {
 		return false
 	}
 	var f tasteFile
@@ -132,6 +136,13 @@ func matchingTasteFiles(base string, d archivePayload) (map[string]json.RawMessa
 			return nil, e
 		}
 		files[name] = raw
+	}
+	if d.Files[adaptiveFile] != nil {
+		raw, err := adaptiveImport(base, d)
+		if err != nil {
+			return nil, err
+		}
+		files[adaptiveFile] = raw
 	}
 	return files, nil
 }

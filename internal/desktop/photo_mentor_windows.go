@@ -99,6 +99,9 @@ func (u *studyUI) mentorNote() error {
 			return fmt.Errorf("%s", tr("两张照片内容相同，请选择另一张作业。"))
 		}
 		lines = append(lines, tr("作业点评")+" · "+filepath.Base(u.other.path))
+		if u.tab == idMasterPhoto {
+			lines = append(lines, u.proofValues(), tr("参数建议")+" · "+u.retake()[1]+" · "+u.isoAdvice())
+		}
 		for _, pair := range u.critique() {
 			lines = append(lines, pair[0]+" · "+pair[1])
 		}

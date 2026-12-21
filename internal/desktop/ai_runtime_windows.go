@@ -53,6 +53,7 @@ func aiRuntimeStart() {
 	portraitStart()
 	sensitiveStart()
 	tasteStart()
+	loadAdaptive()
 	dnaStart()
 	c := aiSettings{Economy: true, Fullscreen: true, Battery: true}
 	if err := readJSON("ai-settings.json", &c); err != nil {

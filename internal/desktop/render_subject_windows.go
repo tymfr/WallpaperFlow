@@ -342,6 +342,17 @@ func usableSubjectArea(bounds, work rect) subjectBox {
 	}
 	return subjectBox{float64(x-bounds.Left) / w, float64(y-bounds.Top) / h, float64(r-x) / w, float64(b-y) / h}
 }
+func iconReserve(screen subjectBox, style int32) subjectBox {
+	switch style {
+	case 1:
+		return subjectBox{screen.x + .81*screen.w, screen.y, .19 * screen.w, screen.h}
+	case 2:
+		return subjectBox{screen.x, screen.y, .30 * screen.w, screen.h}
+	case 3:
+		return subjectBox{}
+	}
+	return subjectBox{screen.x, screen.y, .16 * screen.w, screen.h}
+}
 func monitorSubjectArea(m monitor) subjectBox {
 	work, ok := workForRect(m.bounds)
 	if !ok {
@@ -353,6 +364,11 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 	return frameWithWork(src, dst, a, screens, nil)
 }
 func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subjectBox) subjectFrame {
+	icons := make([]subjectBox, len(screens))
+	style := labIcons.Load()
+	for i, s := range screens {
+		icons[i] = iconReserve(s, style)
+	}
 	usable := make([]subjectBox, len(screens))
 	for i, s := range screens {
 		usable[i] = s
@@ -397,7 +413,7 @@ func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subje
 						for idx, s := range screens {
 							free := box.intersection(usable[idx]) / (box.w * box.h)
 							full := box.intersection(s) / (box.w * box.h)
-							icon := box.intersection(subjectBox{s.x, s.y, .16 * s.w, s.h}) / (box.w * box.h)
+							icon := box.intersection(icons[idx]) / (box.w * box.h)
 							cx, cy := (box.x+box.w/2-s.x)/s.w, (box.y+box.h/2-s.y)/s.h
 							keep = max(keep, full*12+free*2-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
 						}
@@ -420,7 +436,7 @@ func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subje
 							if px < safe.x || px > safe.x+safe.w || py < safe.y || py > safe.y+safe.h {
 								reward *= .20
 							}
-							if u < .16 {
+							if icons[idx].w > 0 && px >= icons[idx].x && px < icons[idx].x+icons[idx].w {
 								reward *= .44
 							}
 							score += weight * reward

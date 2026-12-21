@@ -202,6 +202,26 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	u.other = studyShot{path: photos[2]}
 	wait(&u.other)
 	capture("07-compare")
+	cmd(idMasterPhoto)
+	if u.tab != idMasterPhoto || u.other.preview == nil {
+		t.Fatal("review tab")
+	}
+	beforeGrade := string(u.other.preview.px)
+	for _, i := range []int{3, 1, 2} {
+		setSelection(u.controls[proofStrength], i)
+		cmd(proofStrength)
+		capture(fmt.Sprintf("proof-%d", i))
+		if u.proofMode != i || string(u.other.preview.px) != beforeGrade {
+			t.Fatal("destructive preview")
+		}
+	}
+	cmd(proofKind)
+	cmd(proofKind)
+	cmd(proofNote)
+	if !strings.Contains(u.book.Items[key].Text, "试调") {
+		t.Fatal("missing grade note")
+	}
+
 	cmd(psMentor)
 	if u.tab != psMentor || u.mentor.page != psRetake || !u.planRetake().Example {
 		t.Fatal("mentor entry")
@@ -225,7 +245,7 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	cmd(psRemember)
 	cmd(psRemember)
 	restored, err := readStudies()
-	if err != nil || strings.Count(restored.Items[key].Text, "作业点评") != 1 || !strings.HasPrefix(restored.Items[key].Text, base) {
+	if err != nil || strings.Count(restored.Items[key].Text, "作业点评") != 2 || !strings.HasPrefix(restored.Items[key].Text, base) {
 		t.Fatal("missing or duplicate review", err)
 	}
 	if u.book.Skills[lesson] != 1 {

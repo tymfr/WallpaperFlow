@@ -140,7 +140,12 @@ func tasteStart() {
 		}
 	}
 }
-func tasteStop() { auditHold.Store(nil); activeTaste.Store(nil); activePortrait.Store(nil) }
+func tasteStop() {
+	adaptive.Store(nil)
+	auditHold.Store(nil)
+	activeTaste.Store(nil)
+	activePortrait.Store(nil)
+}
 func tasteCurrent() tasteFile {
 	if m := activeTaste.Load(); m != nil {
 		return m.file

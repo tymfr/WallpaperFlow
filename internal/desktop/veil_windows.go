@@ -87,7 +87,7 @@ func composeVeil(mem uintptr) {
 	old, _, _ := gdi.NewProc("SelectObject").Call(dc, bmp)
 	gdi.NewProc("SetStretchBltMode").Call(dc, 4)
 	gdi.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-	ok, _, _ := gdi.NewProc("StretchBlt").Call(dc, 0, 0, veilW, veilH, mem, 0, 0, panelW, panelH, 0x00cc0020)
+	ok, _, _ := gdi.NewProc("StretchBlt").Call(dc, 0, 0, veilW, veilH, mem, 0, 0, uintptr(board.Right), uintptr(board.Bottom), 0x00cc0020)
 	gdi.NewProc("SelectObject").Call(dc, old)
 	if ok == 0 {
 		clearVeil()

@@ -16,7 +16,7 @@ try{
     if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)) -ne $known[$Name]){throw 'Public media checksum mismatch'}
     return
   }
-  if($Name -notmatch '(\.(go|md|ps1|py|mod|sum|txt)$|^\.git(ignore|attributes)$|^\.githooks/pre-push$|^\.github/workflows/windows\.yml$)' -or $Bytes.Length -gt 2MB -or $Bytes -contains 0){throw 'Unapproved file type or binary content'}
+  if($Name -notmatch '(\.(go|md|ps1|py|mod|sum|txt)$|^\.git(ignore|attributes)$|^\.githooks/pre-push$|^\.github/workflows/windows\.yml$|^web/(index\.html|styles\.css)$)' -or $Bytes.Length -gt 2MB -or $Bytes -contains 0){throw 'Unapproved file type or binary content'}
   $text=[Text.UTF8Encoding]::new($false,$true).GetString($Bytes)
   foreach($root in $deny){if($text.Contains($root,[StringComparison]::OrdinalIgnoreCase)){throw 'User or workspace path detected'}}
   if($text -match '(?i)([A-Z]:[\\/]+Users[\\/]+(?!Public[\\/])[^\\/]+[\\/]+(AppData|Pictures|Desktop|Documents)|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[a-z0-9_]{32,}|gh[pousr]_[0-9a-zA-Z]{35,}|data:image/[a-z]+;base64,[a-z0-9+/]{80,})'){throw 'Private content signature detected'}

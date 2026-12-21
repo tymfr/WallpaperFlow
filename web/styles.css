@@ -1,0 +1,85 @@
+:root {
+  --fog: #adbfce;
+  --mint: #75eed6;
+  --line: #abcad52e;
+  color: #f4f8ff;
+  background: #080f19;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+  scrollbar-gutter: stable;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 82% 12%, #17527677, transparent 31%),
+    radial-gradient(ellipse at 12% 59%, #20595347, transparent 32%),
+    #080f19;
+}
+header, main, footer { width: min(90%, 1340px); margin: auto }
+header, nav, .brand, footer, .actions, .actions a { display: flex; align-items: center }
+header { justify-content: space-between; padding: 24px 0; border-bottom: 1px solid var(--line) }
+.brand { font-size: 22px; font-weight: 680; gap: 10px }
+.brand span { letter-spacing: .015em; font-size: 17px; font-weight: 500; color: var(--fog) }
+nav, footer { gap: clamp(16px, 3vw, 40px); font-size: 15px }
+a, label, summary { color: inherit; cursor: pointer; text-decoration: none }
+a:hover, label:hover, summary:hover { color: var(--mint) }
+.visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+:focus-visible, #language:focus-visible ~ header label { outline: 3px solid #ffc272; outline-offset: 4px }
+[lang=en], #language:checked ~ * .zh { display: none }
+#language:checked ~ * [lang=en] { display: inline }
+nav label { padding: 7px 14px; border: 1px solid var(--line); border-radius: 20px }
+.hero, .study, .features { display: grid; align-items: center; gap: 5%; padding: clamp(54px, 7vw, 110px) 0 }
+.hero { grid-template-columns: 36fr 59fr }
+figure { margin: 0; min-width: 0 }
+figure a { display: block }
+img { width: 100%; display: block; border-radius: 18px; border: 1px solid #9cfde03d; box-shadow: 0 20px 55px #0007, 0 0 80px #32cfd412 }
+.kicker, b { font: 600 13px/1.6 "Segoe UI", sans-serif; color: var(--mint); letter-spacing: .12em }
+i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 14px var(--mint) }
+h1 { font-size: clamp(42px, 4.55vw, 70px); line-height: 1.21; margin: .42em 0 .35em; letter-spacing: -.035em }
+h1 [lang=en] { font-size: .86em }
+em { color: var(--mint); font-style: normal }
+p, small { line-height: 1.85; color: var(--fog) }
+p { margin: 0; font-size: 16px }
+small { display: block; margin-top: 16px; font-size: 14px }
+.actions { margin-top: 30px; gap: 12px; flex-wrap: wrap }
+.actions a { padding: 14px 20px; border: 1px solid var(--line); border-radius: 13px; font-size: 15px; font-weight: 620; gap: 10px }
+.cta { color: #092131; background: var(--mint) }
+.cta:hover { background: #bcfff0; color: #092131 }
+.ghost:hover { border-color: var(--mint) }
+.features { align-items: start; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); padding: 50px 0 }
+h2 { font-size: clamp(23px, 1.8vw, 29px); margin: .62em 0 .45em; line-height: 1.3 }
+.study { grid-template-columns: 56fr 38fr; gap: 6% }
+.study h2, .guide h2 { font-size: clamp(36px, 3.5vw, 56px); letter-spacing: -.02em }
+.guide { max-width: 880px; margin: auto; padding: 10px 0 85px }
+details { border-bottom: 1px solid var(--line); padding-bottom: 18px }
+summary { padding-top: 20px; font-size: 18px; font-weight: 550 }
+details p { margin: 15px 0 0 }
+details a { color: var(--mint); line-height: 2.4 }
+footer { border-top: 1px solid var(--line); padding: 32px 0; color: var(--fog); flex-wrap: wrap }
+footer > span { margin-right: auto }
+@media(max-width: 1060px) {
+  .hero { grid-template-columns: 41fr 54fr }
+  .actions a { padding: 12px 14px }
+}
+@media(max-width: 830px) {
+  .hero, .study, .features { grid-template-columns: 1fr; gap: 38px }
+  .study article { grid-row: 1 }
+  .hero { text-align: center }
+  h1 { font-size: clamp(42px, 8.8vw, 66px) }
+  .hero p { max-width: 500px; margin-inline: auto }
+  .actions { justify-content: center }
+  nav { font-size: 14px }
+  .brand span { display: none }
+  footer > span { width: 100% }
+}
+@media(max-width: 480px) {
+  nav a[href="#features"] { display: none }
+  .brand { font-size: 18px; gap: 5px }
+  .brand svg { width: 32px }
+  header { padding: 14px 0 }
+  nav { gap: 12px }
+  nav label { padding: 6px 10px }
+  .actions a { font-size: 14px; padding: 12px }
+  img { border-radius: 10px }
+  footer { gap: 14px; font-size: 14px }
+}

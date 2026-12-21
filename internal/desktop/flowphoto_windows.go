@@ -102,6 +102,17 @@ func flowPhoto(dc uintptr, r rect, c *deskPreview, rad int32, tile bool) {
 	if len(p) > 0 {
 		flowRound(dc, r, rad, func() {
 			flowBlit(dc, r.Left, r.Top, c.w, c.h, p)
+			if !tile && !flow.focus && !flow.hidden {
+				rows := min(int32(148), c.h)
+				if c.shaded == nil || len(c.old) > 0 {
+					c.shaded = append(c.shaded[:0], p[(c.h-rows)*c.w*4:]...)
+					flowShade(c.shaded, int(c.w), int(rows), false)
+				}
+				flowBlit(dc, r.Left, r.Bottom-rows, c.w, rows, c.shaded)
+				if len(c.old) > 0 {
+					c.shaded = nil
+				}
+			}
 			if tile && flow.hot != 0 && childID(flow.hot) >= idFlowTile && childID(flow.hot) < idFlowTile+flowQueueSize && c == &flow.queue[childID(flow.hot)-idFlowTile] {
 				rows := min(int32(144), c.h)
 				if c.shaded == nil || len(c.old) > 0 {
@@ -187,20 +198,13 @@ func prepareDashboard() {
 	}
 }
 
-// Three columns leave less room on the last monitor beside the favorite
-// and focus buttons. Keep all badges aligned within the same row of panels.
 func overviewScoreBounds(panel rect) rect {
-	x, y := panel.Left+127, panel.Top+15
-	if panel.Right-panel.Left < 335 {
-		x, y = panel.Left+13, panel.Top+52
-	}
-	return rect{x, y, x + 105, y + 31}
+	return rect{panel.Left + 20, panel.Bottom - 126, panel.Left + 125, panel.Bottom - 95}
 }
-
 func paintOverview(dc uintptr) {
 	panels := flowPanels()
 	if flow.focus {
-		box(dc, rect{0, 0, panelW, panelH}, 0x080d15, 0x080d15, 0)
+		box(dc, board, 0x080d15, 0x080d15, 0)
 	}
 	if !glass.visible() && !flow.focus && !appearance.Minimal && !appearance.NoGlow && !privateMode() && !productLowEffects() {
 		for j := int32(10); j > 0; j-- {
@@ -215,20 +219,21 @@ func paintOverview(dc uintptr) {
 			radius = 0
 		}
 		flowPhoto(dc, r, c, radius, false)
-		if len(panels) > 1 {
-			fg := uintptr(0xecf1ff)
+		if !flow.focus && !flow.hidden && !privateMode() {
 			idx := flowPanelIndex(i)
-			if idx == desk.selected {
-				fg = flowAccent()
+			badge := overviewScoreBounds(r)
+			drawScoreBadge(dc, flowPath(idx), badge)
+			if len(panels) > 1 {
+				fg := uintptr(0xf4f8ff)
+				text := fmt.Sprintf("%02d", idx+1)
+				if idx == desk.selected {
+					fg = flowAccent()
+					text = "✓ " + text
+				}
+				b := rect{r.Right - 73, badge.Top, r.Right - 15, badge.Bottom}
+				box(dc, b, 0x102335, 0x334959, 16)
+				label(dc, b, text, smallFont, fg, 1)
 			}
-			badge := rect{r.Left + 13, r.Top + 15, r.Left + 119, r.Top + 46}
-			box(dc, badge, 0x0c192b, 0x314055, 16)
-			text := fmt.Sprintf(tr("显示器 %d"), idx+1)
-			if idx == desk.selected {
-				text = "✓ " + text
-			}
-			label(dc, badge, text, smallFont, fg, 1)
-			drawScoreBadge(dc, flowPath(idx), overviewScoreBounds(r))
 		}
 	}
 	if flow.focus {
@@ -237,7 +242,8 @@ func paintOverview(dc uintptr) {
 	}
 	flowPrepare()
 	left := hero.Left
-	dx := (left - 201) / 2
+	homeHeader(dc)
+	mid, right, bottom := homeCenter(), hero.Right, hero.Bottom
 	state := tr("已暂停")
 	if rotating() {
 		state = tr("正在轮换")
@@ -248,17 +254,8 @@ func paintOverview(dc uintptr) {
 	if privateMode() {
 		state = tr("安全模式")
 	}
-	if len(panels) == 1 {
-		y := hero.Top + 17
-		box(dc, rect{left + 17, y, left + 128, y + 33}, 0x102335, 0x334959, 17)
-		box(dc, rect{left + 30, y + 14, left + 37, y + 21}, flowAccent(), flowAccent(), 4)
-		label(dc, rect{left + 43, y, left + 120, y + 33}, state, smallFont, white, 1)
-		if p := flowPath(desk.selected); p != "" {
-			immersiveBadge(dc, p, left+136, y)
-		}
-	}
 	if !flow.hidden {
-		deck := rect{left + 16, 395, hero.Right - 16, 465}
+		deck := rect{mid - 141, bottom - 86, mid + 141, bottom - 16}
 		box(dc, deck, deckColor(), flowMix(deckColor(), 0xfefefe, 55), 25)
 		if !productLowEffects() {
 			deck = flowInset(deck, 1)
@@ -268,12 +265,12 @@ func paintOverview(dc uintptr) {
 			flowRound(dc, deck, 24, func() { flowBlit(dc, deck.Left, deck.Top, w, h, p) })
 		}
 		if p := flowPath(desk.selected); p != "" {
-			label(dc, rect{left + 37, 400, 431 + dx, 434}, flowCaption(p), desk.title, white, 0x8000)
+			label(dc, rect{left + 21, bottom - 85, mid - 151, bottom - 48}, flowCaption(p), desk.title, white, 0x8000)
 			dir := filepath.Base(filepath.Dir(p))
 			if desk.selected < len(displays.screens) {
 				b := displays.screens[desk.selected].bounds
-				label(dc, rect{left + 38, 432, 306 + dx, 457}, dir, smallFont, 0xe1e9f5, 0x8000)
-				label(dc, rect{308 + dx, 432, 441 + dx, 457}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{left + 22, bottom - 50, mid - 259, bottom - 20}, dir, smallFont, 0xe1e9f5, 0x8000)
+				label(dc, rect{mid - 256, bottom - 50, mid - 143, bottom - 20}, fmt.Sprintf("/  %d × %d", b.Right-b.Left, b.Bottom-b.Top), smallFont, 0xe1e9f5, 0x8000)
 			}
 		}
 		timer, remaining := flowProgress()
@@ -283,27 +280,27 @@ func paintOverview(dc uintptr) {
 			timer = "—"
 			remaining = 0
 		}
-		label(dc, rect{705, 400, 852, 435}, timer, desk.number, white, 2)
-		label(dc, rect{705, 432, 852, 458}, caption, smallFont, 0xe1e9f5, 2)
-		flowRing(dc, 868, 414, remaining)
+		label(dc, rect{mid + 150, bottom - 85, right - 74, bottom - 48}, timer, desk.number, white, 2)
+		label(dc, rect{mid + 150, bottom - 50, right - 74, bottom - 20}, caption, smallFont, 0xe1e9f5, 2)
+		flowRing(dc, right-60, bottom-68, remaining)
 		if remaining > 0 {
-			width := int(919 - left - 20)
-			studioBar(dc, rect{left + 20, 474, 919, 477}, int((1-remaining)*float64(width)), width, 0x405265, flowAccent())
+			width := int(right - left - 40)
+			studioBar(dc, rect{left + 20, bottom - 10, right - 20, bottom - 7}, int((1-remaining)*float64(width)), width, 0x405265, flowAccent())
 		}
 	}
-	label(dc, rect{left + 1, 489, left + 90, 523}, tr("接下来"), boldFont, ink, 0)
+	label(dc, rect{left + 1, bottom + 5, left + 90, bottom + 39}, tr("接下来"), boldFont, ink, 0)
 	if note := homeNotice(); note != "" {
-		label(dc, rect{left + 89, 490, 696, 523}, note, smallFont, glassText(), 0x8000)
+		label(dc, rect{left + 89, bottom + 5, right - 246, bottom + 39}, note, smallFont, glassText(), 0x8000)
 		return
 	}
 	if len(panels) > 1 {
-		label(dc, rect{left + 91, 490, 690, 523}, pairCaption(), smallFont, flowInk(), 0x8000)
+		label(dc, rect{left + 91, bottom + 5, right - 246, bottom + 39}, pairCaption(), smallFont, flowInk(), 0x8000)
 		return
 	}
 	if !privateMode() {
 		total, curated := catalogStats()
 		info := fmt.Sprintf("%s %d   ·   %s %d   ·   %s %d   ·   %s %d", tr("今日已欣赏"), playedToday(time.Now()), tr("图库"), total, tr("收藏"), len(prefs.Favorites), tr("已甄选"), curated)
-		label(dc, rect{left + 89, 490, 696, 523}, info, smallFont, glassText(), 0x8000)
+		label(dc, rect{left + 89, bottom + 5, right - 246, bottom + 39}, info, smallFont, glassText(), 0x8000)
 	}
 }
 func homeNotice() string {

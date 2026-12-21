@@ -22,6 +22,7 @@ type quickItem struct {
 	action                   uintptr
 }
 type quickUI struct {
+	cache                  quickIndex
 	albums                 []quickItem
 	h, input, list, status uintptr
 	items                  []quickItem
@@ -44,8 +45,13 @@ func quickMatch(text string, words []string) bool {
 
 func quickActions(words []string) []quickItem {
 	var rows []quickItem
-	for _, group := range navGroups {
-		for _, a := range group {
+	seen := map[uintptr]bool{}
+	for i := range navGroups {
+		for _, a := range homeMenu(i) {
+			if seen[a.id] || a.id == 0 {
+				continue
+			}
+			seen[a.id] = true
 			if a.id == idQuickSearch || !quickMatch(a.label+" "+tr(a.label), words) {
 				continue
 			}
@@ -164,7 +170,7 @@ func setupQuickSearch(h uintptr) {
 	u.list = formControl(h, "LISTBOX", "", 0xa10151, 22, 98, 590, 304, qsResults)
 	send(u.list, 0x1a0, 0, 43)
 	u.status = albumText(h, "", 22, 414, 590, false)
-	if book, e := loadAlbums(); e == nil {
+	if book, e := loadAlbums(); e == nil && vaultGalleryAllowed() {
 		for _, a := range book.Albums {
 			u.albums = append(u.albums, quickItem{kind: "相册", name: a.Name, detail: a.Query})
 		}
@@ -201,7 +207,11 @@ func (u *quickUI) find() {
 	ch := make(chan []quickItem, 1)
 	u.cancel, u.found = cancel, ch
 	c := catalogLive.Load()
-	go func() { ch <- quickPhotos(ctx, c, words) }()
+	if !vaultGalleryAllowed() {
+		u.stop()
+		return
+	}
+	go func() { ch <- u.cache.find(ctx, c, words) }()
 	user.NewProc("SetTimer").Call(u.h, qsTimer, 40, 0)
 }
 func (u *quickUI) show(rows []quickItem) {
@@ -232,6 +242,9 @@ func (u *quickUI) accept() {
 	}
 	closeQuickSearch()
 	if row.path != "" {
+		if !vaultGalleryAllowed() {
+			return
+		}
 		if _, ok := catalogLookup(row.path); !ok || vaultHidden(row.path) {
 			return
 		}

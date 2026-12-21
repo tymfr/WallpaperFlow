@@ -185,12 +185,17 @@ func albumTerms(s string) []string {
 	return out
 }
 func albumFacet(word string, item CatalogItem, now time.Time) bool {
+	if id, ok := strings.CutPrefix(word, "@i:"); ok {
+		return intentFacet(id, item, now)
+	}
 	if name, raw, found := strings.Cut(word, "-"); found {
 		minimum, err := strconv.Atoi(raw)
 		if err != nil || minimum < 0 {
 			return false
 		}
 		switch name {
+		case "@months":
+			return intelligenceMonth(minimum, item, now)
 		case "@new":
 			return item.Added > 0 && item.Added >= now.AddDate(0, 0, -minimum).Unix() && item.Added <= now.Unix()
 		case "@unseen":

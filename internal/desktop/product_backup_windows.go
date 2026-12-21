@@ -15,7 +15,7 @@ import (
 )
 
 // Never include live job queues, arbitrary user files, model weights or images.
-var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json", "dna.json", "frame-memory.json", spaceFile, photoNotebookFile, lessonWallFile, cullBookFile, "asset-marks.json"}
+var archiveFiles = []string{"settings.json", "preferences.json", "rules.json", "appearance.json", "displays.json", "daylight.json", "media.json", "albums.json", "ai-settings.json", "taste.json", "health.json", "journal.json", "resources.json", "portrait.json", "sensitive.json", "dna.json", "frame-memory.json", spaceFile, photoNotebookFile, lessonWallFile, cullBookFile, "asset-marks.json", "intelligence.json", "wall-lab.json", "extensions.json", coachData}
 
 const archiveMax = 64 << 20
 
@@ -80,6 +80,24 @@ func archiveValid(name string, b []byte) bool {
 		return validConfig(name, b)
 	}
 	switch name {
+	case wallLabFile:
+		var v wallLabSettings
+		if json.Unmarshal(b, &v) != nil || v.Icons < 0 || v.Icons > 3 || len(v.Bindings) > 128 {
+			return false
+		}
+		for k, name := range v.Bindings {
+			if k == "" || name == "" || len(k) > 2048 || len(name) > 1024 {
+				return false
+			}
+		}
+		return true
+	case "intelligence.json":
+		return validIntelligence(b)
+	case "extensions.json":
+		return validPlugin(b)
+	case coachData:
+		var g coachGear
+		return json.Unmarshal(b, &g) == nil && g.valid()
 	case spaceFile:
 		return validateSpaces(b)
 	case "resources.json":
@@ -319,7 +337,7 @@ func applyScheduledRestore(base string) error {
 		path := filepath.Join(base, name)
 		b := a.Payload.Files[name]
 		// Older archives did not collect photography notes, culling history or asset ratings.
-		if b == nil && (onlyTaste || name == photoNotebookFile || name == lessonWallFile || name == cullBookFile || name == "asset-marks.json") {
+		if b == nil && (onlyTaste || name == photoNotebookFile || name == lessonWallFile || name == cullBookFile || name == "asset-marks.json" || name == coachData || name == "intelligence.json" || name == "extensions.json" || name == "wall-lab.json") {
 			continue
 		}
 		old, err := privacyReadFile(path)

@@ -128,6 +128,10 @@ func (u *studyUI) compose(dc uintptr) {
 		}
 	}
 	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	if u.tab == idMasterPhoto {
+		u.paintProof(dc)
+		return
+	}
 	if u.tab == psMentor {
 		u.paintMentor(dc)
 		return
@@ -328,5 +332,5 @@ func (u *studyUI) paintPair(dc uintptr) {
 	if u.shot.valid() && u.other.valid() {
 		text = "练习图相对参考图    " + strings.Join(studyDelta(u.shot.rec, u.other.rec), "  ")
 	}
-	studioWrap(dc, rect{37, 455, 756, 504}, text, studyDim)
+	studioWrap(dc, rect{37, 455, 612, 505}, text, studyDim)
 }

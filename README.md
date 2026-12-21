@@ -1,14 +1,25 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 4.5.0 · 私人审美与摄影导师**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
+**Windows x64 5.9.0 · 智能图库与摄影诊断**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
-[4.5.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v4.5.0/WallpaperFlow-4.5.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v4.5.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v4.5.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v4.5.0)
+[5.9.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.0/WallpaperFlow-5.9.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v5.9.0)
 
-Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。安装包没有 Windows 代码签名。下载后可用[清单签名](https://github.com/tymfr/WallpaperFlow/releases/download/v4.5.0/SHA256SUMS.txt.sig)和[核验步骤](docs/release.md)验证文件。可选 AI 模型需另行获取。
+Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。安装包没有 Windows 代码签名。下载后可用[清单签名](https://github.com/tymfr/WallpaperFlow/releases/download/v5.9.0/SHA256SUMS.txt.sig)和[核验步骤](docs/release.md)验证文件。可选 AI 模型需另行获取。
 
 [快速构建](#快速构建) · [使用说明](#安装和首次使用) · [测试指南](TESTING.md) · [开源许可](LICENSE.md)
 
 WallpaperFlow is an open source wallpaper manager for Windows. Rotate photos across monitors and virtual desktops, curate a local library, and optionally enable on-device AI search and scoring.
+
+## 5.9.0 智能图库与摄影诊断
+
+![全新首页与轮换来源，使用内置示例](docs/home-59.png)
+
+- 拉动窗口边缘调整首页大小，使用调色板更换主题。在大图上方直接查看来源和候选数量。
+- 输入「最近三个月加入图库、评分超过 90 分、还没有展示过的图片」，核对解析出的条件后，保存为动态相册。支持个性化学习和探索比例。
+- 按屏幕绑定相册，查看未参与轮换的原因，恢复历史搭配，欣赏往年同日拍摄的照片。
+- 对照两张摄影作品试调曝光与色彩，保存复拍建议。按年份、主题、风格或自定义插件预览并复制归档。
+
+[5.9 中英文指南](docs/experience-59.md) · [智能分类与学习](docs/intelligence-59.md) · [多屏与画廊](docs/wall-lab-59.md)
 
 ## 4.5.0 私人审美与摄影导师
 
@@ -188,7 +199,7 @@ cd WallpaperFlow
 
 ## 安装和首次使用
 
-1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-4.5.0-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](docs/release.md)。
+1. 旧版正在甄选时请让任务完成，再用托盘菜单退出。双击 `WallpaperFlow-5.9.0-x64.msi`，保留默认路径或选择位置，点“一键安装”。可选勾选资源管理器右键菜单。详见[安装、卸载和更新](docs/release.md)。
 2. 安装完成后点击“打开拾景，设置第一张壁纸”，也可稍后从开始菜单打开。已有配置会直接沿用。要重新体验引导，请打开“轮换设置 → 初始向导”。
 3. 程序常驻系统托盘。点山景图标显示主窗口。点选一块屏幕，随后点大图右上角的爱心。右键托盘图标可只换一屏、锁定、收藏或切换到安全壁纸。
 4. 免安装时解压 `WallpaperFlow-portable.zip` 到可写目录再启动 `PhotoRotator.exe`。便携模式将设置保存在相邻的 Data 目录。不要同时启动两个版本。
