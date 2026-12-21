@@ -164,8 +164,19 @@ func exercisePopupWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	verify("appearance", hub.window)
-	redraw()
-	fmt.Fprintln(f, "behind appearance", len(veil.pixels))
+	// SetForegroundWindow is best effort on a non-interactive desktop.
+	// Test the active-popup backdrop with explicit thread-local activation,
+	// mirroring the activation of the main window after dismissal below.
+	user.NewProc("SetActiveWindow").Call(hub.window)
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		redraw()
+		if len(veil.pixels) == veilW*veilH*4 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	fmt.Fprintln(f, "behind appearance", len(veil.pixels), "active popup", popupInFront())
 	if len(veil.pixels) != veilW*veilH*4 || !glass.visible() {
 		t.Fatal("missing softened panel")
 	}
