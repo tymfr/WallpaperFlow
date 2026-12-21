@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"7.7.0", []string{"自动轮换支持最低分，优先采用我评。", "AI 评分浏览器支持筛选和批量改分。", "回收站支持恢复文件和单独确认永久删除。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"7.6.0", []string{"人物相册新增搜索、复核、批量纠错与撤销。", "支持快选、收藏篮、用途甄选、分类修正和多轮筛选。", "新增摄影分析图层、灵感库与成长报告。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"6.6.5", []string{"首页播放栏的排除和删除按钮只显示图标。", "鼠标悬停时提示操作和目标显示器。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"6.6.4", []string{"首页专业视图按屏显示 ISO、光圈、快门和焦距。", "从原图读取拍摄参数，窄屏自动换行。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -114,6 +115,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"自动轮换支持最低分，优先采用我评。":        "Set a rotation score floor. Your ratings take priority.",
+		"AI 评分浏览器支持筛选和批量改分。":       "Filter photos and edit ratings in batches in the AI score browser.",
+		"回收站支持恢复文件和单独确认永久删除。":      "Restore files or confirm permanent deletion in the recycle bin.",
 		"人物相册新增搜索、复核、批量纠错与撤销。":     "Find people, review matches, correct groups and undo edits.",
 		"支持快选、收藏篮、用途甄选、分类修正和多轮筛选。": "Quick picks, a selection basket, purpose presets, editable categories and follow-up filters.",
 		"新增摄影分析图层、灵感库与成长报告。":       "Explore photo overlays, inspiration boards and progress reports.",

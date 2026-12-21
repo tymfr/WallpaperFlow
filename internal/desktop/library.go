@@ -12,6 +12,7 @@ import (
 )
 
 type preferences struct {
+	ScoreGate                                scoreGate        `json:",omitempty"`
 	FavoriteTimes                            map[string]int64 `json:",omitempty"`
 	Rotation                                 rotation.Config  `json:",omitempty"`
 	Favorites, Excluded                      []string
@@ -219,6 +220,9 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 	if rotationEnabled() {
 		return p.chooseRotation(chosen, previews)
 	}
+	if prefs.ScoreGate.active() {
+		p.queue = slices.DeleteFunc(p.queue, func(path string) bool { return !scoreAllowed(path) })
+	}
 	if services && prefs.Adaptive && len(free) > 0 {
 		p.queue = renderOrder(p.queue, p.shown, free)
 	}
@@ -266,6 +270,9 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 			}
 			deferPreviewRepeats(paths, previews)
 			p.queue = paths
+			if prefs.ScoreGate.active() {
+				p.queue = slices.DeleteFunc(p.queue, func(path string) bool { return !scoreAllowed(path) })
+			}
 			rescanned = true
 			best, score = -1, -1
 		}

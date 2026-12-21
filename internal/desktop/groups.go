@@ -54,6 +54,7 @@ func (p *playlist) discard(back bool) {
 // never replace the current set or create spurious history entries.
 func (p *playlist) visit(back, preview bool, count int, show func(photoSet) error) (photoSet, error) {
 	p.cleanLocks(count)
+	p.scoreReservations()
 	limit := len(p.history) + len(p.forward) + len(p.future) + len(p.queue) + 2
 	for range limit {
 		paths, err := p.candidate(back, count)

@@ -145,7 +145,7 @@ func ratingSource(path string) (photoRating, bool) {
 	}
 	out := photoRating{Digest: r.Digest, Portrait: portraitTag(r.AutoTags) || portraitTag(r.Tags), Original: r.Quality}
 	if r.AI != nil && r.AI.Version == aiVersion {
-		out.Original = aiMix(*r.AI, aiAffinity(r.AutoTags))
+		out.Original = originalAI(&r)
 		out.AI = true
 	}
 	out.Score = out.Original
@@ -207,6 +207,7 @@ func savePhotoRating(path string, source photoRating, score int, remove bool) er
 		}
 		c.mu.RUnlock()
 	}
+	refreshScoreQueues()
 	refreshPanel()
 	return nil
 }

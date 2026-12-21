@@ -14,11 +14,13 @@ import (
 type rotationRounds map[int]rotation.Seen
 
 type rotationPool struct {
-	profile *preference.Axis
-	cfg     rotation.Config
-	count   int
-	entries map[string]rotation.Item
-	decks   map[int]*rotation.Deck
+	gate     scoreGate
+	revision uint64
+	profile  *preference.Axis
+	cfg      rotation.Config
+	count    int
+	entries  map[string]rotation.Item
+	decks    map[int]*rotation.Deck
 }
 
 func defaultRotation() {
@@ -87,7 +89,7 @@ func (p *playlist) syncRotation(latest map[string]bool) {
 	p.trimPending(missing)
 	p.history = slices.DeleteFunc(p.history, missing)
 	p.forward = slices.DeleteFunc(p.forward, missing)
-	if rotationRecommending() {
+	if rotationRecommending() || prefs.ScoreGate.active() {
 		pool := p.rotationDeck()
 		p.trimPending(func(set photoSet) bool {
 			for i, path := range set {
@@ -167,13 +169,20 @@ func (p *playlist) rotationDeck() *rotationPool {
 			signals = report.Signals
 		}
 	}
-	if d := p.deck; d != nil && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
+	revision := uint64(0)
+	if prefs.ScoreGate.active() {
+		revision = catalogRevision()
+	}
+	if d := p.deck; d != nil && d.gate == prefs.ScoreGate && d.revision == revision && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
 		return d
 	}
 	now := time.Now().Unix()
 	paths := availablePaths(p.queue)
+	if prefs.ScoreGate.active() {
+		paths = slices.DeleteFunc(paths, func(path string) bool { return !scoreAllowed(path) })
+	}
 	entries := rotationItems(paths, cfg, now, signals)
-	d := &rotationPool{profile: profile, cfg: cfg, count: len(p.queue), entries: entries, decks: map[int]*rotation.Deck{}}
+	d := &rotationPool{gate: prefs.ScoreGate, revision: revision, profile: profile, cfg: cfg, count: len(p.queue), entries: entries, decks: map[int]*rotation.Deck{}}
 	if p.rounds == nil {
 		p.rounds = rotationRounds{}
 	}

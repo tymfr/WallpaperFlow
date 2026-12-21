@@ -15,6 +15,7 @@ var rotationRegistered bool
 var rotationModes = []string{"随机不重复", "全库随机", "AI 精选", "私人推荐", "探索发现", "混合推荐", "审美探索"}
 var cooldown = []int{0, 7, 30, 90}
 var dashboardRotation struct {
+	minimum, hideUnknown                          uintptr
 	h, source, progress, reason, mode, days, note uintptr
 	numbers                                       [4]uintptr
 	ratio                                         [3]uintptr
@@ -46,7 +47,7 @@ func openRotationDashboard(owner uintptr) error {
 		}
 		rotationRegistered = true
 	}
-	h, e := createCentered(1, rotationClass, tr("轮换管理"), 728, 527, 0x00c80000, owner)
+	h, e := createCentered(1, rotationClass, tr("轮换管理"), 728, 582, 0x00c80000, owner)
 	if e != nil {
 		return e
 	}
@@ -84,14 +85,21 @@ func openRotationDashboard(owner uintptr) error {
 		u.ratio[i] = formControl(h, "EDIT", strconv.Itoa(cfg.Ratio[i]), 0x10802000, x+80, 226, 72, 30, 0)
 		send(u.ratio[i], 0xc5, 3, 0)
 	}
-	u.reason = label("", 24, 275, 680, 75)
+	label(iqText("轮换最低分", "Score floor"), 24, 282, 113, 26)
+	u.minimum = formControl(h, "EDIT", strconv.Itoa(prefs.ScoreGate.Minimum), 0x10802000, 142, 277, 61, 31, 16121)
+	send(u.minimum, 0xc5, 3, 0)
+	label(iqText("我评优先", "Rating first"), 215, 282, 104, 24)
+	u.hideUnknown = formControl(h, "BUTTON", iqText("跳过未评分", "Skip unscored"), 0x10003, 333, 277, 164, 31, 16122)
+	setTick(u.hideUnknown, prefs.ScoreGate.HideUnknown)
+	button(iqText("AI 评分浏览器", "AI score browser"), 510, 273, 197, 39, 16123)
+	u.reason = label("", 24, 330, 680, 75)
 	for i, t := range []string{"喜欢这种风格", "减少此类推荐", "不再展示", "刷新数据"} {
-		button(t, 22+int32(i)*173, 352, 165, 38, 16105+uintptr(i))
+		button(t, 22+int32(i)*173, 407, 165, 38, 16105+uintptr(i))
 	}
-	u.note = label("修改策略后点应用。图片不足时优先保留不同图片，再放宽近期避重。", 24, 403, 680, 46)
-	button("重新洗牌", 22, 464, 150, 40, 16109)
-	button("关闭", 426, 464, 120, 40, 2)
-	button("应用策略", 557, 464, 150, 40, 1)
+	u.note = label(iqText("低于最低分的图片不参与自动轮换。0 分不限，未评分可单独跳过。", "Below the floor is skipped in rotation. Set 0 to disable the floor."), 24, 458, 680, 46)
+	button("重新洗牌", 22, 519, 150, 40, 16109)
+	button("关闭", 426, 519, 120, 40, 2)
+	button("应用策略", 557, 519, 150, 40, 1)
 	rotationRatioState()
 	refreshRotation()
 	displayForm(h)
@@ -199,10 +207,17 @@ func refreshRotation() {
 }
 
 func changeRotation(cfg rotation.Config, reset bool) error {
+	return changeRotationGate(cfg, reset, prefs.ScoreGate)
+}
+func changeRotationGate(cfg rotation.Config, reset bool, gate scoreGate) error {
+	if gate.Minimum < 0 || gate.Minimum > 100 {
+		return fmt.Errorf("评分必须为 0–100")
+	}
 	if !cfg.Valid() {
 		return fmt.Errorf("三个比例均须在 0～100 之间且合计 100。")
 	}
 	next := prefs
+	next.ScoreGate = gate
 	next.Rotation = cfg
 	next.Recommend = false
 	if err := next.save(); err != nil {
@@ -258,7 +273,11 @@ func rotationAction(id uintptr) error {
 			}
 			cfg.Ratio[i] = n
 		}
-		if err := changeRotation(cfg, id == 16109); err != nil {
+		floor, err := scoreNumber(editText(u.minimum))
+		if err != nil {
+			return err
+		}
+		if err := changeRotationGate(cfg, id == 16109, scoreGate{floor, ticked(u.hideUnknown)}); err != nil {
 			return err
 		}
 		setText(u.note, tr("策略已应用。下一次换图生效，当前图片保持不变。"))
@@ -297,6 +316,12 @@ func rotationAction(id uintptr) error {
 			}
 		}
 		setText(u.note, tr("已记录反馈。"))
+	case 16123:
+		floor, err := scoreNumber(editText(u.minimum))
+		if err != nil {
+			return err
+		}
+		return openScoreBrowser(floor)
 	case 16108:
 	default:
 		return nil

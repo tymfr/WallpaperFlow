@@ -1,8 +1,8 @@
 # 拾景 · 安装与版本更新
 
-## 7.6.0 发布文件校验
+## 7.7.0 发布文件校验
 
-本版的增量文件以官方 6.6.5 MSI 为基础。其他版本请使用完整安装包。请参阅[人物相册](people-76.md)、[快速选片](gallery-76.md)和[摄影研习室](photo-76.md)。
+本版的增量文件以官方 7.6.0 MSI 为基础。其他版本请使用完整安装包。请参阅[AI 评分浏览器](scores-77.md)、[人物相册](people-76.md)、[快速选片](gallery-76.md)和[摄影研习室](photo-76.md)。
 
 在可信的源码副本中使用 PowerShell 7。将同一版本的 MSI、便携 ZIP、WallpaperFlow.json、增量包、SHA256SUMS.txt 与 SHA256SUMS.txt.sig 保存到同一目录。运行 `go run ./cmd/verify <目录>`。工具先用内置公钥验证清单原始字节的 ECDSA P-256 / SHA-256 签名，再逐项核对文件。缺文件、改动换行或签名不符都会失败。只下载 MSI 时可以用 Get-FileHash 与已验证清单对照。
 

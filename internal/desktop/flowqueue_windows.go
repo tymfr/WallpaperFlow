@@ -19,6 +19,7 @@ func (p *playlist) flowSteps(count int) []flowStep {
 	if count < 1 || len(p.shown) != count {
 		return nil
 	}
+	p.scoreReservations()
 	if len(p.pending) != 0 && len(p.pending) != count {
 		p.clearPending()
 	}
