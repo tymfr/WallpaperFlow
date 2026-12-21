@@ -13,7 +13,7 @@ import (
 	"photo-rotator/internal/release"
 )
 
-const productVersion = "6.6.0"
+const productVersion = "6.6.1"
 
 // Only release builds configured by the publisher have an online endpoint.
 var productFeed string

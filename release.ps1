@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='全屏胶片、极简首页、照片信息、智能甄选、语义搜索与私人策展人。'
+ [string]$Notes='人物相册支持全屏管理、最大化与自适应网格，按 F11 切换、Esc 返回。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
