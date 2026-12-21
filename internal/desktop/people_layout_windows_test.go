@@ -73,7 +73,7 @@ func TestPeopleManageFullscreen(t *testing.T) {
 	send(u.edit, 0xb9, 1, 0)
 	resize := func(w, hgt uintptr) { user.NewProc("SetWindowPos").Call(h, 0, 0, 0, w, hgt, 0x16) }
 	resize(1920, 1080)
-	if u.pick != 55 || editText(u.edit) != "draft" || u.grid.size() <= 8 {
+	if u.pick != 55 || editText(u.edit) != "draft" || u.grid.cols < 1 || u.grid.rows < 1 {
 		t.Fatal("resize", u.pick, u.grid)
 	}
 	u.show(rows)
@@ -108,12 +108,19 @@ func TestPeopleManageFullscreen(t *testing.T) {
 	if u.pick != 48 {
 		t.Fatal("previous", u.pick)
 	}
-	resize(1920, 1080)
-	start, _ := u.grid.page(u.pick, len(u.indexes))
-	b := u.grid.tile(17)
-	send(h, 0x201, 0, uintptr(b.Left+5)|uintptr(b.Top+5)<<16)
-	if u.pick != start+17 {
-		t.Fatal("hit test", u.pick, start)
+	// Windows may clamp a framed window to the runner's desktop. Hit the
+	// final visible tile on both a small desktop and a larger display.
+	for _, size := range [][2]uintptr{{1024, 768}, {1920, 1080}} {
+		resize(size[0], size[1])
+		start, end := u.grid.page(u.pick, len(u.indexes))
+		if end-start < 2 {
+			t.Fatal("missing tiles", u.grid)
+		}
+		b := u.grid.tile(end - start - 1)
+		send(h, 0x201, 0, uintptr(b.Left+5)|uintptr(b.Top+5)<<16)
+		if u.pick != end-1 {
+			t.Fatal("hit test", u.pick, start, end, u.grid)
+		}
 	}
 	u.selectItem(102)
 	u.action(pmNext)
