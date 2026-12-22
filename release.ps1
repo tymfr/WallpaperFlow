@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增人物精选、评分复核、智能清理、轮换诊断与双图点评。'
+ [string]$Notes='新增新片收件箱、人物复核、多标签图库、本地影像助理、分屏规则与数字资产中心。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -55,6 +55,7 @@ try {
  $docs=@(
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
+  'people-95.md','study-95.md','desktop-95.md','gallery-95.md','assistant-95.md','assets-95.md',
   'people-85.md','scores-85.md','desktop-85.md','photo-85.md',
   'scores-77.md','people-76.md','gallery-76.md','appearance-76.md','intelligence-76.md','photo-76.md',
   'experience-66.md','picks-64.md','semantic-66.md','pro-66.png','simple-66.png','deck-66.png','curated-66.png',

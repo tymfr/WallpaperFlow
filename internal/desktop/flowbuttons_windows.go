@@ -218,13 +218,16 @@ func drawFlowButton(d drawItem) bool {
 			edge = flowInk()
 		}
 		fill := glassSurface(d, white, 155)
+		if hot && appearance.Preset >= polarPro95 {
+			fill = hoverSurface95(d, fill, glassSurface(d, flowWash(), 182))
+		}
 		box(dc, r, fill, edge, 19)
 		label(dc, rect{7, 0, 41, r.Bottom}, "\ue721", desk.symbol, flowInk(), 1)
 		hint := "搜索照片或描述画面"
 		if r.Right < 212 {
 			hint = "搜索照片"
 		}
-		label(dc, rect{46, 0, r.Right - 46, r.Bottom}, tr(hint), smallFont, glassText(), 0x8000)
+		label(dc, rect{46, 0, r.Right - 46, r.Bottom}, tr(hint), smallFont, readable95(glassText(), fill), 0x8000)
 		label(dc, rect{r.Right - 44, 0, r.Right - 7, r.Bottom}, "\ue72a", desk.symbol, flowInk(), 1)
 		if d.State&0x210 == 0x10 {
 			flowFocusRing(dc, r)
@@ -324,8 +327,9 @@ func drawFlowButton(d drawItem) bool {
 		edge := glassLine()
 		if hot {
 			edge = tint
-			fill = glassSurface(d, flowWash(), 218)
+			fill = hoverSurface95(d, fill, glassSurface(d, flowWash(), 218))
 		}
+		tint = readable95(tint, fill)
 		box(dc, r, fill, edge, 18)
 		ico := r
 		ico.Left += 6
@@ -366,7 +370,12 @@ func drawFlowButton(d drawItem) bool {
 			if hot || id == idSafe {
 				weight = 204
 			}
-			box(dc, r, glassSurface(d, fill, weight), edge, 18)
+			shade := glassSurface(d, fill, weight)
+			if hot && appearance.Preset >= polarPro95 {
+				shade = hoverSurface95(d, glassSurface(d, white, 122), shade)
+			}
+			box(dc, r, shade, edge, 18)
+			fg = readable95(fg, shade)
 		}
 		label(dc, r, s, smallFont, fg, 1)
 	default:

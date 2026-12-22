@@ -130,6 +130,10 @@ func themeFrame(h uintptr) {
 }
 func repaintTheme() {
 	updateTheme()
+	for h := range boards95 {
+		themeFrame(h)
+		user.NewProc("RedrawWindow").Call(h, 0, 0, 0x85)
+	}
 	for _, h := range []uintptr{mainWindow, hub.window, curateUI.window, opts.window, gallery.window, autoUI.hwnd, advanced.window, albumsUI.window, duplicatesUI.window, jobsUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow(), photoStudioWindow(), photoCoachWindow(), productCenterWindow(), journalWindow(), tasteWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow()} {
 		if h == 0 {
 			continue

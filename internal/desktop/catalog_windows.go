@@ -428,6 +428,7 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 		}
 		next := &catalogRow{CatalogItem: CatalogItem{Path: f.path, Size: f.size, Added: f.added, Modified: f.stamp / 1e9, Category: "待识别"}}
 		if r != nil {
+			next.Ingested95 = r.Ingested95
 			next.Plays, next.LastPlayed, next.Tags = r.Plays, r.LastPlayed, r.Tags
 			next.editDigest, next.FacetEdits = r.Digest, r.FacetEdits
 			if r.editDigest != "" {
@@ -471,6 +472,13 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 				}
 				f := jobs[i]
 				built, err := catBuild(c.thumbs, f)
+				// A writer may still be copying a large image. Never publish a digest
+				// paired with pixels from a newer file. The watch retries changed files.
+				if err == nil {
+					if info, e := os.Stat(f.path); e != nil || info.Size() != f.size || info.ModTime().UnixNano() != f.stamp {
+						continue
+					}
+				}
 				if c.changed(gen) {
 					return
 				}
@@ -486,6 +494,10 @@ func (c *localCatalog) pass(dirs []string, gen uint64) {
 					c.rows[k].Broken = true
 				} else {
 					old := c.rows[k]
+					built.Ingested95 = old.Ingested95
+					if built.Digest != "" && built.Digest != old.editDigest {
+						built.Ingested95 = time.Now().UnixNano()
+					}
 					built.Feedback, built.Snooze = old.Feedback, old.Snooze
 					if built.Digest != "" && built.Digest == old.editDigest {
 						built.FacetEdits = old.FacetEdits

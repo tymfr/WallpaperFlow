@@ -85,7 +85,13 @@ func productPrivate() {
 	if product.stopInspect != nil {
 		product.stopInspect()
 	}
-	lastGallery = galleryPosition{}
+	clearGallery95()
+	closeAssistant95()
+	for _, h := range []uintptr{profile95.h, inbox95.h, assetsWindow95()} {
+		if h != 0 {
+			user.NewProc("DestroyWindow").Call(h)
+		}
+	}
 	closeScoreBrowser()
 	clearPickBasket()
 	peoplePrivate()

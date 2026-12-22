@@ -32,6 +32,10 @@ const (
 	cuMaybe
 	cuClear
 	cuExport
+	cuPurpose
+	cuBatch
+	cuInspect
+	cuResearch
 	cuWeight
 )
 
@@ -41,24 +45,24 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
-	view                   cullPreview
-	kept, peopleMode       int
-	h                      uintptr
-	controls               map[uintptr]uintptr
-	book                   cullBook
-	set                    cullSet
-	order, groupIDs        []int
-	suggested              map[int]bool
-	pos, cols, zoom, first int
-	x, y                   float64
-	count                  atomic.Int64
-	stop                   context.CancelFunc
-	scanning               chan cullSet
-	exporting              chan cullExportResult
-	peopleResult           chan cullSet
-	byPeople               int
-	original               []culling.Group
-	notice                 string
+	view                      cullPreview
+	kept, peopleMode, purpose int
+	h                         uintptr
+	controls                  map[uintptr]uintptr
+	book                      cullBook
+	set                       cullSet
+	order, groupIDs           []int
+	suggested                 map[int]bool
+	pos, cols, zoom, first    int
+	x, y                      float64
+	count                     atomic.Int64
+	stop                      context.CancelFunc
+	scanning                  chan cullSet
+	exporting                 chan cullExportResult
+	peopleResult              chan cullSet
+	byPeople                  int
+	original                  []culling.Group
+	notice                    string
 }
 
 func cullingWindow() uintptr {
@@ -116,6 +120,10 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 	btn(cuOne, "100%", 645, 15, 77)
 	btn(cuEyes, "眼部细节", 731, 15, 107)
 	btn(cuExport, "导出保留项", 846, 15, 116)
+	u.controls[cuPurpose] = formCombo(h, 340, 55, 126, cullPurposes, cuPurpose)
+	u.controls[cuBatch] = formCombo(h, 473, 55, 120, cullBatchChoices, cuBatch)
+	btn(cuInspect, "诊断", 599, 51, 69)
+	btn(cuResearch, "研究", 675, 51, 73)
 	for i, v := range book.Weights {
 		id := uintptr(i) + cuWeight
 		u.controls[id] = formControl(h, "EDIT", strconv.Itoa(v), 0x00812001, 899, 150+int32(i)*34, 47, 25, id)

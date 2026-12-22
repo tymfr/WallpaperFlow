@@ -83,6 +83,17 @@ func TestCullNativeIntegration(t *testing.T) {
 		capturePlayer(t, filepath.Join(dest, "culling.png"), cullW, cullH)
 	}
 	cmd := func(id uintptr) { send(h, wmCommand, id, 0) }
+	setSelection(u.controls[cuPurpose], purposePhone)
+	cmd(cuPurpose | (1 << 16))
+	wait()
+	if u.purpose != purposePhone || u.book.Weights != culling.Default() || len(u.suggested) == 0 {
+		t.Fatal("preset override")
+	}
+	setSelection(u.controls[cuBatch], 4)
+	cmd(cuBatch | (1 << 16))
+	if len(u.book.Marks) > 0 || selected(u.controls[cuBatch]) != 0 {
+		t.Fatal("manual selection modified marks")
+	}
 	cmd(cuColumns)
 	cmd(cuOne)
 	wait()

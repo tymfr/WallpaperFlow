@@ -13,6 +13,7 @@ const wallLabFile = "wall-lab.json"
 
 type wallLabSettings struct {
 	Bindings map[string]string
+	Rules    map[string]displayRule95 `json:",omitempty"`
 	Icons    int
 }
 type wallVisit struct {
@@ -31,7 +32,7 @@ func loadWallLab() {
 	labRoot = appBase
 	labTimeline = nil
 	labFeeds = nil
-	if readJSON(wallLabFile, &labConfig) != nil || labConfig.Icons < 0 || labConfig.Icons > 4 || len(labConfig.Bindings) > 128 {
+	if readJSON(wallLabFile, &labConfig) != nil || labConfig.Icons < 0 || labConfig.Icons > 4 || !labConfig.valid95() {
 		labConfig = wallLabSettings{}
 	}
 	labIcons.Store(int32(labConfig.Icons))
@@ -46,7 +47,11 @@ func screenAlbum(slot int) string {
 	if !hasScreenAlbums() || slot < 0 || slot >= len(displays.screens) {
 		return ""
 	}
-	return labConfig.Bindings[displays.screens[slot].id]
+	key := displays.screens[slot].id
+	if _, ok := labConfig.Rules[desktopKey95(key)]; ok {
+		return labConfig.Bindings[desktopKey95(key)]
+	}
+	return labConfig.Bindings[key]
 }
 func screenMatches(a album, items []CatalogItem) map[string]bool {
 	set := map[string]bool{}

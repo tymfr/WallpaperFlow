@@ -10,7 +10,7 @@ func (u *studyUI) refreshReport() bool {
 	if len(r.Stats) > 0 && len(u.report.Stats) > 0 && &r.Stats[0] == &u.report.Stats[0] {
 		return false
 	}
-	if r.Count == u.report.Count && r.Liked == u.report.Liked && slices.Equal(r.Stats, u.report.Stats) && slices.Equal(r.Trend, u.report.Trend) && slices.Equal(r.Examples, u.report.Examples) {
+	if r.personal95.n == u.report.personal95.n && r.Count == u.report.Count && r.Liked == u.report.Liked && slices.Equal(r.Stats, u.report.Stats) && slices.Equal(r.Trend, u.report.Trend) && slices.Equal(r.Examples, u.report.Examples) {
 		return false
 	}
 	var chosen string

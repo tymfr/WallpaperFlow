@@ -136,6 +136,10 @@ func (u *studyUI) compose(dc uintptr) {
 		}
 	}
 	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	if u.tab == psResearch95 {
+		u.paintResearch95(dc)
+		return
+	}
 	if u.tab == psInspire {
 		u.paintInspire(dc)
 		return

@@ -259,8 +259,8 @@ func (u *wallLabUI) insights(slot int) {
 			} else if pool.cfg.Days > 0 && item.Last > now-int64(pool.cfg.Days)*86400 {
 				reason = "近期已看，延后展示"
 			}
-		case !scoreAllowed(path):
-			reason = "低于轮换门槛或未评分"
+		case !eligible95(slot, path):
+			reason = "未达到评分或近期展示条件"
 		case pool.entries[path].ID != "":
 			reason = "重复内容或锁屏占用"
 		default:

@@ -34,11 +34,17 @@ func (u *peopleUI) searchAlbums(focus string) {
 	u.query = strings.ToLower(strings.TrimSpace(editText(u.search)))
 	u.albums = nil
 	for name := range u.counts {
-		if strings.Contains(strings.ToLower(name), u.query) {
+		if strings.Contains(strings.ToLower(peopleTitle95(name)), u.query) {
 			u.albums = append(u.albums, name)
 		}
 	}
 	slices.SortFunc(u.albums, func(a, b string) int {
+		if ca, cb := people.settings95.Cards[a], people.settings95.Cards[b]; ca.Pinned != cb.Pinned {
+			if ca.Pinned {
+				return -1
+			}
+			return 1
+		}
 		aa, bb := strings.HasPrefix(a, "未命名 · "), strings.HasPrefix(b, "未命名 · ")
 		if aa != bb {
 			if aa {
@@ -61,7 +67,7 @@ func (u *peopleUI) searchAlbums(focus string) {
 	labels := []string{fmt.Sprintf(iqText("人物总览    %d", "People    %d"), len(u.albums)), fmt.Sprintf(iqText("待确认    %d", "Review    %d"), n)}
 	// Keep native ComboBox updates bounded. Additional covers remain in the grid.
 	for _, s := range u.albums[:min(len(u.albums), 512)] {
-		labels = append(labels, fmt.Sprintf("%s    %d", s, u.counts[s]))
+		labels = append(labels, fmt.Sprintf("%s    %d", peopleTitle95(s), u.counts[s]))
 	}
 	send(u.choice, 11, 0, 0)
 	setRawChoices(u.choice, labels)
@@ -142,9 +148,9 @@ func (u *peopleUI) help() string {
 		return fmt.Sprintf(iqText("已勾选 %d 项 · 操作只影响勾选项 · 单击任一图片取消多选", "%d selected · Only checked items will change · Click to reset"), n)
 	}
 	if u.focus == "" {
-		return iqText("双击封面进入相册 · 按 Ctrl+F 搜索 · 滚轮翻页 · Ctrl+Z 撤销", "Double-click a cover · Ctrl+F to find · Wheel to page · Ctrl+Z to undo")
+		return iqText("双击进入相册 · 拖到另一封面合并 · Ctrl+F 搜索 · Ctrl+Z 撤销 / Ctrl+Y 重做", "Double-click a cover · Ctrl+F to find · Wheel to page · Ctrl+Z to undo")
 	}
-	tip := iqText("Ctrl 单击多选 · Shift 连选 · 双击查看原图 · Ctrl+Z 撤销", "Ctrl-click to mark · Shift for range · Double-click to open · Ctrl+Z to undo")
+	tip := iqText("Ctrl 多选 · Shift 连选 · 双击看图 · 拖到人物选择框改名", "Ctrl-click to mark · Shift for range · Double-click to open · Ctrl+Z to undo")
 	if u.pick < len(u.indexes) {
 		m := u.entries[u.indexes[u.pick]]
 		if m.Suggest != "" || u.reviewAssigned(m) {
@@ -182,6 +188,8 @@ func (u *peopleUI) quickKey(m message, ctrl bool) bool {
 	}
 	var id uintptr
 	switch {
+	case ctrl && m.WParam == 'Y':
+		id = pmRedo95
 	case ctrl && m.WParam == 'Z':
 		id = pmUndo
 	case ctrl:
@@ -335,6 +343,9 @@ func (u *peopleUI) revert() error {
 }
 
 func (u *peopleUI) commitEdits(edits []personEdit, undo bool) error {
+	return u.execute95(edits, undo, false)
+}
+func (u *peopleUI) execute95(edits []personEdit, undo, redo bool) error {
 	if people.mode == 0 || peopleView != u || privateMode() || vaultLocked() {
 		return errLocalOnly
 	}
@@ -357,10 +368,12 @@ func (u *peopleUI) commitEdits(edits []personEdit, undo bool) error {
 	for _, edit := range edits {
 		u.stale[edit.member.Path] = true
 	}
-	u.undo = reverse
+	publishPeople95(nil)
+	u.track95(reverse, undo, redo)
 	if undo {
-		u.undo = nil
 		u.notice = iqText("已撤销上次操作。", "Last change undone.")
+	} else if redo {
+		u.notice = iqText("已重做上次操作。", "Change redone.")
 	} else {
 		u.notice = fmt.Sprintf(iqText("已处理 %d 项 · 原图不变 · 可撤销", "Updated %d · Originals kept · Undo available"), len(edits))
 	}

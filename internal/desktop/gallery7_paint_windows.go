@@ -160,14 +160,21 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 }
 
 func paintGallery(hwnd uintptr) {
+	v := gallery.view
+	if v == nil {
+		reviewPaint(hwnd, func(uintptr) {})
+		return
+	}
+	galleryFrame95(hwnd, v.width, v.height, v.paint95)
+}
+func galleryFrame95(hwnd uintptr, width, height int32, draw func(uintptr)) {
 	var ps paintStruct
 	dc, _, _ := user.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	defer user.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
-	v := gallery.view
-	if dc == 0 || v == nil || v.width <= 0 || v.height <= 0 {
+	if dc == 0 || width <= 0 || height <= 0 {
 		return
 	}
-	w, h := uintptr(v.width), uintptr(v.height)
+	w, h := uintptr(width), uintptr(height)
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
 	if mem == 0 {
 		return
@@ -180,13 +187,17 @@ func paintGallery(hwnd uintptr) {
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
+	draw(mem)
+	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
+}
+func (v *galleryView) paint95(mem uintptr) {
 	box(mem, rect{0, 0, v.width, v.height}, white, white, 0)
 	right := v.width - v.sideWidth()
 	label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
 	tint := flowMix(themeColor(bg), themeColor(galleryAccent()), 12)
 	box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
 
-	label(mem, rect{133, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
+	label(mem, rect{133, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, readable95(muted, tint), 0x8000)
 	if len(gallery.tiles) == 0 {
 		y := v.height / 2
 		label(mem, rect{0, y - 42, right, y}, "暂无匹配图片", desk.title, ink, 1)
@@ -209,7 +220,7 @@ func paintGallery(hwnd uintptr) {
 	}
 	if v.thumbs.update(paths) && !v.polling {
 		v.polling = true
-		user.NewProc("SetTimer").Call(hwnd, gThumbTimer, 42, 0)
+		user.NewProc("SetTimer").Call(gallery.window, gThumbTimer, 42, 0)
 	}
 	if gallery.sidebar {
 		state, _, _ := gdi.NewProc("SaveDC").Call(mem)
@@ -226,5 +237,4 @@ func paintGallery(hwnd uintptr) {
 		label(mem, rect{x, 318, v.width - 14, 344}, "标签用逗号分隔", smallFont, muted, 0)
 		label(mem, rect{x, v.height - 45, v.width - 14, v.height - 6}, "拖动框选 · Ctrl 多选 · 右键批量操作", smallFont, muted, 0x8000)
 	}
-	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
 }

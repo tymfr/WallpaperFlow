@@ -83,7 +83,14 @@ func (g *wallpaperGlass) update(c *deskPreview, now time.Time) {
 	key := glassKey{preset: appearance.Preset, file: c.file, dark: darkUI, glow: !appearance.NoGlow, fixed: -1}
 	tone := c.tone
 	if appearance.Preset > 0 && appearance.Theme != 3 {
-		tone = flowMix(visualPreset().Accent, tone, 60)
+		blend := uintptr(60)
+		if appearance.Preset == cinema95 {
+			blend = 10
+		}
+		if appearance.Preset == aurora95 {
+			blend = 89
+		}
+		tone = flowMix(visualPreset().Accent, tone, blend)
 	}
 	if appearance.NoTint {
 		key.fixed = flowFixedIndex()
@@ -124,7 +131,7 @@ func (g *wallpaperGlass) update(c *deskPreview, now time.Time) {
 
 func glassMaterial(src []byte, tone uintptr, dark, glow bool) []byte {
 	p := visualPreset()
-	material := visual.Material{Canvas: p.Canvas, Rail: p.Rail, Tone: tone, RailWidth: int(railWidth()), Dark: dark, Glow: glow, Aurora: appearance.Preset == 3}
+	material := visual.Material{Canvas: p.Canvas, Rail: p.Rail, Tone: tone, RailWidth: int(railWidth()), Dark: dark, Glow: glow, Aurora: appearance.Preset == 3 || appearance.Preset == aurora95}
 	if appearance.Preset > 0 {
 		material.Frost = p.frost
 	}

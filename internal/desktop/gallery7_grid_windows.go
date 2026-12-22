@@ -30,6 +30,12 @@ func (g *galleryGrid) anchor() (int, int32) {
 	return 0, 0
 }
 func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delta int32) {
+	g.layoutCount(len(items), items, width, height, anchor, delta)
+}
+
+// A detached window has a fixed grid and only needs a count, never a
+// second full-size slice of catalog metadata.
+func (g *galleryGrid) layoutCount(count int, items []tile, width, height int32, anchor int, delta int32) {
 	g.width, g.height = max(1, width), max(1, height)
 	g.zoom = min(2, max(-2, g.zoom))
 	const gap = 12
@@ -43,11 +49,11 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 	w := (g.width+gap)/n - gap
 	bottoms := make([]int32, n)
 	g.tallest = 0
-	if cap(g.boxes) < len(items) || cap(g.boxes) > 2*len(items)+128 {
-		g.boxes = make([]rect, len(items))
+	if cap(g.boxes) < count || cap(g.boxes) > 2*count+128 {
+		g.boxes = make([]rect, count)
 	}
-	g.boxes = g.boxes[:len(items)]
-	for i := range items {
+	g.boxes = g.boxes[:count]
+	for i := range count {
 		col := 0
 		for j, y := range bottoms {
 			if y < bottoms[col] {
@@ -56,7 +62,8 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 		}
 		x, y := int32(col)*(w+gap), bottoms[col]
 		h := w * 9 / 16
-		if t := &items[i]; g.waterfall && len(t.group) == 0 && t.item.Width > 0 && t.item.Height > 0 {
+		if g.waterfall && i < len(items) && len(items[i].group) == 0 && items[i].item.Width > 0 && items[i].item.Height > 0 {
+			t := &items[i]
 			// Normal photos keep the exact source ratio. Extreme panoramas
 			// fit inside a bounded card so one malformed image cannot invalidate virtualization.
 			h = 2 + int32(min(2048., max(76., float64(w-6)*float64(t.item.Height)/float64(t.item.Width)+.5)))
@@ -71,7 +78,7 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 	}
 	g.limit = max(0, slices.Max(bottoms)-gap-g.height)
 	g.offset = 0
-	if anchor >= 0 && anchor < len(items) {
+	if anchor >= 0 && anchor < count {
 		g.scroll(g.boxes[anchor].Top - delta)
 	}
 }

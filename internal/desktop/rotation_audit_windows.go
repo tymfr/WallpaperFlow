@@ -108,7 +108,7 @@ func (p *playlist) auditRotation(slot int, now int64) (out rotationAudit) {
 				r = auditExcluded
 			case favorOnly() && !liked[k]:
 				r = auditFavorite
-			case !scoreAllowed(path):
+			case !eligible95(slot, path):
 				r = auditScore
 			case duplicate:
 				r = auditDuplicate
@@ -135,7 +135,7 @@ func showRotationAudit(h uintptr, slot int) error {
 	names := [auditCount]string{
 		iqText("可轮换", "Ready"), iqText("近期避重 · 仍可候补", "Recent · eligible fallback"),
 		iqText("不在本屏来源", "Outside this source"), iqText("手动排除", "Excluded"),
-		iqText("仅收藏模式 · 未收藏", "Outside favorites"), iqText("低于门槛或跳过未评分", "Below floor / missing"),
+		iqText("仅收藏模式 · 未收藏", "Outside favorites"), iqText("评分或近期展示筛选", "Score or play history filter"),
 		iqText("相同内容已入选", "Duplicate content"), iqText("锁定屏幕占用", "Reserved by a lock"),
 		iqText("推荐策略暂不采用", "Recommendation filter"), iqText("未入队或文件异常", "Unavailable / not queued")}
 	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
@@ -147,7 +147,8 @@ func showRotationAudit(h uintptr, slot int) error {
 	for _, paths := range out {
 		total += len(paths)
 	}
-	g := prefs.ScoreGate
+	rule, _ := rule95(slot)
+	g := rule.Gate
 	title := fmt.Sprintf(iqText("屏幕 %d · 可轮换 %d / %d · %s ≥ %d", "Display %d · Eligible %d / %d · %s ≥ %d"), slot+1, len(out[0])+len(out[1]), total, scoreBasisNames()[g.Basis], g.Minimum)
 	menuItem(menu, 0, strings.ReplaceAll(title, "&", "&&"), 3)
 	for i, paths := range out {

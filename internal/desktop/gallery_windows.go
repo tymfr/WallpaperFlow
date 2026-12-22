@@ -307,7 +307,7 @@ func filterItems(items []CatalogItem, filter, order int, search string) []tile {
 		}
 		for index, v := range items {
 			pos = index
-			if filter != basketFilter && len(excluded) > 0 && excluded[strings.ToLower(v.Path)] {
+			if filter != basketFilter && filter != resultsFilter95 && len(excluded) > 0 && excluded[strings.ToLower(v.Path)] {
 				continue
 			}
 			switch filter {
@@ -455,6 +455,7 @@ func galleryReload(reset bool) {
 		return
 	}
 	v := gallery.view
+	v.recordPage95()
 	if v.drag.active {
 		user.NewProc("ReleaseCapture").Call()
 	}
@@ -470,7 +471,9 @@ func galleryReload(reset bool) {
 	old, had := selectedTile()
 	filter := selected(gallery.filter)
 	var items []CatalogItem
-	if filter == 2 || filter > 4 && filter != basketFilter {
+	if filter == resultsFilter95 {
+		items = v.browser.current().source.items()
+	} else if filter == 2 || filter > 4 && filter != basketFilter {
 		items = catalogItems()
 	}
 	search := editText(gallery.query)
@@ -530,6 +533,9 @@ func galleryReload(reset bool) {
 	progress := galleryIndexProgress(catalogProgress())
 	if filter == albumFilter {
 		progress = albumNameForList(activeAlbum) + "  ·  " + progress
+	}
+	if filter == resultsFilter95 {
+		progress = v.browser.current().title() + "  ·  " + progress
 	}
 	if !catalogReady {
 		progress = tr("图库未就绪，请检查索引目录。")
@@ -693,6 +699,9 @@ func galleryAction(id uintptr) error {
 	if privateMode() {
 		return nil
 	}
+	if id >= gPrev95 && id <= gPin95 && gallery.view != nil {
+		return gallery.view.browserAction95(id)
+	}
 	t, ok := selectedTile()
 	index := selected(gallery.target)
 	switch id {
@@ -755,6 +764,9 @@ func galleryAction(id uintptr) error {
 		user.NewProc("MessageBoxW").Call(gallery.window, uintptr(unsafe.Pointer(wide(help))), uintptr(unsafe.Pointer(wide(tr("图库筛选说明")))), 0x40)
 		return nil
 	case gFilter, gOrder, gSearch:
+		if gallery.view != nil && gallery.view.browser.restoring {
+			return nil
+		}
 		galleryReload(true)
 		return nil
 	case gTarget:
@@ -877,6 +889,7 @@ func galleryMenu(h uintptr) error {
 		menuItem(menu, uintptr(1000+i), fmt.Sprintf(tr("设置到屏幕 %d"), i+1), 0)
 	}
 	menuItem(menu, gAddBasket, iqText("加入收藏篮    B", "Add to basket    B"), 0)
+	menuItem(menu, gPin95, iqText("加入跨页对比    Ctrl + D", "Pin for comparison    Ctrl + D"), 0)
 	menuItem(menu, gQuickRating, "快速评分", 0)
 	menuItem(menu, gView, "全屏查看", 0)
 	menuItem(menu, gPhotoStudy, tr("摄影解析  P"), 0)
@@ -897,7 +910,10 @@ func galleryMenu(h uintptr) error {
 	menuItem(menu, gRecycle, "移到拾景回收站…", 0)
 	pos, _ := cursorPoint()
 	id, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(pos.X), uintptr(pos.Y), 0, h, 0)
-	if id >= 1000 {
+	if h != gallery.window || privateMode() || !vaultGalleryAllowed() {
+		return nil
+	}
+	if id >= 1000 && id < 1000+uintptr(screenCount()) {
 		return singleScreen(int(id-1000), t.item.Path)
 	}
 	if id != 0 {
@@ -913,6 +929,9 @@ func galleryProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x14:
 		return 1
 	case 0x2b:
+		if w >= gPrev95 && w < gPin95 && gallery.view != nil {
+			return gallery.view.drawTab95(w, l)
+		}
 		return drawControl(l)
 	case 0x138:
 		return formBackground(w)
@@ -941,12 +960,16 @@ func galleryProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			err = galleryAction(id)
 		}
 	case wmDestroy:
+		closeBoards95()
 		if gallery.view != nil && gallery.window == h {
 			gallery.view.remember()
 		}
 		vaultGalleryClosed()
 		closePhotoViewer()
 		if gallery.view != nil {
+			if tips := gallery.view.browserTips.tooltip; tips != 0 {
+				user.NewProc("DestroyWindow").Call(tips)
+			}
 			user.NewProc("KillTimer").Call(h, gThumbTimer)
 			close(gallery.view.thumbs.stop)
 			gallery.view = nil

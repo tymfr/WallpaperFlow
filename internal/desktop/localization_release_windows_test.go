@@ -94,7 +94,12 @@ func TestOfflineReleaseHistory(t *testing.T) {
 				t.Fatal(got)
 			}
 			payload := []byte("test")
-			m := release.Manifest{Product: "WallpaperFlow", Version: "9.1.0", File: "WallpaperFlow-9.1.0-x64.msi", SHA256: fmt.Sprintf("%x", sha256.Sum256(payload)), Notes: "选择清单 & 发布说明 %s"}
+			var major int
+			if _, err := fmt.Sscanf(productVersion, "%d.", &major); err != nil {
+				t.Fatal(err)
+			}
+			future := fmt.Sprintf("%d.0.0", major+1)
+			m := release.Manifest{Product: "WallpaperFlow", Version: future, File: "WallpaperFlow-" + future + "-x64.msi", SHA256: fmt.Sprintf("%x", sha256.Sum256(payload)), Notes: "选择清单 & 发布说明 %s"}
 			b, _ := json.Marshal(m)
 			if err = os.WriteFile(source, b, 0600); err != nil {
 				t.Fatal(err)

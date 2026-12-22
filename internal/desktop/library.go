@@ -220,7 +220,7 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 	if rotationEnabled() {
 		return p.chooseRotation(chosen, previews)
 	}
-	if prefs.ScoreGate.active() {
+	if prefs.ScoreGate.active() && !hasRules95() {
 		p.queue = slices.DeleteFunc(p.queue, func(path string) bool { return !scoreAllowed(path) })
 	}
 	if services && prefs.Adaptive && len(free) > 0 {
@@ -237,12 +237,12 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 		best, score := -1, -1
 		dirs := slotDirectory(slot)
 		for {
-			if preferred := linkedChoice(slot, chosen, p.shown, p.queue); preferred >= 0 {
+			if preferred := linkedChoice(slot, chosen, p.shown, p.queue); preferred >= 0 && (!hasRules95() || eligible95(slot, p.queue[preferred])) {
 				best = preferred
 				break
 			}
 			for j, path := range p.queue {
-				if !allowed(path) || !albumSlotAllows(slot, path) || len(dirs) > 0 && !pathUnder(path, dirs) {
+				if !allowed(path) || hasRules95() && !eligible95(slot, path) || !albumSlotAllows(slot, path) || len(dirs) > 0 && !pathUnder(path, dirs) {
 					continue
 				}
 				rank := 3
@@ -270,7 +270,7 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 			}
 			deferPreviewRepeats(paths, previews)
 			p.queue = paths
-			if prefs.ScoreGate.active() {
+			if prefs.ScoreGate.active() && !hasRules95() {
 				p.queue = slices.DeleteFunc(p.queue, func(path string) bool { return !scoreAllowed(path) })
 			}
 			rescanned = true
@@ -281,7 +281,7 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 				return nil, fmt.Errorf("显示器 %d 的图库没有可用图片，请检查目录与筛选。", slot+1)
 			}
 			for _, v := range chosen {
-				if v != "" {
+				if v != "" && albumSlotAllows(slot, v) && eligible95(slot, v) {
 					chosen[slot] = v
 					break
 				}
@@ -294,7 +294,7 @@ func (p *playlist) selectSet(count int, keep map[int]string, previews ...flowSte
 		chosen[slot] = p.queue[best]
 		p.queue = append(p.queue[:best], p.queue[best+1:]...)
 	}
-	if customDisplays() || displayPolicy.Mode != 0 {
+	if customDisplays() || displayPolicy.Mode != 0 || hasRules95() || hasScreenAlbums() {
 		return chosen, nil
 	}
 	for i, path := range chosen {

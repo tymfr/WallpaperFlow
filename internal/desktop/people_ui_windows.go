@@ -36,10 +36,14 @@ const (
 	pmHighlights
 	pmReference
 	pmRotate
+	pmManage95
+	pmRedo95
 )
 
 type peopleUI struct {
-	profile personProfile
+	profile           personProfile
+	history95, redo95 [][]personEdit
+	drag95            *peopleDrag95
 	reviewWindow
 	expanded             int
 	stale                map[string]bool
@@ -143,6 +147,7 @@ func setupPeople(h uintptr) {
 	btn(pmFull, iqText("查看大图", "View photo"))
 	btn(pmAlbumFull, iqText("相册全屏  F11", "Full album  F11"))
 	btn(pmScan, "更新相册")
+	btn(pmManage95, iqText("人物管理 ▾", "Manage ▾"))
 	u.edit = formControl(h, "EDIT", "", 0x810080, 24, 484, 221, 32, pmEdit)
 	send(u.edit, 0xc5, 64, 0)
 	btn(pmAssign, "本张改名")
@@ -163,7 +168,7 @@ func (u *peopleUI) permissions(config bool) {
 	show := !config && people.mode != 0
 	deskShow(u.search, show)
 	deskShow(u.buttons[pmControls], config && people.mode != 0)
-	for _, id := range []uintptr{pmAll, pmReview, pmReject, pmUndo} {
+	for _, id := range []uintptr{pmAll, pmReview, pmReject, pmUndo, pmManage95} {
 		deskShow(u.buttons[id], show)
 	}
 	for _, id := range []uintptr{pmNames, pmMatch, pmOff, pmClear} {
@@ -177,6 +182,7 @@ func (u *peopleUI) reset() {
 	}
 	u.entries, u.indexes, u.albums = nil, nil, nil
 	u.profile = personProfile{}
+	u.history95, u.redo95, u.drag95 = nil, nil, nil
 	u.covers, u.counts, u.marked, u.undo = nil, nil, nil, nil
 	u.revision++
 	u.stale = nil
@@ -286,6 +292,7 @@ func (u *peopleUI) show(rows []personMember) {
 			}
 		}
 	}
+	u.applyCovers95()
 	u.searchAlbums(u.focus)
 	if len(marks) > 0 {
 		restored := map[int]bool{}
@@ -453,7 +460,7 @@ func (u *peopleUI) action(id uintptr) error {
 			prompt = "允许读取普通图库中的姓名并在本机分析人脸？加密保存比对特征、位置与姓名。高相似度自动归类，其余由你确认。可停用和清除。"
 		}
 		if id == pmClear {
-			prompt = "停用并删除本机人物姓名、分组、人脸特征及标记？不会删除原图或更改照片元数据。"
+			prompt = "停用并删除本机人物姓名、分组、人脸特征、标记、设置和备份？动态人物相册将变空。不会删除原图或更改照片元数据。"
 		}
 		if confirm(prompt) && privacyCenterWindow() != 0 {
 			if mode == 2 {
@@ -482,6 +489,10 @@ func (u *peopleUI) action(id uintptr) error {
 			setText(u.search, "")
 		}
 		u.jumpTo(0)
+	case pmManage95:
+		return u.manage95()
+	case pmRedo95:
+		return u.repeat95()
 	case pmUndo:
 		return u.revert()
 	case pmHighlights:
@@ -547,7 +558,7 @@ func (u *peopleUI) paint(dc uintptr) {
 		}
 	} else {
 		n := g.size()
-		label(dc, rect{g.selectorWidth() + 414, 82, w - 158, 119}, fmt.Sprintf(iqText("%d / %d  ·  %d 项", "%d / %d  ·  %d"), min(len(u.indexes), u.pick/n+1), (len(u.indexes)+n-1)/n, len(u.indexes)), smallFont, muted, 1|0x8000)
+		label(dc, rect{g.selectorWidth() + 474, 82, w - 158, 119}, u.pages95(n), smallFont, muted, 1|0x8000)
 		start, end := g.page(u.pick, len(u.indexes))
 		for i := start; i < end; i++ {
 			p := u.entries[u.indexes[i]]
@@ -578,6 +589,9 @@ func (u *peopleUI) paint(dc uintptr) {
 				drawPic(p, photo)
 			}
 			title := p.Name
+			if u.focus == "" {
+				title = peopleTitle95(p.Name)
+			}
 			if u.marked[i] {
 				title = "✓  " + title
 			}
@@ -679,6 +693,21 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				_ = u.action(pmNext)
 			}
 			return 0
+		case 0x215:
+			u.drag95 = nil
+		case 0x202:
+			if drag := u.drag95; drag != nil {
+				u.drag95 = nil
+				user.NewProc("ReleaseCapture").Call()
+				e := u.drop95(drag, point{int32(int16(l)), int32(int16(l >> 16))})
+				if peopleView == u {
+					if e != nil {
+						u.notice = iqText("无法保存，请刷新后重试。", "Save failed. Refresh and retry.")
+					}
+					u.refresh()
+				}
+				return 0
+			}
 		case 0x201, 0x203:
 			p := point{int32(int16(l)), int32(int16(l >> 16))}
 			g := u.grid
@@ -704,6 +733,8 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 					describeError(u.view(clickScreen(h, p)))
 				} else {
 					u.press = hit
+					u.drag95 = &peopleDrag95{i, u.revision, u.focus, p}
+					user.NewProc("SetCapture").Call(h)
 				}
 				return 0
 			}

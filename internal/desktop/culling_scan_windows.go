@@ -78,6 +78,7 @@ func (b cullBook) mark(s culling.Shot, n int) error {
 }
 
 type cullInfo struct {
+	evidence           cullEvidence
 	key, notes, source string
 	duplicate          bool
 	width, height      int
@@ -134,6 +135,7 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 	}
 	q := qualityAnalyze(thumb, renderSize{w, h}, nil, qualityDefaults)
 	v := photolab.Analyze(thumb)
+	info.evidence = inspectCull(thumb, v, w, h)
 	info.notes = strings.ReplaceAll(q.Notes, "左侧纹理密集", "")
 	info.notes = strings.Trim(strings.ReplaceAll(info.notes, "、、", "、"), "、")
 	if info.notes == "" {

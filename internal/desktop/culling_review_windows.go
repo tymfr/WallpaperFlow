@@ -21,13 +21,15 @@ func (u *cullStudio) filtered() {
 	u.kept = 0
 	filter := selected(u.controls[cuFilter])
 	for g, group := range u.set.groups {
+		found := false
 		for _, idx := range group.Indices {
 			info := u.set.info[idx]
 			mark := u.book.Marks[info.key]
 			if mark == cullKeep {
 				u.kept++
 			}
-			if idx == group.Suggested && mark != cullReject {
+			if !found && u.eligible95(idx) {
+				found = true
 				u.suggested[idx] = true
 			}
 			s := u.set.shots[idx]
@@ -63,7 +65,7 @@ func (u *cullStudio) regroup() {
 	u.set.groups = u.original
 	u.byPeople = 0
 	setText(u.controls[cuPeople], "按人物")
-	culling.Rank(u.set.shots, u.set.groups, u.book.Weights)
+	u.rank95()
 	u.pos = 0
 	u.filtered()
 	u.notice = "已按画面与连拍分组。"
@@ -93,6 +95,7 @@ func (u *cullStudio) tick() {
 		}
 		u.set = result
 		u.original = result.groups
+		u.rank95()
 		u.filtered()
 		u.notice = fmt.Sprintf("已读取 %d 张 · 重复副本 %d · 跳过 %d · 按画面近似度、连拍及文件内容分组", len(result.shots), result.duplicates, result.skipped)
 	case result := <-u.exporting:
@@ -106,7 +109,7 @@ func (u *cullStudio) tick() {
 		}
 		u.byPeople = u.peopleMode
 		u.set.groups = result.groups
-		culling.Rank(u.set.shots, u.set.groups, u.book.Weights)
+		u.rank95()
 		setText(u.controls[cuPeople], "按场景")
 		u.pos = 0
 		u.filtered()
@@ -154,6 +157,10 @@ func (u *cullStudio) action(id uintptr) {
 	}
 	defer u.refresh()
 	if u.stop != nil {
+		if id == cuPurpose || id == cuBatch {
+			setSelection(u.controls[cuPurpose], u.purpose)
+			setSelection(u.controls[cuBatch], 0)
+		}
 		if id == cuFilter {
 			u.pos = 0
 			u.filtered()
@@ -165,6 +172,12 @@ func (u *cullStudio) action(id uintptr) {
 		return
 	}
 	switch id {
+	case cuPurpose:
+		u.choosePurpose()
+	case cuBatch:
+		u.keepGroup95()
+	case cuInspect, cuResearch:
+		u.inspect95(id)
 	case cuOpen:
 		path, e := chooseFolder(u.h, "选择本地照片目录，包含子目录")
 		if cullUI != u {
@@ -219,7 +232,9 @@ func (u *cullStudio) action(id uintptr) {
 			u.notice = "未能保存权重，仍沿用上次设置。"
 			return
 		}
-		culling.Rank(u.set.shots, u.set.groups, w)
+		u.purpose = purposeCustom
+		setSelection(u.controls[cuPurpose], purposeCustom)
+		u.rank95()
 		u.pos = 0
 		u.filtered()
 		u.notice = "已按相对权重重排，缺少依据的项目不参与计算。"
@@ -296,7 +311,7 @@ func cullingMessage(m message) bool {
 			return false
 		}
 	}
-	if m.Window == u.controls[cuFilter] && send(m.Window, 0x157, 0, 0) != 0 {
+	if (m.Window == u.controls[cuFilter] || m.Window == u.controls[cuPurpose] || m.Window == u.controls[cuBatch]) && send(m.Window, 0x157, 0, 0) != 0 {
 		return false
 	}
 	id := map[uintptr]uintptr{'P': cuKeep, 'X': cuReject, 'U': cuMaybe, 37: cuPrev, 39: cuNext, 33: cuGroupPrev, 34: cuGroupNext}[m.WParam]
@@ -324,7 +339,7 @@ func cullProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case wmCommand:
 			id, code := w&0xffff, w>>16
-			if code == 0 && id < cuWeight || code == 1 && id == cuFilter {
+			if code == 0 && id < cuWeight || code == 1 && (id == cuFilter || id == cuPurpose || id == cuBatch) {
 				u.action(id)
 			}
 			return 0

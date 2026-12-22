@@ -63,8 +63,9 @@ func (u *peopleUI) resize() {
 	move(u.choice, 22, 87, g.selectorWidth(), 300)
 	btn(pmPrev, x, 82, 46)
 	btn(pmNext, x+54, 82, 46)
-	btn(pmFull, x+108, 82, 110)
-	btn(pmAlbumFull, x+226, 82, 152)
+	btn(pmFull, x+108, 82, 93)
+	btn(pmAlbumFull, x+209, 82, 117)
+	btn(pmManage95, x+334, 82, 106)
 	btn(pmScan, w-154, 82, 132)
 	// Keep the edit field and all five actions together, close to the selected row.
 	base := max(int32(0), (w-1140)/2)

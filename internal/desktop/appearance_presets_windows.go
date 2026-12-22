@@ -14,17 +14,39 @@ type visualPalette struct {
 	frost                                                          int
 }
 
-var visualPresets = []visualPalette{
+const (
+	polarPro95 = 7 + iota
+	moonPro95
+	aurora95
+	adaptive95
+	cinema95
+)
+
+var visualPresets = [...]visualPalette{
 	{"极夜黑", 0x090c12, 0x0c1018, 0x131924, 0xf2f6ff, 0xb0bbce, 0x76d9ff, 0x76d9ff, 0x26303f, 0x0c1421, 2, 206},
 	{"月光白", 0xf6f8fc, 0xfdfdff, 0xfefeff, 0x202941, 0x586482, 0x97b7ff, 0x3256b0, 0xdce2ef, 0x172440, 1, 207},
 	{"极光玻璃", 0x10162c, 0x0b1225, 0x152539, 0xf2fcff, 0xb8d4e4, 0x7bf2e0, 0x7bf2e0, 0x31526a, 0x0c283e, 2, 92},
 	{"墨韵", 0xf4f3ec, 0xfbfaf4, 0xfdfcf6, 0x243831, 0x546861, 0x99dfb5, 0x236249, 0xd1ddd2, 0x152e26, 1, 191},
 	{"暮色", 0x241827, 0x201624, 0x302031, 0xfff3ff, 0xe4c1cf, 0xffb38d, 0xffb38d, 0x55394f, 0x361d32, 2, 156},
 	{"随景而变", 0x101925, 0x0d1521, 0x182436, 0xf4f7fb, 0xb5c9df, 0x86ecd8, 0x86ecd8, 0x34465e, 0x0a1727, 3, 55},
+	{"极夜黑 Pro", 0x07090e, 0x0a0c12, 0x11151e, 0xf3f6ff, 0xb2bcd3, 0xb0bfff, 0xc1ccff, 0x323849, 0x101526, 2, 228},
+	{"月光白 Pro", 0xf2f5fa, 0xfafcfe, 0xfffefd, 0x19233d, 0x53647a, 0x84dcd7, 0x006661, 0xd0dce9, 0x102e3d, 1, 225},
+	{"极光琉璃", 0x10112b, 0x101125, 0x1a1e39, 0xf2f8ff, 0xc2c9e9, 0x8ff5ed, 0xa5f7f2, 0x46557d, 0x172945, 2, 118},
+	{"随景变色", 0x111822, 0x0d131c, 0x172333, 0xf6faff, 0xc0cfe2, 0xa8eddb, 0x9fead7, 0x3d5164, 0x101c2d, 3, 91},
+	{"电影模式", 0x12100f, 0x100e0d, 0x201e1b, 0xfff8ed, 0xd3c5af, 0xffc780, 0xffd793, 0x473f37, 0x211c19, 2, 244},
 }
 
 func visualPreset() visualPalette {
 	n := appearance.Preset
+	if n == adaptive95 && appearance.Theme == 3 {
+		p := visualPresets[adaptive95-1]
+		if !darkUI {
+			light := visualPresets[moonPro95-1]
+			light.Name, light.frost, light.mode = p.Name, p.frost, 3
+			return light
+		}
+		return p
+	}
 	if n > 0 && n <= len(visualPresets) && visualPresets[n-1].mode == appearance.Theme && appearance.Theme != 3 {
 		return visualPresets[n-1]
 	}
@@ -72,7 +94,8 @@ func setupThemePanel(h uintptr) {
 	names := make([]string, len(visualPresets))
 	for i, p := range visualPresets {
 		names[i] = p.Name
-		hub.presets[i] = formControl(h, "BUTTON", tr(p.Name), 0x1000b, 24+int32(i)*96, 55, 88, 99, presetCard+uintptr(i))
+		r := presetRect95(i)
+		hub.presets[i] = formControl(h, "BUTTON", tr(p.Name), 0x1000b, r.Left, r.Top, r.Right-r.Left, r.Bottom-r.Top, presetCard+uintptr(i))
 	}
 	hub.theme = formCombo(h, 390, 15, 198, names, presetCombo)
 	setSelection(hub.theme, appearance.presetIndex())
@@ -132,6 +155,14 @@ func themePanelEvent(h uintptr, msg uint32, w, l uintptr) bool {
 	return true
 }
 
+func presetRect95(i int) rect {
+	x, y, w := int32(24+i*95), int32(111), int32(89)
+	if i >= polarPro95-1 {
+		x, y, w = int32(24+(i-polarPro95+1)*114), 55, 108
+	}
+	return rect{x, y, x + w, y + 50}
+}
+
 func drawPresetCard(d drawItem, i int) {
 	c := d.DC
 	p := visualPresets[i]
@@ -146,25 +177,26 @@ func drawPresetCard(d drawItem, i int) {
 	if active {
 		box(c, flowInset(d.Bounds, 2), pale, edge, 11)
 	}
-	r := rect{7, 7, 81, 64}
+	r := rect{5, 5, d.Bounds.Right - 5, 24}
 	flowRound(c, r, 8, func() {
 		box(c, r, p.Canvas, p.Canvas, 0)
-		for x := int32(0); x < 74; x++ {
-			y := int32(35 + 8*math.Sin(float64(x)*.09+float64(i)))
+		for x := int32(0); x < r.Right-r.Left; x++ {
+			y := int32(15 + 5*math.Sin(float64(x)*.08+float64(i)))
 			tint := flowMix(p.Accent, p.Surface, uintptr(20+x*2))
-			box(c, rect{x + 7, y, x + 8, r.Bottom}, tint, tint, 0)
+			box(c, rect{x + r.Left, y, x + r.Left + 1, r.Bottom}, tint, tint, 0)
 		}
-		box(c, rect{51, 15, 62, 26}, p.Accent, p.Accent, 6)
-		box(c, rect{23, 45, 65, 59}, p.Deck, p.Deck, 7)
-		box(c, rect{40, 48, 48, 56}, p.Accent, p.Accent, 4)
+		box(c, rect{r.Right - 22, 8, r.Right - 13, 17}, p.Accent, p.Accent, 5)
 	})
-	label(c, rect{3, 64, 85, 95}, tr(p.Name), smallFont, fg, 1)
+	label(c, rect{3, 24, d.Bounds.Right - 3, 48}, tr(p.Name), smallFont, fg, 1|0x8000)
 	if d.State&0x210 == 0x10 {
 		flowFocusRing(c, d.Bounds)
 	}
 }
 
 func init() {
+	for zh, en := range map[string]string{"极夜黑 Pro": "Polar Pro", "月光白 Pro": "Moon Pro", "极光琉璃": "Prism", "随景变色": "Scene", "电影模式": "Cinema"} {
+		english[zh] = en
+	}
 	for zh, en := range map[string]string{"拍摄参数": "Exposure", "常驻显示": "Always", "悬停显示": "On hover", "关闭显示": "Off", "光圈": "Aperture", "快门": "Shutter", "焦距": "Focal length", "极夜黑": "Polar night", "月光白": "Moonlight", "极光玻璃": "Aurora", "墨韵": "Ink", "暮色": "Twilight", "随景而变": "Adaptive", "主题与外观": "Themes"} {
 		english[zh] = en
 	}

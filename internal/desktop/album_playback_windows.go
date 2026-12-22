@@ -138,7 +138,7 @@ func albumMatchItems(items []CatalogItem) {
 		}
 	}
 	playbackAlbum.matches = matches
-	playbackAlbum.fallback = len(matches) == 0
+	playbackAlbum.fallback = len(matches) == 0 && !peopleAlbum95(a.Query)
 	playbackAlbum.day = time.Now().YearDay()
 }
 
@@ -167,7 +167,7 @@ func albumQueue(paths []string) []string {
 		}
 		albumMatchItems(items)
 	}
-	playbackAlbum.fallback = !slices.ContainsFunc(paths, func(p string) bool {
+	playbackAlbum.fallback = !peopleAlbum95(a.Query) && !slices.ContainsFunc(paths, func(p string) bool {
 		return playbackAlbum.matches[catKey(p)] && allowed(p) && pathUnder(p, current.Directories)
 	})
 	if playbackAlbum.fallback {
@@ -307,6 +307,8 @@ func albumPlaybackStatus() string {
 		return src.kind + " · " + src.name
 	case len(plan.Dirs) > 0:
 		return tr("场景目录优先 · ") + playbackAlbum.source.Name
+	case peopleAlbum95(playbackAlbum.source.Query) && len(playbackAlbum.matches) == 0:
+		return iqText("动态相册暂无可用项 · 等待授权或确认", "Live album empty · waiting for consent or confirmations")
 	case playbackAlbum.fallback:
 		return tr("相册暂无匹配 · 暂用全部")
 	case albumPlayingName() == "":

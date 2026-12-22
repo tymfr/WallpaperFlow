@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"9.5.0", []string{"新片收件箱汇总入库进度，人物相册支持分档复核。", "多标签图库可配合本地影像助理和摄影研究室选片。", "新增分屏规则与数字资产中心。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"8.5.0", []string{"人物相册可管理参考脸、复核标记并精选壁纸。", "新增评分分布、组合筛选、智能清理和按批恢复。", "支持自定义导航、轮换诊断、审美对练和双图点评。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"7.7.0", []string{"自动轮换支持最低分，优先采用我评。", "AI 评分浏览器支持筛选和批量改分。", "回收站支持恢复文件和单独确认永久删除。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"7.6.0", []string{"人物相册新增搜索、复核、批量纠错与撤销。", "支持快选、收藏篮、用途甄选、分类修正和多轮筛选。", "新增摄影分析图层、灵感库与成长报告。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -116,6 +117,11 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"新片收件箱汇总入库进度，人物相册支持分档复核。": "Track ingestion in Inbox and choose a review threshold in People.",
+		"多标签图库可配合本地影像助理和摄影研究室选片。": "Pick photos with gallery tabs, the local assistant and the photography lab.",
+		"新增分屏规则与数字资产中心。":          "Set display rules and review storage in the digital asset center.",
+		"分屏规则": "Display rules", "新片收件箱": "Inbox", "摄影研究室": "Photography lab", "摄影级选片": "Photo culling", "本地影像助理": "Local photo assistant", "数字资产中心": "Digital asset center",
+		"未达到评分或近期展示条件":             "Blocked by score or recent play",
 		"人物相册可管理参考脸、复核标记并精选壁纸。":    "Manage reference faces, review matches and curate portraits for rotation.",
 		"新增评分分布、组合筛选、智能清理和按批恢复。":   "Explore scores, combine filters, review cleanup suggestions and restore batches.",
 		"支持自定义导航、轮换诊断、审美对练和双图点评。":  "Customize navigation, inspect rotation and compare photos or preferences.",

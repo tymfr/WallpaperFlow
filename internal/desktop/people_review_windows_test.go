@@ -256,7 +256,11 @@ func TestPeopleReviewControls(t *testing.T) {
 	u.show(rows[:6])
 	u.jumpTo(1)
 	act := func(ch uintptr) {
-		if !u.quickKey(message{Window: u.h, WParam: ch}, ch == 'Z') || people.result == nil {
+		ctrl := ch == 'Z' || ch == 'y'
+		if ch == 'y' {
+			ch = 'Y'
+		}
+		if !u.quickKey(message{Window: u.h, WParam: ch}, ctrl) || people.result == nil {
 			t.Fatal("command", ch, u.notice)
 		}
 		res := <-people.result
@@ -277,12 +281,27 @@ func TestPeopleReviewControls(t *testing.T) {
 		t.Fatal("reject", u.indexes, u.counts)
 	}
 	act('Z')
-	if len(u.indexes) != 2 || len(u.undo) != 0 {
-		t.Fatal("rollback", u.indexes)
+	if len(u.indexes) != 2 || len(u.undo) == 0 || len(u.redo95) != 1 {
+		t.Fatal("rollback lost earlier command", u.indexes)
 	}
+	act('Z')
+	if len(u.indexes) != 3 || len(u.undo) != 0 || len(u.redo95) != 2 || u.counts["Anna"] != 3 {
+		t.Fatal("second undo", u.indexes, u.counts)
+	}
+	act('y')
+	act('y')
+	if len(u.indexes) != 1 || u.counts["Anna"] != 4 || len(u.redo95) != 0 {
+		t.Fatal("redo batch", u.indexes, u.counts)
+	}
+	act('Z')
+	act('Y')
+	if len(u.redo95) != 0 || u.counts["Anna"] != 5 {
+		t.Fatal("redo branch survived divergent edit")
+	}
+
 	people.mode = 0
 	u.reset()
-	if len(u.entries)+len(u.undo)+len(u.covers)+len(u.counts) != 0 || editText(u.search) != "" {
+	if len(u.entries)+len(u.undo)+len(u.redo95)+len(u.history95)+len(u.covers)+len(u.counts) != 0 || editText(u.search) != "" {
 		t.Fatal("privacy")
 	}
 }

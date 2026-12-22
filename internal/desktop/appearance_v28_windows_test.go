@@ -30,7 +30,7 @@ func TestVisual28ThemeCards(t *testing.T) {
 	}
 	defer user.NewProc("DestroyWindow").Call(h)
 	setupHub(h, idAppearance)
-	names := []string{"极夜黑", "月光白", "极光玻璃", "墨韵", "暮色", "随景而变"}
+	names := []string{"极夜黑", "月光白", "极光玻璃", "墨韵", "暮色", "随景而变", "极夜黑 Pro", "月光白 Pro", "极光琉璃", "随景变色", "电影模式"}
 	if len(visualPresets) != len(names) {
 		t.Fatal("unexpected preset count")
 	}

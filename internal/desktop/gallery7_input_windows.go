@@ -129,6 +129,34 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 }
 
 func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
+	if ctrl {
+		switch key {
+		case 'T':
+			return galleryAction(gNew95)
+		case 'W':
+			return galleryAction(gClose95)
+		case 'D':
+			return galleryAction(gPin95)
+		case 'N':
+			return galleryAction(gDetach95)
+		case 9:
+			b := &v.browser
+			if len(b.tabs) > 1 {
+				step := 1
+				if shift {
+					step = -1
+				}
+				v.switchTab95((b.active + step + len(b.tabs)) % len(b.tabs))
+			}
+			return nil
+		}
+	}
+	if key == 8 {
+		if shift {
+			return galleryAction(gNext95)
+		}
+		return galleryAction(gPrev95)
+	}
 	if key >= '1' && key <= '3' {
 		step := int(key-'1') - 1 - v.grid.zoom
 		if step != 0 {

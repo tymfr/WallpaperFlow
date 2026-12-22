@@ -167,6 +167,14 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	}
 	cmd(psGrowth)
 	capture("18-growth")
+	cmd(psResearch95)
+	for i, mode := range []uintptr{psSingle95, psBatch95, psPersonal95, psMonth95} {
+		cmd(mode)
+		if u.tab != psResearch95 || u.research95.mode != mode {
+			t.Fatal("research page", mode)
+		}
+		capture(fmt.Sprintf("research%d", i))
+	}
 	cmd(psInspire)
 	cmd(psProjectView)
 	wait(&u.shot)

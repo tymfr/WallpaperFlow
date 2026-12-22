@@ -14,6 +14,7 @@ import (
 type rotationRounds map[int]rotation.Seen
 
 type rotationPool struct {
+	expires  int64
 	taste    *tasteModel
 	gate     scoreGate
 	revision uint64
@@ -36,8 +37,14 @@ func rotationEnabled() bool {
 func rotationRecommending() bool { return rotationEnabled() && prefs.Rotation.Mode >= rotation.Quality }
 
 func rotationFeed(slot int) int {
+	if _, ok := rule95(slot); ok {
+		return slot + 1
+	}
 	if name := screenAlbum(slot); name != "" {
 		for i := 0; i < slot; i++ {
+			if _, ok := rule95(i); ok {
+				continue
+			}
 			if screenAlbum(i) == name {
 				return i + 1
 			}
@@ -49,6 +56,9 @@ func rotationFeed(slot int) int {
 		return 0
 	}
 	for i := 0; i < slot; i++ {
+		if _, ok := rule95(i); ok {
+			continue
+		}
 		if screenAlbum(i) == "" && albumDedicated(i) == dir {
 			return i + 1
 		}
@@ -90,11 +100,11 @@ func (p *playlist) syncRotation(latest map[string]bool) {
 	p.trimPending(missing)
 	p.history = slices.DeleteFunc(p.history, missing)
 	p.forward = slices.DeleteFunc(p.forward, missing)
-	if rotationRecommending() || prefs.ScoreGate.active() {
+	if rotationRecommending() || prefs.ScoreGate.active() || hasRules95() {
 		pool := p.rotationDeck()
 		p.trimPending(func(set photoSet) bool {
 			for i, path := range set {
-				if p.locks[i] != path && pool.entries[path].ID == "" {
+				if p.locks[i] != path && (pool.entries[path].ID == "" || hasRules95() && !eligible95(i, path)) {
 					return true
 				}
 			}
@@ -171,15 +181,15 @@ func (p *playlist) rotationDeck() *rotationPool {
 		}
 	}
 	revision := uint64(0)
-	if prefs.ScoreGate.active() {
+	if prefs.ScoreGate.active() || hasRules95() {
 		revision = catalogRevision()
 	}
-	if d := p.deck; d != nil && d.gate == prefs.ScoreGate && (!prefs.ScoreGate.active() || d.taste == activeTaste.Load()) && d.revision == revision && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
+	if d := p.deck; d != nil && (d.expires == 0 || d.expires > time.Now().Unix()) && d.gate == prefs.ScoreGate && (!prefs.ScoreGate.active() && !hasRules95() || d.taste == activeTaste.Load()) && d.revision == revision && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
 		return d
 	}
 	now := time.Now().Unix()
 	paths := availablePaths(p.queue)
-	if prefs.ScoreGate.active() {
+	if prefs.ScoreGate.active() && !hasRules95() {
 		paths = slices.DeleteFunc(paths, func(path string) bool { return !scoreAllowed(path) })
 	}
 	entries := rotationItems(paths, cfg, now, signals)
@@ -192,6 +202,7 @@ func (p *playlist) rotationDeck() *rotationPool {
 		if d.decks[feed] != nil {
 			continue
 		}
+		rule, _ := rule95(i)
 		dirs := slotDirectory(i)
 		items := make([]rotation.Item, 0, len(paths))
 		for _, path := range paths {
@@ -199,6 +210,17 @@ func (p *playlist) rotationDeck() *rotationPool {
 				continue
 			}
 			if it, ok := entries[path]; ok {
+				if hasRules95() {
+					if rule.Unseen && it.Last > now-month95 {
+						if until := it.Last + month95; d.expires == 0 || until < d.expires {
+							d.expires = until
+						}
+						continue
+					}
+					if (rule.Unseen || rule.Gate.active()) && !rule.accept95(path, now) {
+						continue
+					}
+				}
 				items = append(items, it)
 			}
 		}
@@ -297,8 +319,9 @@ func (p *playlist) chooseRotation(chosen photoSet, previews []flowStep) (photoSe
 		if v == nil {
 			return nil, fmt.Errorf("显示器 %d 的轮换来源已更改。", slot+1)
 		}
+		rule, _ := rule95(slot)
 		limit := 1
-		if prefs.Adaptive || aiPairMode() != 0 || displayPolicy.Mode != 0 || sceneRuntime.mode != 0 || spaceMood != 0 {
+		if rule.Rank != 0 || prefs.Adaptive || aiPairMode() != 0 || displayPolicy.Mode != 0 || sceneRuntime.mode != 0 || spaceMood != 0 {
 			limit = 96
 		}
 		picks := v.Candidates(pool.cfg, time.Now().Unix(), occupied, previous, series, limit)
@@ -313,6 +336,7 @@ func (p *playlist) chooseRotation(chosen photoSet, previews []flowStep) (photoSe
 			paths = renderOrder(paths, p.shown, displays.screens[slot:slot+1])
 		}
 		paths = sceneOrder(paths)
+		rule.order95(paths)
 		index := max(0, linkedChoice(slot, chosen, p.shown, paths))
 		path := paths[index]
 		it := pool.entries[path]

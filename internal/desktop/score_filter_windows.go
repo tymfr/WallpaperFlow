@@ -91,12 +91,12 @@ func scoreAllowed(path string) bool {
 	return !row.Broken && g.acceptsRow(&row)
 }
 func (p *playlist) scoreReservations() {
-	if !prefs.ScoreGate.active() {
+	if !prefs.ScoreGate.active() && !hasRules95() {
 		return
 	}
 	blocked := func(set photoSet) bool {
 		for i, path := range set {
-			if p.locks[i] == "" && !scoreAllowed(path) {
+			if p.locks[i] == "" && !eligible95(i, path) {
 				return true
 			}
 		}
@@ -106,7 +106,7 @@ func (p *playlist) scoreReservations() {
 	p.forward = slices.DeleteFunc(p.forward, blocked)
 }
 func refreshScoreQueues() {
-	if !prefs.ScoreGate.active() {
+	if !prefs.ScoreGate.active() && !hasRules95() {
 		return
 	}
 	for _, p := range allLists() {

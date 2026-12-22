@@ -180,7 +180,27 @@ func TestPeople85ProfileNative(t *testing.T) {
 		}
 		rows = append(rows, m)
 	}
+	// Card choices survive native selector rebuilds. A drag between two
+	// people in the same frame must never open the merge confirmation.
+	protected := localProtection.Swap(true)
+	defer localProtection.Store(protected)
+	people.base = t.TempDir()
+	people.settings95 = peopleSettings95{Cards: map[string]personCard95{"Birch": {Pinned: true, Alias: "Birk"}, "River": {CoverDigest: rows[2].Digest, CoverKey: rows[2].Key}}}
 	u.show(rows)
+	if u.albums[0] != "Birch" || u.covers["River"] != 2 {
+		t.Fatal("pin or cover", u.albums, u.covers)
+	}
+	setText(u.search, "Birk")
+	if !slices.Equal(u.albums, []string{"Birch"}) {
+		t.Fatal("alias search", u.albums)
+	}
+	setText(u.search, "")
+	u.jumpTo(0)
+	from, to := u.grid.tile(0), u.grid.tile(1)
+	u.notice = ""
+	if e := u.drop95(&peopleDrag95{0, u.revision, "", point{from.Left + 8, from.Top + 8}}, point{to.Left + 8, to.Top + 8}); e != nil || u.notice == "" || people.result != nil {
+		t.Fatal("collision", u.notice, e)
+	}
 	u.jumpTo(2 + slices.Index(u.albums, "River"))
 	if u.profile.total != 3 || u.profile.anchors != 1 || u.profile.manual != 1 || u.profile.check != 1 || u.profile.pending != 1 || u.profile.tags["绿衣"] != 1 || u.profile.companions["Birch"] != 1 {
 		t.Fatal(u.profile)

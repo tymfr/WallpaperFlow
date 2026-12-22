@@ -26,7 +26,7 @@ const (
 var hub struct {
 	exposure                                                                                       uintptr
 	exposureFields                                                                                 [4]uintptr
-	presets                                                                                        [6]uintptr
+	presets                                                                                        [len(visualPresets)]uintptr
 	system, minimal                                                                                uintptr
 	operations, questions, topic, article                                                          uintptr
 	section                                                                                        int

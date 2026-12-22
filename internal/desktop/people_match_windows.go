@@ -40,6 +40,13 @@ type personScore struct {
 // Each face may hit the same reference through several LSH bands. Count
 // each distinct reference once, including when querying a large index.
 func matchPeople(ctx context.Context, entries []personMember) error {
+	mode, _ := ctx.Value(peopleTierKey{}).(int)
+	candidate := .32
+	if mode == 1 {
+		candidate = .42
+	} else if mode == 2 {
+		candidate = .25
+	}
 	order := make([]int, len(entries))
 	for i := range order {
 		order[i] = i
@@ -194,7 +201,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 				e.rival, e.runner = s.best, s.reference
 			}
 		}
-		if e.best < .32 {
+		if e.best < candidate {
 			add(i)
 		} else if name := entries[e.reference].Name; used[inFrame{p.Path, name}] {
 			// Do not promote the runner-up when the best match is already in
@@ -226,7 +233,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 			// name, ask the user rather than silently overwriting that evidence.
 			if entries[e.reference].Source == "手动" && p.Hint != "" && !strings.EqualFold(name, p.Hint) && !strings.HasPrefix(name, "未命名 · ") {
 				p.Suggest, p.Source = name, "姓名冲突"
-			} else if e.reliable(*p, entries[e.reference]) && !contested {
+			} else if e.reliable(*p, entries[e.reference]) && !contested && (mode != 1 || e.best-e.rival >= .19 && (e.best >= .78 || e.best >= .65 && e.support >= .60)) {
 				p.Name, p.Source = name, "AI 匹配"
 			} else {
 				p.Suggest, p.Source = name, "待确认"

@@ -97,6 +97,9 @@ func (b *albumBook) toggle(index int, path string) error {
 	return b.save(index, a)
 }
 func (a album) filter(items []CatalogItem) []CatalogItem {
+	if peopleAlbum95(a.Query) {
+		return peopleFilter95(a.Query, items)
+	}
 	if id, ok := strings.CutPrefix(a.Query, salonPrefix); ok {
 		return curatedAlbum(items, id, time.Now())
 	}

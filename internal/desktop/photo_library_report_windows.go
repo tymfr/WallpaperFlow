@@ -25,6 +25,7 @@ type photoMember struct {
 	added                       int64
 }
 type photoReport struct {
+	personal95   studyStats95
 	Axes         []preference.Axis
 	Signals      map[string]int
 	Eligible     int
@@ -260,7 +261,14 @@ func (l *photoService) makeReport() {
 			}
 			months[month] = v
 		}
-		for i, name := range row.labels(m, &numbers) {
+		labels := row.labels(m, &numbers)
+		if m.score > 90 {
+			out.personal95.add(labels)
+			if len(out.personal95.paths) < 12 {
+				out.personal95.paths = append(out.personal95.paths, m.path)
+			}
+		}
+		for i, name := range labels {
 			if name == "" {
 				continue
 			}

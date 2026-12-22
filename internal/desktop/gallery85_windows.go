@@ -103,6 +103,8 @@ type galleryPosition struct {
 	scope                   galleryScope
 	waterfall, list, folded bool
 	delta                   int32
+	album                   string
+	transient               *album
 }
 
 var lastGallery galleryPosition
@@ -117,10 +119,10 @@ func (v *galleryView) remember() {
 		return
 	}
 	filter := selected(gallery.filter)
-	if filter == albumFilter || filter == basketFilter {
+	if filter == albumFilter || filter == basketFilter || filter == resultsFilter95 {
 		return
 	}
-	lastGallery = galleryPosition{filter, selected(gallery.sort), v.grid.zoom, editText(gallery.query), gallery.tiles[i].item.Path, gallery.tiles[gallery.pick].item.Path, v.scope, v.grid.waterfall, v.grid.list, v.folded, d}
+	lastGallery = galleryPosition{filter: filter, sort: selected(gallery.sort), zoom: v.grid.zoom, query: editText(gallery.query), anchor: gallery.tiles[i].item.Path, pick: gallery.tiles[gallery.pick].item.Path, scope: v.scope, waterfall: v.grid.waterfall, list: v.grid.list, folded: v.folded, delta: d}
 }
 
 func (v *galleryView) resume() {

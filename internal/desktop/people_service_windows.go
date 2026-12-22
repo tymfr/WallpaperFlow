@@ -13,6 +13,7 @@ import (
 // Owned by the UI thread. The worker receives only an immutable policy
 // snapshot and one catalog generation. Feature data never enters backups.
 type peopleService struct {
+	settings95              peopleSettings95
 	mode                    int
 	base                    string
 	cancel                  context.CancelFunc
@@ -49,6 +50,7 @@ func peopleStart(base string) {
 	raw, e := unprotectLocal(cipher[len(privateHeader):])
 	if e == nil && json.Unmarshal(raw, &mode) == nil && (mode == 1 || mode == 2) {
 		people.mode = mode
+		loadPeopleSettings95()
 	}
 	people.next = time.Now().Add(20 * time.Second)
 }
@@ -61,10 +63,13 @@ func peopleCancel() {
 	}
 }
 func peoplePrivate() {
+	publishPeople95(nil)
+	people.settings95 = peopleSettings95{}
 	closePeople()
 	peopleCancel()
 	people.follow = false
 	people.catalog = nil
+	people.next = time.Time{}
 	people.last = ""
 }
 func peopleStop() { peoplePrivate(); people = peopleService{} }
@@ -82,6 +87,11 @@ func peopleConsent(mode int, erase bool) error {
 		return e
 	}
 	people.mode = mode
+	publishPeople95(nil)
+	people.settings95 = peopleSettings95{}
+	if mode != 0 {
+		loadPeopleSettings95()
+	}
 	people.follow = false
 	people.paused = false
 	people.catalog = nil
@@ -119,7 +129,8 @@ func peopleRun(refresh, first bool) {
 		people.catalog = c
 	}
 	progress := &peopleProgress{first: make(chan []personMember, 1)}
-	ctx, cancel := context.WithCancel(context.Background())
+	loadPeopleSettings95()
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), peopleTierKey{}, people.settings95.Tier))
 	out := make(chan personResult, 1)
 	people.result, people.cancel, people.progress, people.refresh = out, cancel, progress, refresh
 	people.last = ""
@@ -139,9 +150,11 @@ func peopleTick(now time.Time) {
 			people.result, people.cancel = nil, nil
 			people.next = now.Add(5 * time.Minute)
 			if res.err != nil {
+				publishPeople95(nil)
 				people.last = "人物索引不可用，请检查本机存储"
 				people.follow = false
 			} else {
+				publishPeople95(res.members)
 				people.last = fmt.Sprintf("本轮识别 %d 项 · 跳过 %d 张", len(res.members), res.skipped)
 				if people.paused {
 					people.last = "已暂停 · 已保存进度"
@@ -156,10 +169,17 @@ func peopleTick(now time.Time) {
 			}
 		default:
 		}
-	} else if !people.paused && now.After(people.next) && !productBusy() && productMode() != 0 {
+	} else if !people.paused && now.After(people.next) && !productBusy() && (productMode() != 0 || confirmed95 == nil) {
 		if c := catalogLive.Load(); c != nil {
 			if done, total, paused := catalogTaskStatus(); !paused && done >= total && total > 0 {
-				if c != people.catalog || c.revision.Load() != people.revision || peopleView != nil {
+				if productMode() == 0 {
+					// In power saver only restore cached, explicitly authorized decisions.
+					// Never start a model or scan image metadata.
+					loadPeopleSettings95()
+					if len(people.settings95.Rules) > 0 {
+						peopleRun(false, false)
+					}
+				} else if c != people.catalog || c.revision.Load() != people.revision || peopleView != nil {
 					peopleRun(true, true)
 				}
 				people.next = now.Add(5 * time.Minute)

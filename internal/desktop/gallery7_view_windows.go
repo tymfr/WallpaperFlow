@@ -20,7 +20,7 @@ const (
 	gAddBasket
 )
 const (
-	galleryTop  = 112
+	galleryTop  = 153
 	galleryLeft = 18
 )
 
@@ -39,6 +39,8 @@ func init() {
 }
 
 type galleryView struct {
+	browser                    browser95
+	browserTips                buttonTips
 	folded                     bool
 	batchCount                 int
 	scope                      galleryScope
@@ -71,6 +73,7 @@ func setupGallery(h uintptr) {
 		return formControl(h, "BUTTON", text, 0x1000b, x, y, w, 34, id)
 	}
 	btn(gWorkBench, iqText("工作台 ▾", "Library ▾"), 18, 65, 102)
+	v.setupBrowser95(btn)
 	btn(gTimeline, "时间轴", 0, 65, 94)
 	btn(gTileSize, "中图", 0, 0, 96)
 	btn(gCompare, "多图对比", 0, 65, 112)
@@ -116,6 +119,10 @@ func setupGallery(h uintptr) {
 		v.actions = append(v.actions, b)
 	}
 	gallery.window = h
+	v.browserTips = newButtonTips()
+	for id := uintptr(gPrev95); id <= gDetach95; id++ {
+		v.browserTips.update(galleryChild(id))
+	}
 	v.resize()
 	galleryReload(true)
 }
@@ -141,6 +148,7 @@ func (v *galleryView) resize() {
 	move(galleryChild(gMode), right-233, 65, 121, 34)
 	move(galleryChild(gZoomOut), right-102, 65, 38, 34)
 	move(galleryChild(gZoomIn), right-54, 65, 38, 34)
+	v.resizeBrowser95(right, move)
 	move(galleryChild(gSide85), right-232, v.height-39, 114, 34)
 	move(galleryChild(gBatch85), right-378, v.height-39, 138, 34)
 	move(gallery.progress, 18, v.height-32, right-403, 22)

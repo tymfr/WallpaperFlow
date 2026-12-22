@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"fmt"
-	"strings"
 )
 
 var growthAxes = [...]string{"构图", "色调", "光线", "焦距", "光圈"}
@@ -53,9 +52,11 @@ func (g *growthSet) summary(i int) string {
 	}
 	return fmt.Sprintf("%s  %d/%d", name, n, g.totals[i])
 }
-func (r growthReport) advice() string {
+func (r growthReport) advice() string  { text, _ := r.exerciseTip95(); return text }
+func (r growthReport) exercise95() int { _, id := r.exerciseTip95(); return id }
+func (r growthReport) exerciseTip95() (string, int) {
 	if r.own.count < 3 {
-		return "先把三张自己拍的照片加入灵感库，标为「我的作品」。同一场景尝试居中和三分构图，记录你更喜欢哪一张。"
+		return "先把三张自己拍的照片加入灵感库，标为「我的作品」。同一场景尝试居中和三分构图，记录你更喜欢哪一张。", 0
 	}
 	for _, g := range []*growthSet{&r.refs, &r.favorites} {
 		for _, i := range []int{0, 3, 1, 2, 4} {
@@ -69,10 +70,10 @@ func (r growthReport) advice() string {
 			if g == &r.favorites {
 				source = "收藏与高分"
 			}
-			return fmt.Sprintf("%s常见「%s」，你的作品常见「%s」。%s", source, want, have, tip)
+			return fmt.Sprintf("%s常见「%s」，你的作品常见「%s」。%s", source, want, have, tip), studySkill(growthAxes[i], want)
 		}
 	}
-	return "暂无足够数据区分偏好。挑选一张参考图，只改变一个变量复拍，在计划里写下观察。"
+	return "暂无足够数据区分偏好。挑选一张参考图，只改变一个变量复拍，在计划里写下观察。", 0
 }
 func buildGrowth(b studyBook, report photoReport) growthReport {
 	var out growthReport
@@ -109,7 +110,7 @@ func buildGrowth(b studyBook, report photoReport) growthReport {
 				g := &out.refs
 				if own {
 					g = &out.own
-					if strings.TrimSpace(s.Captured) != "" {
+					if m, _ := shotMonth95(s.Captured); m != "" {
 						out.captures++
 					}
 				}

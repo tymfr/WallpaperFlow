@@ -107,6 +107,17 @@ func switchDesktop(d virtualDesktop) bool {
 	}
 	displays.saved[old.id] = wall
 	wall = displays.saved[d.id]
+	if hasRules95() {
+		known = nil
+		catalogVersion = 0
+		if wall != nil {
+			wall.deck = nil
+			wall.clearPending()
+			wall.forward = nil
+			wall.queue = nil
+			wall.seed = nil
+		}
+	}
 	delete(displays.saved, d.id)
 	if wall == nil {
 		wall = &playlist{dirs: activeDirs()}

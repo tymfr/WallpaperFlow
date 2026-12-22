@@ -46,12 +46,20 @@ type navItem struct {
 	label string
 }
 
+const (
+	idProfiles95 = 27910 + iota
+	idInbox95
+	idStudy95
+	idAssistant95
+	idAssets95
+)
+
 var navGroups = [][]navItem{
-	{{idOverview, "桌面总览"}, {idDesktop85, "本屏搭配与主体避让"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
+	{{idOverview, "桌面总览"}, {idProfiles95, "分屏规则"}, {idDesktop85, "本屏搭配与主体避让"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
 	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
-	{{idLibrary, "我的图库"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
-	{{idAIStudio, "AI 工作台"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "作品解析"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
+	{{idLibrary, "我的图库"}, {idInbox95, "新片收件箱"}, {idAssets95, "数字资产中心"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
+	{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idCullHub, "摄影级选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
+	{{idPhotoStudio, "作品解析"}, {idStudy95, "摄影研究室"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
 	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -248,6 +256,16 @@ func saveHome(a appearanceSettings) error {
 }
 func navCommand(id uintptr) (bool, error) {
 	switch id {
+	case idProfiles95:
+		return true, openProfiles95()
+	case idInbox95:
+		return true, openInbox95()
+	case idStudy95:
+		return true, openStudy95()
+	case idAssistant95:
+		return true, openAssistant95()
+	case idAssets95:
+		return true, openAssets95()
 	case idHomeMode:
 		return true, homeModeMenu()
 	case idSalon, idSalonTaste:

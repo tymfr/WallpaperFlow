@@ -83,6 +83,7 @@ type studyUI struct {
 	inspect                 *studyInspection
 	inspiration             inspirationPanel
 	proofMode               int
+	research95              researchState95
 	mentor                  mentorPanel
 	h, tab                  uintptr
 	controls                map[uintptr]uintptr
@@ -199,11 +200,12 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(psPrev, 0, "‹", 569, 16, 38)
 	btn(psNext, 0, "›", 611, 16, 38)
 	btn(psOpen, 0, "选择照片", 659, 16, 112)
-	btn(idPhotoDaily, 0, "每日摄影一课", 780, 16, 160)
+	btn(idPhotoDaily, 0, "每日一课", 861, 16, 79)
 	for i, s := range studyTabs {
 		btn(idPhotoStudio+uintptr(i), 0, s, 20+int32(i)*115, 64, 111)
 	}
 	u.setupProjects(btn, combo)
+	u.setupResearch95(btn)
 	btn(idPhotoGear, 0, "我的器材", 20, 523, 88)
 	btn(idPhotoSim, 0, "拍摄模拟", 113, 523, 88)
 	btn(idPhotoChat, 0, "摄影问答", 206, 523, 88)
@@ -291,7 +293,7 @@ func (u *studyUI) page(tab uintptr) {
 			deskShow(u.controls[id], p == tab)
 		}
 	}
-	if tab == idPhotoProfile || tab == idPhotoPlan || tab == psGrowth {
+	if tab == idPhotoProfile || tab == idPhotoPlan || tab == psGrowth || tab == psResearch95 {
 		u.refreshReport()
 	}
 	u.refresh()
@@ -453,7 +455,7 @@ func (u *studyUI) tick() {
 		u.bindState()
 		changed = true
 	}
-	if (u.tab == idPhotoProfile || u.tab == idPhotoPlan || u.tab == psGrowth) && u.refreshReport() {
+	if (u.tab == idPhotoProfile || u.tab == idPhotoPlan || u.tab == psGrowth || u.tab == psResearch95) && u.refreshReport() {
 		changed = true
 	}
 	if changed {
@@ -537,6 +539,8 @@ func (u *studyUI) action(id uintptr) error {
 		u.waiting = 0
 	}
 	switch {
+	case id >= psResearch95 && id <= psCompare95:
+		return u.researchAction95(id)
 	case id >= psInspire && id <= psProjectBack:
 		return u.projectAction(id)
 	case id >= psCritique85 && id <= psSeries85:

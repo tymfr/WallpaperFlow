@@ -219,7 +219,7 @@ func peopleClear(base string) error {
 		return errLocalOnly
 	}
 	var problems []error
-	for _, n := range []string{indexKeyName, "people.sqlite3", "people.sqlite3-wal", "people.sqlite3-shm", "people.sqlite3-journal"} {
+	for _, n := range []string{peopleSettingsFile95, peopleBackupFile95, indexKeyName, "people.sqlite3", "people.sqlite3-wal", "people.sqlite3-shm", "people.sqlite3-journal"} {
 		if e := removePrivateFile(filepath.Join(dir, n)); e != nil {
 			problems = append(problems, e)
 		}
@@ -427,7 +427,7 @@ func peopleEdit(base string, entries []personMember, name string) error {
 type personEdit struct {
 	member                         personMember
 	name, expected                 string
-	forget, check                  bool
+	forget, check, expectedMissing bool
 	preference, expectedPreference int8
 }
 
@@ -472,10 +472,10 @@ func applyPersonEdits(base string, edits []personEdit) ([]personEdit, error) {
 		}
 		prior, ok := p.Manual[m.Key]
 		priorPreference := p.Reference[m.Key]
-		if edit.check && (!ok || prior != edit.expected || priorPreference != edit.expectedPreference) {
+		if edit.check && (ok == edit.expectedMissing || prior != edit.expected || priorPreference != edit.expectedPreference) {
 			return nil, errPrivateData
 		}
-		reverse = append(reverse, personEdit{member: m, name: prior, forget: !ok, expected: edit.name, check: true, preference: priorPreference, expectedPreference: edit.preference})
+		reverse = append(reverse, personEdit{member: m, name: prior, forget: !ok, expectedMissing: edit.forget, expected: edit.name, check: true, preference: priorPreference, expectedPreference: edit.preference})
 		if edit.preference == 0 {
 			delete(p.Reference, m.Key)
 		} else {

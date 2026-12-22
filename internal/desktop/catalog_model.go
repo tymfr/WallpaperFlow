@@ -36,6 +36,7 @@ type catVector [48]uint8
 
 // Only compact metadata belongs in this always-resident row.
 type catalogRow struct {
+	Ingested95 int64 `json:",omitempty"`
 	editDigest string
 	// Zero means a pre-health-index row. Detail is stored as score+1.
 	HealthDetail uint8    `json:",omitempty"`

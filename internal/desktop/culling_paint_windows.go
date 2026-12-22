@@ -40,9 +40,9 @@ func cullPoints(score int) string {
 	return strconv.Itoa(score)
 }
 func (u *cullStudio) compose(dc uintptr) {
-	text := fmt.Sprintf("本次 %d 张    ·    %d 组    ·    已保留 %d 张", len(u.set.shots), len(u.set.groups), u.kept)
-	studyLineText(dc, 20, 57, 388, text, studyMint)
-	studyLineText(dc, 408, 57, 750, "← →  选图     PgUp / PgDn  切组", studyDim)
+	text := fmt.Sprintf("%d 张 · %d 组 · 建议 %d · 已留 %d", len(u.set.shots), len(u.set.groups), len(u.suggested), u.kept)
+	studyLineText(dc, 20, 57, 333, text, studyMint)
+
 	studyLineText(dc, 772, 57, 961, "相对权重    0 – 100", studyGold)
 	box(dc, rect{758, 89, 962, 512}, studyCard, studyLine, 14)
 	studyHdr(dc, 772, 96, 874, "评价依据")
@@ -96,14 +96,17 @@ func (u *cullStudio) compose(dc uintptr) {
 		fg := uintptr(studyDim)
 		if active {
 			fg = studyMint
-			parts = s.Parts
+			parts = u.parts95(idx)
 			studyLineText(dc, 772, 440, 950, info.source, studyDim)
 			studyLineText(dc, 772, 467, 950, info.notes, studyGold)
 			studyLineText(dc, 767, 531, 963, fmt.Sprintf("%d / %d  ·  %d × %d", u.pos+1, len(u.order), info.width, info.height), studyText)
 		}
-		studyLineText(dc, b.Left+10, b.Bottom-28, b.Right-12, cullPoints(u.book.Weights.Score(s.Parts))+" 分    "+filepath.Base(s.Path), fg)
+		studyLineText(dc, b.Left+10, b.Bottom-28, b.Right-12, cullPoints(u.weights95().Score(u.parts95(idx)))+" 分    "+filepath.Base(s.Path), fg)
 	}
 	for i, name := range cullFields {
+		if i == 4 {
+			name = u.purposeField()
+		}
 		y := int32(151 + 34*i)
 		studyLineText(dc, 772, y, 854, name, studyText)
 		studyLineText(dc, 857, y, 897, cullPoints(parts[i]), studyMint)
