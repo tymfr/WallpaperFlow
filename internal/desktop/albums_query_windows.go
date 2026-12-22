@@ -46,7 +46,11 @@ func (b *albumBook) save(index int, a album) error {
 	if a.Name == "" || len([]rune(a.Name)) > 64 || strings.ContainsAny(a.Name, "\r\n\x00") {
 		return fmt.Errorf("请填写 1 至 64 个字符的相册名称。")
 	}
-	if _, _, err := galleryQuery(a.Query); err != nil {
+	if strings.HasPrefix(a.Query, assistPrefix105) {
+		if _, e := rule105(a.Query, time.Now()); e != nil {
+			return e
+		}
+	} else if _, _, err := galleryQuery(a.Query); err != nil {
 		return err
 	}
 	next := albumBook{Albums: slices.Clone(b.Albums), Playing: b.Playing, Stages: b.Stages}
@@ -97,6 +101,9 @@ func (b *albumBook) toggle(index int, path string) error {
 	return b.save(index, a)
 }
 func (a album) filter(items []CatalogItem) []CatalogItem {
+	if strings.HasPrefix(a.Query, assistPrefix105) {
+		return dynamicFilter105(a.Query, items)
+	}
 	if peopleAlbum95(a.Query) {
 		return peopleFilter95(a.Query, items)
 	}

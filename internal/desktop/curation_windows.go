@@ -240,6 +240,12 @@ func copyCurated(ctx context.Context, src, dest, digest string, size int64) (boo
 }
 
 func copyCuratedTo(ctx context.Context, src, dest, digest string, size int64, output *string) (bool, error) {
+	return copyNamed105(ctx, src, dest, digest, size, output, filepath.Base(src))
+}
+func copyNamed105(ctx context.Context, src, dest, digest string, size int64, output *string, base string) (bool, error) {
+	if !filepath.IsLocal(base) || base == "." || filepath.Base(base) != base || strings.Contains(base, ":") || !strings.EqualFold(filepath.Ext(src), filepath.Ext(base)) {
+		return false, errPrivateData
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return false, err
@@ -262,7 +268,6 @@ func copyCuratedTo(ctx context.Context, src, dest, digest string, size int64, ou
 	if string(h.Sum(nil)) != digest {
 		return false, errors.New("复制期间原图发生变化")
 	}
-	base := filepath.Base(src)
 	ext := filepath.Ext(base)
 	for i := 1; ; i++ {
 		if err = ctx.Err(); err != nil {

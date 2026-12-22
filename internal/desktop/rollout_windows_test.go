@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"photo-rotator/internal/release"
@@ -173,8 +174,13 @@ func TestExitUpgradeAndCrashPolicy(t *testing.T) {
 	deskSession(t)
 	p := defaultPolicy
 	p.Silent, p.Check, p.Download = true, true, true
-	file := "WallpaperFlow-10.2.3-x64.msi"
-	v := githubVersion{Result: release.Result{Manifest: release.Manifest{Version: "10.2.3", Product: "WallpaperFlow", File: file, SHA256: strings.Repeat("a", 64)}, Newer: true, Path: dataPath(filepath.Join("updates", file))}}
+	var major int
+	if _, e := fmt.Sscanf(productVersion, "%d.", &major); e != nil {
+		t.Fatal(e)
+	}
+	future := fmt.Sprintf("%d.2.3", major+1)
+	file := "WallpaperFlow-" + future + "-x64.msi"
+	v := githubVersion{Result: release.Result{Manifest: release.Manifest{Version: future, Product: "WallpaperFlow", File: file, SHA256: strings.Repeat("a", 64)}, Newer: true, Path: dataPath(filepath.Join("updates", file))}}
 	if !exitUpdateReady(v, p) || exitUpdateReady(v, defaultPolicy) {
 		t.Fatal("consent")
 	}

@@ -18,8 +18,8 @@ type cullFrame struct {
 }
 
 type cullPreview struct {
-	frames  [4]cullFrame
-	pending chan [4]cullFrame
+	frames  []cullFrame
+	pending chan []cullFrame
 	cancel  context.CancelFunc
 }
 
@@ -97,6 +97,10 @@ func cullDetail(px []byte, width int) float64 {
 	return float64(sum) / float64(max(1, n))
 }
 func (u *cullStudio) tile(i int) rect {
+	if u.cols == 9 {
+		x, y := int32(18+246*(i%3)), int32(89+143*(i/3))
+		return rect{x, y, x + 238, y + 137}
+	}
 	x, y := int32(18+i%2*370), int32(89)
 	h := int32(423)
 	if u.cols == 4 {
@@ -117,7 +121,7 @@ func (u *cullStudio) preview() {
 	if p.cancel != nil {
 		p.cancel()
 	}
-	*p = cullPreview{}
+	*p = cullPreview{frames: make([]cullFrame, u.cols)}
 	if len(u.order) == 0 {
 		return
 	}
@@ -131,8 +135,9 @@ func (u *cullStudio) preview() {
 	size := renderSize{int(b.Right-b.Left) - 8, int(b.Bottom-b.Top) - 65}
 	x, y, zoom := u.x, u.y, u.zoom
 	ctx, cancel := context.WithCancel(context.Background())
-	ch := make(chan [4]cullFrame, 1)
+	ch := make(chan []cullFrame, 1)
 	p.cancel, p.pending = cancel, ch
+	frames := make([]cullFrame, u.cols)
 	go func() {
 		select {
 		case flowDecoders <- struct{}{}:
@@ -142,7 +147,7 @@ func (u *cullStudio) preview() {
 		defer func() { <-flowDecoders }()
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		var frames [4]cullFrame
+
 		defer func() { ch <- frames }()
 		token, e := initGraphics()
 		if e != nil {

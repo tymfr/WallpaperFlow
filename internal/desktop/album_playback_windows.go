@@ -138,7 +138,7 @@ func albumMatchItems(items []CatalogItem) {
 		}
 	}
 	playbackAlbum.matches = matches
-	playbackAlbum.fallback = len(matches) == 0 && !peopleAlbum95(a.Query)
+	playbackAlbum.fallback = len(matches) == 0 && !strictAlbum105(a.Query)
 	playbackAlbum.day = time.Now().YearDay()
 }
 
@@ -167,7 +167,7 @@ func albumQueue(paths []string) []string {
 		}
 		albumMatchItems(items)
 	}
-	playbackAlbum.fallback = !peopleAlbum95(a.Query) && !slices.ContainsFunc(paths, func(p string) bool {
+	playbackAlbum.fallback = !strictAlbum105(a.Query) && !slices.ContainsFunc(paths, func(p string) bool {
 		return playbackAlbum.matches[catKey(p)] && allowed(p) && pathUnder(p, current.Directories)
 	})
 	if playbackAlbum.fallback {

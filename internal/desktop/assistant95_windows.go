@@ -24,6 +24,7 @@ const (
 var assistantExamples95 = []string{"最近30天新增的横屏风景，AI评分至少80", "我的评分90以上的古风人像", "与当前壁纸相似的图片", "适合手机壁纸的夜景"}
 
 type assistantUI95 struct {
+	history                          []string
 	h, input, name, criteria, status uintptr
 	query                            assistQuery95
 	cancel                           context.CancelFunc
@@ -76,7 +77,8 @@ func setupAssistant95(h uintptr) *assistantUI95 {
 	assistantForm95 = u
 	setWindowIcons(h)
 	themeFrame(h)
-	albumText(h, "本地影像助理    /    选片、建相册与轮换", 22, 16, 681, true)
+	albumText(h, "本地影像助理    /    选片、建相册与轮换", 22, 16, 487, true)
+	albumButton(h, assistMore105, "历史与规则 ▾", 520, 10, 188)
 	albumText(h, "用中文描述想找的照片。人名请写成「人物“姓名”」，仅匹配已确认的人物。", 22, 51, 690, false)
 	u.input = formControl(h, "EDIT", "", 0x810080, 22, 83, 532, 32, assistInput95)
 	send(u.input, 0xc5, 180, 0)
@@ -192,6 +194,7 @@ func (u *assistantUI95) tick() {
 			return
 		}
 		u.refs = refs
+		u.remember105()
 		text := fmt.Sprintf("匹配 %d 张，请在图库预览结果。", len(refs))
 		if len(refs) == 0 {
 			text = "没有匹配的照片。可放宽条件，或检查图库和 AI 评分索引。"
@@ -239,6 +242,8 @@ func (u *assistantUI95) action(id uintptr) error {
 		return nil
 	}
 	switch id {
+	case assistMore105:
+		return u.more105()
 	case assistRun95:
 		return u.start()
 	case assistCancel95:

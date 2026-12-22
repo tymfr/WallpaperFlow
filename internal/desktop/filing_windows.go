@@ -35,6 +35,7 @@ type exportPhoto struct {
 	size                int64
 }
 type exportList struct {
+	rename                        bool
 	entries                       []exportPhoto
 	size                          int64
 	checked, duplicates, excluded int
@@ -61,6 +62,10 @@ func collectExport(ctx context.Context, c *localCatalog, source string, mode int
 	keys := slices.Clone(c.paths)
 	c.mu.RUnlock()
 	out := new(exportList)
+	if mode == 4 {
+		out.rename = true
+		mode = 0
+	}
 	seen := map[string]bool{}
 	styles := aiGroups()["艺术风格"]
 	for i := 0; i < len(keys); i += 256 {
@@ -222,7 +227,7 @@ func runExport(ctx context.Context, src, dest string, list *exportList, progress
 			res.err = errLocalOnly
 			break
 		}
-		copied, err := copyCurated(ctx, r.path, folder, string(digest), r.size)
+		copied, err := copyNamed105(ctx, r.path, folder, string(digest), r.size, nil, list.name105(i))
 		if err != nil || !copied {
 			res.skipped++
 			continue
@@ -236,4 +241,12 @@ func runExport(ctx context.Context, src, dest string, list *exportList, progress
 		res.ticket.Seal, res.err = exportSeal(ctx, base, res.ticket.Count)
 	}
 	return
+}
+
+func (l *exportList) name105(i int) string {
+	r := l.entries[i]
+	if l.rename {
+		return fmt.Sprintf("WF-%06d%s", i+1, filepath.Ext(r.path))
+	}
+	return filepath.Base(r.path)
 }

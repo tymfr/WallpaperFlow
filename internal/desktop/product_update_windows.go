@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,6 +83,15 @@ func githubRead(ctx context.Context, client *http.Client, url string, w io.Write
 		return 0, errors.New("无法连接 GitHub，请检查网络后重试。")
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 429 || resp.StatusCode == 403 && (resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "") {
+		if n, e := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 32); e == nil && n > 0 {
+			return 0, fmt.Errorf("GitHub 暂时限流，请约 %d 分钟后重试。", (n+59)/60)
+		}
+		if n, e := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64); e == nil && n > time.Now().Unix() {
+			return 0, fmt.Errorf("GitHub 暂时限流，请在本地时间 %s 后重试。", time.Unix(n, 0).Format("01-02 15:04:05"))
+		}
+		return 0, errors.New("GitHub 暂时限流，请稍后重试。")
+	}
 	if resp.StatusCode != 200 {
 		return 0, fmt.Errorf("GitHub HTTP %d", resp.StatusCode)
 	}

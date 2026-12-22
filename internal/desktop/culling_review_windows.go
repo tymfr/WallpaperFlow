@@ -239,9 +239,11 @@ func (u *cullStudio) action(id uintptr) {
 		u.filtered()
 		u.notice = "已按相对权重重排，缺少依据的项目不参与计算。"
 	case cuColumns:
-		u.cols = 6 - u.cols
+		u.cols = map[int]int{4: 2, 2: 9, 9: 4}[u.cols]
 		u.first = max(0, min(u.pos, len(u.order)-u.cols))
 		if u.cols == 2 {
+			setText(u.controls[id], "九图对比")
+		} else if u.cols == 9 {
 			setText(u.controls[id], "四图对比")
 		} else {
 			setText(u.controls[id], "双图对比")
@@ -263,10 +265,12 @@ func (u *cullStudio) action(id uintptr) {
 		idx := u.order[u.pos]
 		s := u.set.shots[idx]
 		n := (int(id-cuKeep) + 1) % 4
+		old := u.book.Marks[cullMarkKey(s)]
 		if !cullAllowed(s.Path) || sensitivePending(s.Digest) || u.book.mark(s, n) != nil {
 			u.notice = "无法保存标记，原图未改动。"
 			return
 		}
+		u.push105(cullEdit105{s, old, n, false})
 		u.notice = "已保存虚拟标记 · " + cullLabels[n] + "，不影响原文件和图库评分。"
 		u.filtered()
 	case cuExport:
@@ -303,7 +307,7 @@ func (u *cullStudio) action(id uintptr) {
 
 func cullingMessage(m message) bool {
 	u := cullUI
-	if u == nil || m.ID != 0x100 || !belongs(u.h, m.Window) || keyPressed(17) || keyPressed(18) {
+	if u == nil || m.ID != 0x100 || !belongs(u.h, m.Window) || keyPressed(18) {
 		return false
 	}
 	for i := range cullFields {
@@ -314,7 +318,25 @@ func cullingMessage(m message) bool {
 	if (m.Window == u.controls[cuFilter] || m.Window == u.controls[cuPurpose] || m.Window == u.controls[cuBatch]) && send(m.Window, 0x157, 0, 0) != 0 {
 		return false
 	}
-	id := map[uintptr]uintptr{'P': cuKeep, 'X': cuReject, 'U': cuMaybe, 37: cuPrev, 39: cuNext, 33: cuGroupPrev, 34: cuGroupNext}[m.WParam]
+	if keyPressed(17) {
+		if m.WParam != 'Z' {
+			return false
+		}
+		if m.LParam&(1<<30) == 0 {
+			u.edit105(-1)
+		}
+		return true
+	}
+	if m.WParam >= '0' && m.WParam <= '5' {
+		if m.LParam&(1<<30) == 0 {
+			u.edit105(int(m.WParam - '0'))
+		}
+		return true
+	}
+	id := map[uintptr]uintptr{'C': cuColumns, 32: cuOne, 'F': cuFit, 'P': cuKeep, 'X': cuReject, 'U': cuMaybe, 37: cuPrev, 39: cuNext, 33: cuGroupPrev, 34: cuGroupNext}[m.WParam]
+	if m.WParam == 32 && u.zoom != 0 {
+		id = cuFit
+	}
 	if id == 0 {
 		return false
 	}

@@ -18,6 +18,9 @@ func pairGroupScore(mode, slot int, chosen photoSet, c *localCatalog, first, ite
 	if item == nil || skipRecommendation(item.Digest) || sensitivePending(item.Digest) {
 		return 0
 	}
+	if mode >= pairPerson105 {
+		return pairNew105(mode, slot, first, item)
+	}
 	if mode != pairPalette && mode != pairExhibit {
 		return aiPairScore(mode, slot, len(chosen), first, item)
 	}

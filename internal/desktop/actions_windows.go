@@ -114,8 +114,10 @@ func markFavorite(path string) error {
 	}
 	if pathIndex(next.Favorites, path) >= 0 {
 		_ = aiPrefer(path, 10)
+		record105(path, 0)
 	} else {
 		_ = aiPrefer(path, -4)
+		record105(path, 1)
 	}
 	if favorOnly() {
 		return replaceInvalid()
@@ -212,6 +214,7 @@ func singleScreen(i int, path string) error {
 	}
 	if path != "" {
 		_ = aiPrefer(path, 8)
+		record105(path, 2)
 	}
 	updateNavigation()
 	updateWallpaperStatus()
@@ -228,6 +231,7 @@ func lockScreen(i int) error {
 	}
 	if p := wall.locks[i]; p != "" {
 		_ = aiPrefer(p, 5)
+		record105(p, 3)
 	}
 	checkpoint()
 	refreshPeek()

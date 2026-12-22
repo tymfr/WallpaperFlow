@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"10.5.0", []string{"人物参考体检、偏好记录与动态搜索相册。", "支持工作空间、九图选片、版本比较与摄影导师。", "桌面导演支持分时段排序与未展示回看。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"9.5.0", []string{"新片收件箱汇总入库进度，人物相册支持分档复核。", "多标签图库可配合本地影像助理和摄影研究室选片。", "新增分屏规则与数字资产中心。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"8.5.0", []string{"人物相册可管理参考脸、复核标记并精选壁纸。", "新增评分分布、组合筛选、智能清理和按批恢复。", "支持自定义导航、轮换诊断、审美对练和双图点评。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"7.7.0", []string{"自动轮换支持最低分，优先采用我评。", "AI 评分浏览器支持筛选和批量改分。", "回收站支持恢复文件和单独确认永久删除。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -117,6 +118,17 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"人物参考体检、偏好记录与动态搜索相册。":    "Review person references, preference history and live search albums.",
+		"支持工作空间、九图选片、版本比较与摄影导师。": "Use workspaces, nine-photo review, version comparison and photography lessons.",
+		"桌面导演支持分时段排序与未展示回看。":     "Schedule wallpaper preferences and review unseen images.",
+		"版本比较与关键词":               "Versions and keywords",
+		"摄影导师":                   "Photography mentor",
+		"偏好与推荐依据":                "Preference history",
+		"摄影系列":                   "Photo series",
+		"历史与规则 ▾":                "History and rules ▾",
+		"桌面导演":                   "Wallpaper director",
+		"九图对比":                   "Nine photos",
+		"年份归档 · 副本序号命名":          "Year and numbered copies",
 		"新片收件箱汇总入库进度，人物相册支持分档复核。": "Track ingestion in Inbox and choose a review threshold in People.",
 		"多标签图库可配合本地影像助理和摄影研究室选片。": "Pick photos with gallery tabs, the local assistant and the photography lab.",
 		"新增分屏规则与数字资产中心。":          "Set display rules and review storage in the digital asset center.",

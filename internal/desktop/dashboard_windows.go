@@ -167,6 +167,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	desk.count = 0
 	desk.overview = nil
 	desk.setup = nil
+	button(idPeopleTop105, tr("人物相册"), 12, 158, 160, 38)
 	button(idRailToggle, tr("折叠导航"), 12, 601, 42, 40)
 	for i, n := range deskLinks {
 		button(n.id, tr(n.name), 12, 80, 160, 40)
@@ -212,6 +213,9 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	for i := range flowQueueSize {
 		h := home(idFlowTile+uintptr(i), "等待壁纸", 201+int32(i)*150, 478, 138, 68)
 		user.NewProc("EnableWindow").Call(h, 0)
+	}
+	for i := range 6 {
+		home(idWork105+uintptr(i), "", 201, 554, 113, 38)
 	}
 	for i, entry := range homeShortcuts {
 		home(entry.id, entry.name, 201+int32(i)*125, 554, 113, 38)
@@ -328,7 +332,7 @@ func deskDialog(child uintptr) uintptr {
 			return h
 		}
 	}
-	for _, h := range []uintptr{profile95.h, inbox95.h, assetsWindow95(), assistantWindow95(), spaceWindow(), tastePortraitWindow(), assetCenterWindow(), scoreWindow(), dashboardRotation.h, cullingWindow(), photoStudioWindow(), photoCoachWindow(), journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
+	for _, h := range []uintptr{reportUI105.h, dirUI105.h, profile95.h, inbox95.h, assetsWindow95(), assistantWindow95(), spaceWindow(), tastePortraitWindow(), assetCenterWindow(), scoreWindow(), dashboardRotation.h, cullingWindow(), photoStudioWindow(), photoCoachWindow(), journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}
@@ -434,7 +438,7 @@ func drawDeskControl(d drawItem) bool {
 	if drawFlowButton(d) {
 		return true
 	}
-	if drawNavButton(d) {
+	if workspaceButton105(d) || drawNavButton(d) {
 		return true
 	}
 	for i := 0; i < len(deskLinks)+len(extraTools); i++ {

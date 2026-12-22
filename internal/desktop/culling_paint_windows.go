@@ -81,6 +81,9 @@ func (u *cullStudio) compose(dc uintptr) {
 		}
 		mark := u.book.Marks[info.key]
 		title := fmt.Sprintf("第 %d 组", u.groupIDs[u.first+i]+1)
+		if stars := u.book.Stars[info.key]; stars > 0 {
+			title += fmt.Sprintf("  %d★", stars)
+		}
 		if u.suggested[idx] {
 			title += "  ★ 推荐"
 		}

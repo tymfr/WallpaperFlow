@@ -27,6 +27,7 @@ const (
 )
 
 type cullBook struct {
+	Stars   map[string]int `json:",omitempty"`
 	Weights culling.Weights
 	Marks   map[string]int
 }

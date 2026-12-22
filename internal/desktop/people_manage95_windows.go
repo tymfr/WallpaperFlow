@@ -48,7 +48,7 @@ func (u *peopleUI) manage95() error {
 			if card.Pinned {
 				pin = iqText("取消置顶", "Unpin")
 			}
-			items = append(items, pin+" · "+m.Name, iqText("用输入框设置别名…", "Set alias from name field…"), iqText("将当前照片设为封面", "Use as cover"), iqText("查看同框人物…", "Together…"), iqText("创建动态相册 · 仅手动确认…", "Live album · manual only…"))
+			items = append(items, pin+" · "+m.Name, iqText("用输入框设置别名…", "Set alias from name field…"), iqText("将当前照片设为封面", "Use as cover"), iqText("查看同框人物…", "Together…"), iqText("创建动态相册 · 仅手动确认…", "Live album · manual only…"), iqText("人物主页与参考体检…", "Profile and reference check…"))
 		}
 	}
 	choice := u.personMenu(pmManage95, items, -1)
@@ -124,6 +124,8 @@ func (u *peopleUI) manage95() error {
 			u.applyHighlights(personTogether, names[i])
 		}
 		return nil
+	case 9:
+		return u.review105(m.Name)
 	case 8:
 		return u.dynamic95(m.Name)
 	default:

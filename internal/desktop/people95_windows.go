@@ -125,15 +125,20 @@ func savePeopleSettings95(s peopleSettings95) error {
 type personRef95 struct{ path, digest string }
 
 var confirmed95 map[string][]personRef95
+var facesByPath105 map[string][]personMember
 
 func publishPeople95(rows []personMember) {
 	confirmed95 = nil
+	facesByPath105 = nil
 	if rows != nil && peopleAccess95() {
 		confirmed95 = map[string][]personRef95{}
+		facesByPath105 = map[string][]personMember{}
 		for _, m := range rows {
 			if m.Source != "手动" || m.Name == "" || m.Suggest != "" || strings.HasPrefix(m.Name, "单独 · ") || m.Digest == "" {
 				continue
 			}
+			key := catKey(m.Path)
+			facesByPath105[key] = append(facesByPath105[key], personMember{Name: m.Name, Digest: m.Digest, Area: m.Area})
 			confirmed95[m.Name] = append(confirmed95[m.Name], personRef95{m.Path, m.Digest})
 		}
 	}

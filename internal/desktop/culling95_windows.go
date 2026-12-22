@@ -296,5 +296,5 @@ func (u *cullStudio) inspect95(id uintptr) {
 	if u.zoom == 2 && u.pos >= u.first && u.pos < u.first+u.cols {
 		eye = u.view.frames[u.pos-u.first].note
 	}
-	user.NewProc("MessageBoxW").Call(u.h, uintptr(unsafe.Pointer(wide(u.diagnostic95(idx, eye)))), uintptr(unsafe.Pointer(wide("拾景 · 选片诊断"))), 0x40)
+	user.NewProc("MessageBoxW").Call(u.h, uintptr(unsafe.Pointer(wide(u.diagnostic95(idx, eye)+u.exposure105()))), uintptr(unsafe.Pointer(wide("拾景 · 选片诊断"))), 0x40)
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+
 	"photo-rotator/internal/filing"
 	"strings"
 	"sync/atomic"
@@ -108,7 +108,7 @@ func setupCraft(h uintptr) {
 	}
 	u.btn[cfSource] = formCombo(h, 26, 97, 380, nil, cfSource)
 	setRawChoices(u.btn[cfSource], u.roots)
-	u.btn[cfMode] = formCombo(h, 418, 97, 240, []string{"拍摄年份 · 缺失用修改年", "摄影主题", "艺术风格 · 缺失用色系", "自定义规则插件"}, cfMode)
+	u.btn[cfMode] = formCombo(h, 418, 97, 240, []string{"拍摄年份 · 缺失用修改年", "摄影主题", "艺术风格 · 缺失用色系", "自定义规则插件", "年份归档 · 副本序号命名"}, cfMode)
 	setSelection(u.btn[cfMode], 0)
 	button(cfPlan, "生成预览", 675, 92, 158)
 	u.btn[cfList] = formControl(h, "LISTBOX", "", 0xa10101, 24, 183, 519, 238, cfList)
@@ -168,8 +168,8 @@ func (u *craftUI) display(n int) {
 	u.page = 0
 	if u.list != nil {
 		u.page = min(max(0, n), max(0, (len(u.list.entries)-1)/100))
-		for _, r := range u.list.entries[u.page*100 : min(len(u.list.entries), 100*(u.page+1))] {
-			lines = append(lines, "  "+r.group+"     /     "+filepath.Base(r.path))
+		for i, r := range u.list.entries[u.page*100 : min(len(u.list.entries), 100*(u.page+1))] {
+			lines = append(lines, "  "+r.group+"     /     "+u.list.name105(u.page*100+i))
 		}
 	}
 	jobListSet(u.btn[cfList], lines, 0)
@@ -356,7 +356,7 @@ func (u *craftUI) paint(dc uintptr) {
 	if u.tab == idArchiveDesk {
 		text(26, 63, 370, "来源目录", smallFont, muted)
 		text(418, 63, 245, "归档规则", smallFont, muted)
-		text(25, 143, 512, "预览    /    目标分组与原始文件名", boldFont, ink)
+		text(25, 143, 512, "预览    /    目标分组与副本文件名", boldFont, ink)
 		box(dc, rect{558, 151, 829, 433}, white, studioLine, 18)
 		n, size, dups, skip := 0, int64(0), 0, 0
 		if u.list != nil {
@@ -436,7 +436,7 @@ func craftProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 }
 func init() {
 	for zh, en := range map[string]string{
-		"拾景 · 归档助手": "WallpaperFlow · Archive", "拍摄年份 · 缺失用修改年": "Year, fallback modified", "摄影主题": "Photo theme", "艺术风格 · 缺失用色系": "Style, fallback color", "自定义规则插件": "Custom plugin", "生成预览": "Build preview", "查看原片": "View original", "连拍优选": "Burst review", "停止任务": "Stop task", "复制到…": "Copy to…", "撤销或恢复上次归档": "Undo or restore last export", "填入示例": "Example", "保存并预览": "Save & preview", "按内容去重，仅复制到独立目录。不会改动原片。": "Deduplicated copies go to a new folder. Originals stay untouched.", "仅运行本地分类规则。按顺序匹配，不执行脚本或联网。": "Local ordered rules only. No scripts or network access.", "已停止，保留已完成的副本。": "Stopped. Completed copies are retained.", "先核对目标分组，再选择图库以外的本机目录。": "Check the groups, then select a local folder outside your library.", "已归档 %d 张，跳过 %d 张。": "Archived %d, skipped %d. ", "已撤销，副本保留在目标目录的回收区。": "Undone. Copies are kept in the archive recovery folder.", "后台处理与校验中  ·  %d": "Processing and verifying  ·  %d", "规则无效，请检查格式、版本和目录名。": "Check the plugin version, format and folder names.", "请先生成预览。": "Build a preview first.", "选择归档目标目录": "Choose destination", "复制 %d 张到独立目录？保留原始元数据，仅最近一批支持撤销。\n%s": "Copy %d photos including metadata? Only the last batch supports undo.\n%s", "暂无可操作的归档。": "No available archive.", "将这批副本移入归档回收区？": "Move these copies to the recovery folder?", "恢复这批归档副本？": "Restore this archive?", "归档已改变或无法核验，已保留原状。": "Cannot verify unchanged contents. No action taken.", "来源目录": "Source folder", "归档规则": "Grouping", "预览    /    目标分组与原始文件名": "Preview    /    Group and filename", "重复 %d  ·  排除 %d": "Duplicates %d  ·  Excluded %d", "先选片，再归档": "Review before export", "归档规则插件    /    JSON · v1": "Archive plugins    /    JSON · v1", "匹配首条规则。支持标签、画幅、最小宽度与质量分，未匹配的图片会跳过。": "First match by tag, shape, minimum width and quality. Unmatched photos are skipped.", "拾景进程": "Process usage",
+		"拾景 · 归档助手": "WallpaperFlow · Archive", "拍摄年份 · 缺失用修改年": "Year, fallback modified", "摄影主题": "Photo theme", "艺术风格 · 缺失用色系": "Style, fallback color", "自定义规则插件": "Custom plugin", "生成预览": "Build preview", "查看原片": "View original", "连拍优选": "Burst review", "停止任务": "Stop task", "复制到…": "Copy to…", "撤销或恢复上次归档": "Undo or restore last export", "填入示例": "Example", "保存并预览": "Save & preview", "按内容去重，仅复制到独立目录。不会改动原片。": "Deduplicated copies go to a new folder. Originals stay untouched.", "仅运行本地分类规则。按顺序匹配，不执行脚本或联网。": "Local ordered rules only. No scripts or network access.", "已停止，保留已完成的副本。": "Stopped. Completed copies are retained.", "先核对目标分组，再选择图库以外的本机目录。": "Check the groups, then select a local folder outside your library.", "已归档 %d 张，跳过 %d 张。": "Archived %d, skipped %d. ", "已撤销，副本保留在目标目录的回收区。": "Undone. Copies are kept in the archive recovery folder.", "后台处理与校验中  ·  %d": "Processing and verifying  ·  %d", "规则无效，请检查格式、版本和目录名。": "Check the plugin version, format and folder names.", "请先生成预览。": "Build a preview first.", "选择归档目标目录": "Choose destination", "复制 %d 张到独立目录？保留原始元数据，仅最近一批支持撤销。\n%s": "Copy %d photos including metadata? Only the last batch supports undo.\n%s", "暂无可操作的归档。": "No available archive.", "将这批副本移入归档回收区？": "Move these copies to the recovery folder?", "恢复这批归档副本？": "Restore this archive?", "归档已改变或无法核验，已保留原状。": "Cannot verify unchanged contents. No action taken.", "来源目录": "Source folder", "归档规则": "Grouping", "预览    /    目标分组与副本文件名": "Preview    /    Group and filename", "重复 %d  ·  排除 %d": "Duplicates %d  ·  Excluded %d", "先选片，再归档": "Review before export", "归档规则插件    /    JSON · v1": "Archive plugins    /    JSON · v1", "匹配首条规则。支持标签、画幅、最小宽度与质量分，未匹配的图片会跳过。": "First match by tag, shape, minimum width and quality. Unmatched photos are skipped.", "拾景进程": "Process usage",
 	} {
 		english[zh] = en
 	}

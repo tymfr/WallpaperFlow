@@ -169,7 +169,7 @@ func currentPairScore() (int, bool) {
 		} else if i == 0 {
 			continue
 		}
-		if mode == pairPalette || mode == pairExhibit {
+		if mode == pairPalette || mode == pairExhibit || mode >= pairPerson105 {
 			sum += pairGroupScore(mode, slot, paths[:i], c, first, row)
 		} else {
 			sum += aiPairScore(mode, slot, n, first, row)

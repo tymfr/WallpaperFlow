@@ -130,6 +130,9 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 		}
 		add(i)
 	}
+	if err := auditFaces105(ctx, entries, manual, samples); err != nil {
+		return err
+	}
 	var hits []int
 	for pos, i := range order {
 		if ctx.Err() != nil {
@@ -233,7 +236,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 			// name, ask the user rather than silently overwriting that evidence.
 			if entries[e.reference].Source == "手动" && p.Hint != "" && !strings.EqualFold(name, p.Hint) && !strings.HasPrefix(name, "未命名 · ") {
 				p.Suggest, p.Source = name, "姓名冲突"
-			} else if e.reliable(*p, entries[e.reference]) && !contested && (mode != 1 || e.best-e.rival >= .19 && (e.best >= .78 || e.best >= .65 && e.support >= .60)) {
+			} else if e.reliable(*p, entries[e.reference]) && entries[e.reference].flags105&refConflict105 == 0 && !contested && (mode != 1 || e.best-e.rival >= .19 && (e.best >= .78 || e.best >= .65 && e.support >= .60)) {
 				p.Name, p.Source = name, "AI 匹配"
 			} else {
 				p.Suggest, p.Source = name, "待确认"

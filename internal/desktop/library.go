@@ -11,7 +11,18 @@ import (
 	"photo-rotator/internal/rotation"
 )
 
+type event105 struct {
+	Digest string
+	When   int64
+	Kind   int
+}
+type learning105 struct {
+	Enabled        bool
+	Recent, Backup []event105
+}
 type preferences struct {
+	Learning105                              learning105      `json:",omitzero"`
+	Director105                              director105      `json:",omitzero"`
 	ScoreGate                                scoreGate        `json:",omitempty"`
 	FavoriteTimes                            map[string]int64 `json:",omitempty"`
 	Rotation                                 rotation.Config  `json:",omitempty"`

@@ -55,11 +55,11 @@ const (
 )
 
 var navGroups = [][]navItem{
-	{{idOverview, "桌面总览"}, {idProfiles95, "分屏规则"}, {idDesktop85, "本屏搭配与主体避让"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
+	{{idOverview, "桌面总览"}, {idDirector105, "桌面导演"}, {idProfiles95, "分屏规则"}, {idDesktop85, "本屏搭配与主体避让"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
 	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
-	{{idLibrary, "我的图库"}, {idInbox95, "新片收件箱"}, {idAssets95, "数字资产中心"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
-	{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idCullHub, "摄影级选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "作品解析"}, {idStudy95, "摄影研究室"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
+	{{idLibrary, "我的图库"}, {idInbox95, "新片收件箱"}, {idSeries105, "摄影系列"}, {idAssets95, "数字资产中心"}, {idAsset105, "版本比较与关键词"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
+	{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idTaste105, "偏好与推荐依据"}, {idCullHub, "摄影级选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
+	{{idPhotoStudio, "作品解析"}, {idStudy95, "摄影研究室"}, {idMentor105, "摄影导师"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
 	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -129,11 +129,18 @@ func layoutHome() {
 			moveHome(id, hero.Left+a, hero.Bottom+44, b-a-12, height)
 		}
 	}
+	links := workspaceLinks105(appearance.Home.Space105)
 	for i, slot := range appearance.Home.order() {
 		id := homeShortcuts[slot].id
-		deskShow(controlID(id), !desk.settings && showHomeShortcuts())
+		deskShow(controlID(id), !desk.settings && showHomeShortcuts() && len(links) == 0)
 		a, b := int32(i)*(width+12)/6, int32(i+1)*(width+12)/6
 		moveHome(id, hero.Left+a, board.Bottom-47, b-a-12, 38)
+		alt := uintptr(idWork105 + i)
+		deskShow(controlID(alt), !desk.settings && showHomeShortcuts() && len(links) > 0)
+		if len(links) > 0 {
+			moveHome(alt, hero.Left+a, board.Bottom-47, b-a-12, 38)
+			flowSetCaption(alt, tr(links[slot].label))
+		}
 	}
 	for _, id := range []uintptr{idJournalCover, idPairNext} {
 		moveHome(id, hero.Right-237, hero.Bottom+6, 105, 32)
@@ -255,7 +262,20 @@ func saveHome(a appearanceSettings) error {
 	return nil
 }
 func navCommand(id uintptr) (bool, error) {
+	if handled, e := workspaceAction105(id); handled {
+		return true, e
+	}
 	switch id {
+	case idAsset105:
+		return true, openAssets105()
+	case idMentor105:
+		return true, openMentor105()
+	case idTaste105:
+		return true, openLearning105()
+	case idSeries105:
+		return true, openSeries105("")
+	case idDirector105:
+		return true, openDirector105()
 	case idProfiles95:
 		return true, openProfiles95()
 	case idInbox95:
@@ -374,7 +394,7 @@ func navCommand(id uintptr) (bool, error) {
 	return false, nil
 }
 func pairPopup() error {
-	items := []navItem{{1, "等分"}, {2, "突出选中屏幕"}, {3, "按显示器比例"}, {0, ""}}
+	items := []navItem{{idDirector105, "桌面导演"}, {1, "等分"}, {2, "突出选中屏幕"}, {3, "按显示器比例"}, {0, ""}}
 	checked := map[uintptr]bool{uintptr(1 + appearance.PanelRatio): true}
 	if !privateMode() && !mirrorMode() && !panoramaActive() {
 		items = append(items, navItem{4, "收藏当前多屏组合"}, navItem{5, "恢复收藏组合…"}, navItem{6, "移除收藏组合…"}, navItem{0, ""})
@@ -386,6 +406,8 @@ func pairPopup() error {
 	action := navPopup(idPairSettings, items, checked)
 	if !privateMode() && !vaultLocked() {
 		switch action {
+		case idDirector105:
+			return openDirector105()
 		case 4:
 			if e := savePairScene(); e != nil {
 				return e

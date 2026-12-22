@@ -33,6 +33,7 @@ type personPhoto struct {
 	Reference    map[string]int8   `json:",omitempty"`
 }
 type personMember struct {
+	flags105, outcome105                     int
 	Path, Digest, Key, Name, Source, Suggest string
 	Area                                     [4]float64
 	Hint                                     string

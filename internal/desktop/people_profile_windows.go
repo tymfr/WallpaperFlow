@@ -149,6 +149,10 @@ func (u *peopleUI) buildProfile() {
 			if !m.anchor && m.preference == 0 {
 				continue
 			}
+		case personRisk105:
+			if m.flags105 == 0 {
+				continue
+			}
 		case personCheck:
 			if !m.reviewMatch() {
 				continue
@@ -186,6 +190,8 @@ func (p personProfile) title() string {
 		return iqText("已确认", "Confirmed")
 	case personAnchors:
 		return iqText("参考管理", "References")
+	case personRisk105:
+		return iqText("参考体检", "Reference check")
 	case personCheck:
 		return iqText("建议复核", "Inspect")
 	case personSuggested:
@@ -271,6 +277,7 @@ func (u *peopleUI) chooseHighlights() {
 		iqText("与另一人同框…", "Appears with…"),
 		iqText("服装、场景与其他标签…", "Outfits, scenes and tags…"),
 	}
+	options = append(options, iqText("参考体检 · 冲突与质量", "Reference check"))
 	mode := u.personMenu(pmHighlights, options, q.mode)
 	if mode < 0 {
 		return
@@ -408,6 +415,9 @@ func (u *peopleUI) tileNote(p personMember, index int, note string) string {
 	}
 	if text := u.profile.captions[index]; text != "" {
 		note = text + " · " + note
+	}
+	if text := riskText105(p.flags105); text != "" {
+		return text
 	}
 	if p.preference < 0 {
 		return iqText("已停用参考", "Skipped reference")

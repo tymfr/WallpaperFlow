@@ -6,6 +6,7 @@ const idHomeMode = 4627
 
 // The zero value preserves the previous dashboard and its shortcuts.
 type homeLayout struct {
+	Space105                                   int        `json:",omitempty"`
 	Rail                                       railLayout `json:",omitzero"`
 	Simple, HideRail, HideQueue, HideShortcuts bool
 	Order                                      [6]uint8
@@ -41,11 +42,14 @@ func homeModeLabel() string {
 	if appearance.Home.Simple {
 		return iqText("极简视图", "Minimal")
 	}
+	if n := appearance.Home.Space105; n > 0 && n < 4 {
+		return spaceNames105()[n]
+	}
 	return iqText("专业视图", "Pro view")
 }
 func homeModeMenu() error {
 	h := appearance.Home
-	list := []navItem{{1, iqText("专业视图", "Pro view")}, {2, iqText("极简视图", "Minimal view")}, {idHomeFullscreen, iqText("沉浸全屏    F11", "Immersive    F11")}, {0, ""}, {idSalon, "私人策展人"}, {idSalonTaste, "审美画像 2.0"}, {0, ""}}
+	list := []navItem{{idDeskSet105, iqText("工作空间与布局…", "Workspaces and layouts…")}, {1, iqText("专业视图", "Pro view")}, {2, iqText("极简视图", "Minimal view")}, {idHomeFullscreen, iqText("沉浸全屏    F11", "Immersive    F11")}, {0, ""}, {idSalon, "私人策展人"}, {idSalonTaste, "审美画像 2.0"}, {0, ""}}
 	if !h.Simple {
 		list = append(list, navItem{3, iqText("左侧导航", "Sidebar")}, navItem{4, iqText("接下来 · 缩略图", "Up next · thumbnails")}, navItem{5, iqText("底部快捷栏", "Shortcut bar")}, navItem{8, iqText("自定义侧栏…", "Customize sidebar…")}, navItem{6, iqText("调整快捷栏顺序…", "Reorder shortcuts…")}, navItem{0, ""})
 	}
@@ -63,7 +67,12 @@ func homeModeMenu() error {
 		return nil
 	case idSalon, idSalonTaste, idHomeFullscreen, idAppearance:
 		return command(selected)
+	case idDeskSet105:
+		return workspaceMenu105()
 	case 1, 2:
+		if selected == 1 {
+			h.Space105 = 0
+		}
 		h.Simple = selected == 2
 	case 3:
 		h.HideRail = !h.HideRail

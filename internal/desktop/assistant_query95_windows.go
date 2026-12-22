@@ -26,6 +26,8 @@ type assistRange95 struct {
 	set       bool
 }
 type assistQuery95 struct {
+	side, days                   int
+	warm                         bool
 	person, captured, action     string
 	similar, phone, print, learn bool
 	score                        [3]assistRange95
@@ -60,6 +62,11 @@ func parseAssistant95(input string, now time.Time) (assistQuery95, error) {
 		}
 		q.action = phrase
 		s = strings.Replace(s, phrase, "", 1)
+	}
+	var extraErr error
+	s, extraErr = q.extras105(s)
+	if extraErr != nil {
+		return q, extraErr
 	}
 	for _, phrase := range []string{"与当前壁纸相似", "跟当前壁纸相似", "和当前壁纸相似", "跟这张图相似", "和这张图相似", "相似图片", "相似照片", "相似图"} {
 		if strings.Contains(s, phrase) {
@@ -215,6 +222,9 @@ func (a assistantScan95) matches(r *catalogRow) bool {
 	if r == nil || r.Path == "" || r.Broken || r.Digest == "" || vaultHidden(r.Path) || sensitivePending(r.Digest) {
 		return false
 	}
+	if !space105(r.Vector, q.side) || q.warm && directorRank105(r, 3) < 12 || q.days > 0 && r.LastPlayed > a.now.Unix()-int64(q.days)*86400 {
+		return false
+	}
 	if q.person != "" && !a.names[catKey(r.Path)] {
 		return false
 	}
@@ -297,6 +307,7 @@ func (a assistantScan95) search(ctx context.Context, c *localCatalog) []galleryR
 	keys := slices.Clone(c.paths)
 	c.mu.RUnlock()
 	var refs []galleryRef95
+	distance := map[string]float64{}
 	for _, k := range keys {
 		if ctx.Err() != nil {
 			return nil
@@ -310,8 +321,22 @@ func (a assistantScan95) search(ctx context.Context, c *localCatalog) []galleryR
 		row := *r
 		c.mu.RUnlock()
 		if a.matches(&row) {
+			if a.query.similar {
+				distance[row.Path] = catDistance(a.reference, &row)
+			}
 			refs = append(refs, galleryRef95{row.Path, row.Digest})
 		}
+	}
+	if a.query.similar {
+		slices.SortStableFunc(refs, func(x, y galleryRef95) int {
+			if distance[x.path] < distance[y.path] {
+				return -1
+			}
+			if distance[x.path] > distance[y.path] {
+				return 1
+			}
+			return 0
+		})
 	}
 	return refs
 }

@@ -111,8 +111,17 @@ func TestOfflineReleaseHistory(t *testing.T) {
 			if got := run(); !strings.Contains(got, m.Notes) || !strings.Contains(got, "SHA-256") || releaseForm.packagePath != file || !strings.Contains(releasePrompt(file), file) {
 				t.Fatalf("lost path or notes: %s", got)
 			}
-			if err = os.WriteFile(file, []byte("changed"), 0600); err != nil {
-				t.Fatal(err)
+			// A scanner can briefly hold the new MSI without write sharing.
+			deadline := time.Now().Add(2 * time.Second)
+			for {
+				err = os.WriteFile(file, []byte("changed"), 0600)
+				if err == nil {
+					break
+				}
+				if !errors.Is(err, syscall.Errno(32)) || time.Now().After(deadline) {
+					t.Fatal(err)
+				}
+				time.Sleep(25 * time.Millisecond)
 			}
 			if got := run(); !strings.Contains(got, []string{"拒绝更新", "拒絕更新", "Update blocked"}[lang]) || releaseForm.packagePath != "" {
 				t.Fatal(got)

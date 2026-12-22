@@ -57,7 +57,7 @@ func readJSON(name string, value any) error {
 }
 func (pr preferences) save() error { return atomicJSON(dataPath("preferences.json"), pr) }
 func (pr preferences) validate() error {
-	if pr.ScoreGate.Basis < 0 || pr.ScoreGate.Basis >= scoreBasisCount || pr.ScoreGate.Minimum < 0 || pr.ScoreGate.Minimum > 100 || pr.Brightness < 0 || pr.Brightness > 100 || pr.Opacity < 0 || pr.Opacity > 100 || pr.PlayerSize < 0 || pr.PlayerSize > 200 || pr.PlayerLayout < miniClassic || pr.PlayerLayout > miniFloating {
+	if !pr.Director105.valid() || pr.ScoreGate.Basis < 0 || pr.ScoreGate.Basis >= scoreBasisCount || pr.ScoreGate.Minimum < 0 || pr.ScoreGate.Minimum > 100 || pr.Brightness < 0 || pr.Brightness > 100 || pr.Opacity < 0 || pr.Opacity > 100 || pr.PlayerSize < 0 || pr.PlayerSize > 200 || pr.PlayerLayout < miniClassic || pr.PlayerLayout > miniFloating {
 		return errors.New("配置数值超出范围。")
 	}
 	switch pr.Fit {

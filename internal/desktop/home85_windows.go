@@ -145,13 +145,18 @@ func (r railLayout) place(show bool) {
 		if !appearance.CompactRail {
 			width -= 34
 		}
-		moveHome(link.id, x, pos, width, 40)
+		moveHome(link.id, x, pos, width, 37)
 		deskShow(controlID(link.id), on)
 		arrow := idNavGroup + uintptr(homeGroups[i])
-		moveHome(arrow, 138, pos, 34, 40)
+		moveHome(arrow, 138, pos, 34, 37)
 		deskShow(controlID(arrow), on && !appearance.CompactRail)
 		if r.visible(i) {
-			pos += 43
+			pos += 39
+		}
+		if i == 1 {
+			moveHome(idPeopleTop105, x, pos, w, 37)
+			deskShow(controlID(idPeopleTop105), show)
+			pos += 39
 		}
 	}
 	order := r.tools()
@@ -160,7 +165,7 @@ func (r railLayout) place(show bool) {
 		visible := false
 		for j, k := range order {
 			if int(k) == i {
-				moveHome(id, x, pos+40+int32(j)*43, w, 40)
+				moveHome(id, x, pos+40+int32(j)*39, w, 37)
 				visible = true
 			}
 		}
@@ -168,10 +173,10 @@ func (r railLayout) place(show bool) {
 	}
 }
 func (r railLayout) divider() int32 {
-	y := int32(380)
+	y := int32(391)
 	for i := range r.primary() {
 		if !r.visible(i) {
-			y -= 43
+			y -= 39
 		}
 	}
 	return y

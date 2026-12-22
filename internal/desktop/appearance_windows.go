@@ -9,10 +9,11 @@ import (
 )
 
 type appearanceSettings struct {
-	ExposureMode                 int        `json:",omitempty"`
-	HideExposure                 uint8      `json:",omitempty"`
-	Home                         homeLayout `json:",omitzero"`
-	Preset                       int        `json:",omitempty"`
+	Layouts105                   [3]workspace105 `json:",omitzero"`
+	ExposureMode                 int             `json:",omitempty"`
+	HideExposure                 uint8           `json:",omitempty"`
+	Home                         homeLayout      `json:",omitzero"`
+	Preset                       int             `json:",omitempty"`
 	Theme                        int
 	Language                     int
 	Welcomed                     bool

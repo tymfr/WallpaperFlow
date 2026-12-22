@@ -45,6 +45,7 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
+	undo105                   []cullEdit105
 	view                      cullPreview
 	kept, peopleMode, purpose int
 	h                         uintptr
@@ -104,7 +105,7 @@ func openCullingStudio() error {
 	return nil
 }
 func setupCull(h uintptr, book cullBook) *cullStudio {
-	u := &cullStudio{h: h, book: book, cols: 4, x: .5, y: .5, controls: map[uintptr]uintptr{}, notice: "选择本地目录进行分组。所有标记仅保存在本机，原图不会被移动或删除。"}
+	u := &cullStudio{h: h, book: book, cols: 4, x: .5, y: .5, controls: map[uintptr]uintptr{}, notice: "本地选片 · C 切换 2/4/9 图 · 1–5 星 · 0 清星 · 空格 100% · Ctrl+Z 撤销 · 不改原图"}
 	cullUI = u
 	setWindowIcons(h)
 	themeFrame(h)

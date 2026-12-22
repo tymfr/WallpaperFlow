@@ -70,6 +70,9 @@ func TestCullNativeIntegration(t *testing.T) {
 	if len(u.order) != 7 || u.set.duplicates != 1 || u.set.skipped != 1 {
 		t.Fatalf("count %d, status %s", len(u.order), u.notice)
 	}
+	if len(u.view.frames) != 4 {
+		t.Fatal("initial view should contain four tiles")
+	}
 	for _, f := range u.view.frames {
 		if len(f.pixels) == 0 {
 			t.Fatal("blank preview")
@@ -94,6 +97,21 @@ func TestCullNativeIntegration(t *testing.T) {
 	if len(u.book.Marks) > 0 || selected(u.controls[cuBatch]) != 0 {
 		t.Fatal("manual selection modified marks")
 	}
+	cmd(cuColumns)
+	cmd(cuColumns)
+	wait()
+	if u.cols != 9 || len(u.view.frames) != 9 || len(u.view.frames[6].pixels) == 0 || u.exposure105() == "" {
+		t.Fatal("nine-photo review")
+	}
+	u.edit105(5)
+	if len(u.book.Stars) != 1 {
+		t.Fatal("star not persisted")
+	}
+	u.edit105(-1)
+	if len(u.book.Stars) != 0 {
+		t.Fatal("undo failed")
+	}
+	cmd(cuColumns)
 	cmd(cuColumns)
 	cmd(cuOne)
 	wait()

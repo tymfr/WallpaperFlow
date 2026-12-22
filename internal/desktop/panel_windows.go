@@ -374,6 +374,7 @@ func navigate(back bool) error {
 		return nil
 	}
 	previous := wall.shown
+	priorPath := flowPath(flowSlot())
 	_, err := wall.visit(back, false, screenCount(), applyCurrentGroup)
 	updateNavigation()
 	if err != nil {
@@ -381,6 +382,9 @@ func navigate(back bool) error {
 	}
 	updateWallpaperStatus()
 	afterChange(previous)
+	if next := flowPath(flowSlot()); back && next != priorPath {
+		record105(next, 4)
+	}
 	return nil
 }
 

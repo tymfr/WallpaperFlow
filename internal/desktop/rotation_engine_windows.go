@@ -120,6 +120,7 @@ func rotationPathID(key string) string {
 
 func rotationItems(paths []string, cfg rotation.Config, now int64, signals map[string]int) map[string]rotation.Item {
 	entries := make(map[string]rotation.Item, len(paths))
+	learned := prefs.Learning105.bias105()
 	recommend := cfg.Mode >= rotation.Quality || prefs.Recommend
 	var weights map[string]int
 	if recommend {
@@ -151,6 +152,11 @@ func rotationItems(paths []string, cfg rotation.Config, now int64, signals map[s
 					it.AI = true
 					s := taste6Score(r.Digest, r.AutoTags, *r.AI, it.Affinity)
 					it.Quality, it.Affinity = s.Total, s.Personal
+				}
+				if b := learned[r.Digest]; b != 0 {
+					if _, rated := personalRating(r.Digest); !rated {
+						it.Affinity = min(100, max(0, it.Affinity+b))
+					}
 				}
 				if cfg.Mode == rotation.Aesthetic {
 					bias := signals[r.Digest]
@@ -321,7 +327,7 @@ func (p *playlist) chooseRotation(chosen photoSet, previews []flowStep) (photoSe
 		}
 		rule, _ := rule95(slot)
 		limit := 1
-		if rule.Rank != 0 || prefs.Adaptive || aiPairMode() != 0 || displayPolicy.Mode != 0 || sceneRuntime.mode != 0 || spaceMood != 0 {
+		if prefs.Director105.Unseen || prefs.Director105.style(time.Now().Hour()) != 0 || rule.Rank != 0 || prefs.Adaptive || aiPairMode() != 0 || displayPolicy.Mode != 0 || sceneRuntime.mode != 0 || spaceMood != 0 {
 			limit = 96
 		}
 		picks := v.Candidates(pool.cfg, time.Now().Unix(), occupied, previous, series, limit)
@@ -337,6 +343,7 @@ func (p *playlist) chooseRotation(chosen photoSet, previews []flowStep) (photoSe
 		}
 		paths = sceneOrder(paths)
 		rule.order95(paths)
+		prefs.Director105.order(paths, time.Now())
 		index := max(0, linkedChoice(slot, chosen, p.shown, paths))
 		path := paths[index]
 		it := pool.entries[path]
