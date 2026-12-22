@@ -25,7 +25,7 @@ func (d galleryDrag) selectionBox(offset int32) rect {
 }
 
 func (v *galleryView) armDrag(p point, add bool) {
-	if p.X < 8 || p.X >= v.width-gallerySide-16 || p.Y < galleryTop || p.Y >= galleryTop+v.grid.height {
+	if p.X < 8 || p.X >= v.width-v.sideWidth()-16 || p.Y < galleryTop || p.Y >= galleryTop+v.grid.height {
 		return
 	}
 	p.Y += v.grid.offset
@@ -109,6 +109,9 @@ func galleryAccent() uintptr {
 	if t, ok := selectedTile(); ok {
 		if d := t.item.Dominant; len(d) == 7 && d[0] == '#' {
 			if c, err := strconv.ParseUint(d[1:], 16, 24); err == nil {
+				if darkUI {
+					return flowMix(0xf0f5fa, flowTone(uintptr(c)), 185)
+				}
 				return flowMix(0x082432, flowTone(uintptr(c)), 143)
 			}
 		}

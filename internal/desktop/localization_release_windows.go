@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"8.5.0", []string{"人物相册可管理参考脸、复核标记并精选壁纸。", "新增评分分布、组合筛选、智能清理和按批恢复。", "支持自定义导航、轮换诊断、审美对练和双图点评。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"7.7.0", []string{"自动轮换支持最低分，优先采用我评。", "AI 评分浏览器支持筛选和批量改分。", "回收站支持恢复文件和单独确认永久删除。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"7.6.0", []string{"人物相册新增搜索、复核、批量纠错与撤销。", "支持快选、收藏篮、用途甄选、分类修正和多轮筛选。", "新增摄影分析图层、灵感库与成长报告。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"6.6.5", []string{"首页播放栏的排除和删除按钮只显示图标。", "鼠标悬停时提示操作和目标显示器。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -115,6 +116,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"人物相册可管理参考脸、复核标记并精选壁纸。":    "Manage reference faces, review matches and curate portraits for rotation.",
+		"新增评分分布、组合筛选、智能清理和按批恢复。":   "Explore scores, combine filters, review cleanup suggestions and restore batches.",
+		"支持自定义导航、轮换诊断、审美对练和双图点评。":  "Customize navigation, inspect rotation and compare photos or preferences.",
 		"自动轮换支持最低分，优先采用我评。":        "Set a rotation score floor. Your ratings take priority.",
 		"AI 评分浏览器支持筛选和批量改分。":       "Filter photos and edit ratings in batches in the AI score browser.",
 		"回收站支持恢复文件和单独确认永久删除。":      "Restore files or confirm permanent deletion in the recycle bin.",

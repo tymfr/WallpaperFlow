@@ -1,18 +1,19 @@
 package desktop
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strings"
+	"time"
 )
 
 type scoreEntry struct {
 	item   CatalogItem
 	record recycleRecord
 	score  reviewScore
+	metric int
 }
 
 const (
@@ -21,6 +22,9 @@ const (
 	unscoredOnly
 	correctedOnly
 	allScores
+	byQuality85
+	byPreference85
+	byManual85
 )
 
 type scoreFilter struct {
@@ -42,23 +46,73 @@ func (f scoreFilter) accepts(s reviewScore) bool {
 	}
 	return n >= f.min && n <= f.max
 }
-func (f scoreFilter) sort(rows []scoreEntry) {
-	slices.SortStableFunc(rows, func(a, b scoreEntry) int {
-		x, y := a.score.ai, b.score.ai
+func (f scoreFilter) ranged() bool {
+	return f.mode == byAI || f.mode == byEffective || f.mode >= byQuality85
+}
+func (f scoreFilter) metric(r *catalogRow, s reviewScore) (int, bool) {
+	var n int
+	switch f.mode {
+	case byQuality85:
+		n, _ = photoScore85(r)
+	case byPreference85:
+		_, n = photoScore85(r)
+	case byManual85:
+		n = s.mine
+	default:
+		n = s.ai
 		if f.mode == byEffective || f.mode == correctedOnly {
-			x, y = a.score.effective(), b.score.effective()
+			n = s.effective()
 		}
-		if x < 0 || y < 0 {
-			return cmp.Compare(y, x)
+		return n, f.accepts(s)
+	}
+	return n, n >= f.min && n <= f.max
+}
+
+// Counting sort on small integer scores avoids repeatedly moving full catalog
+// entries. Equal scores stay in library order. Unknown values always go last.
+func (f scoreFilter) sort(rows []scoreEntry) {
+	if len(rows) < 2 {
+		return
+	}
+	bucket := func(i int) int {
+		n := rows[i].metric
+		if n < 0 || n > 100 {
+			return 101
 		}
 		if f.descending {
-			return cmp.Compare(y, x)
+			return 100 - n
 		}
-		return cmp.Compare(x, y)
-	})
+		return n
+	}
+	var next [102]int
+	for i := range rows {
+		next[bucket(i)]++
+	}
+	total := 0
+	for i, n := range next {
+		next[i] = total
+		total += n
+	}
+	to := make([]int, len(rows))
+	for i := range rows {
+		b := bucket(i)
+		to[i] = next[b]
+		next[b]++
+	}
+	for i := range rows {
+		for to[i] != i {
+			j := to[i]
+			rows[i], rows[j] = rows[j], rows[i]
+			to[i], to[j] = to[j], to[i]
+		}
+	}
 }
 
 func scoreLibrary(f scoreFilter) []scoreEntry {
+	return scoreScan(f, 0, 0, nil)
+}
+
+func scoreScan(f scoreFilter, facets scoreFacets, mode int, dist *[7]int) []scoreEntry {
 	c := catalogLive.Load()
 	if c == nil || privateMode() || !vaultGalleryAllowed() {
 		return nil
@@ -66,17 +120,29 @@ func scoreLibrary(f scoreFilter) []scoreEntry {
 	c.mu.RLock()
 	keys := slices.Clone(c.paths)
 	c.mu.RUnlock()
-	out := make([]scoreEntry, 0)
+	now := time.Now()
+	capacity := min(len(keys), 2048)
+	if f.mode == allScores && facets == 0 && mode <= cleanExact {
+		capacity = len(keys)
+	}
+	out := make([]scoreEntry, 0, capacity)
 	for _, key := range keys {
 		r, ok := scoreRow(key)
-		if !ok || r.Broken || r.Path == "" || vaultHidden(r.Path) || sensitivePending(r.Digest) {
+		if !ok || r.Broken && mode != cleanBroken || r.Path == "" || vaultHidden(r.Path) || sensitivePending(r.Digest) {
 			continue
 		}
 		s := rowScore(&r)
-		if !f.accepts(s) {
+		if !r.Broken && dist != nil {
+			dist[scoreBand(s.ai)]++
+		}
+		metric, match := f.metric(&r, s)
+		if !match || !facets.matches(&r, s, now) || !cleanMatches(&r, mode) {
 			continue
 		}
-		out = append(out, scoreEntry{r.CatalogItem, recycleRecord{Path: r.Path, Size: r.Size, Digest: r.Digest}, s})
+		out = append(out, scoreEntry{r.CatalogItem, recycleRecord{Path: r.Path, Size: r.Size, Digest: r.Digest}, s, metric})
+	}
+	if mode == cleanExact || mode == cleanNear {
+		return scoreGroups(out, mode)
 	}
 	f.sort(out)
 	return out
@@ -94,7 +160,7 @@ func scoreTrash() ([]scoreEntry, error) {
 			continue
 		}
 		// Validate on each visible page before sending a path to the decoder.
-		out = append(out, scoreEntry{item: CatalogItem{Path: r.Path, Size: r.Size}, record: r})
+		out = append(out, scoreEntry{item: CatalogItem{Path: r.Path, Size: r.Size}, record: r, score: reviewScore{r.AIPlus - 1, r.MinePlus - 1}})
 	}
 	return out, nil
 }
@@ -182,6 +248,9 @@ func rateScoreEntries(rows []scoreEntry, n int, reset bool) error {
 }
 
 func recycleScoreEntries(rows []scoreEntry, ask func(string) bool) (int, error) {
+	return recycleReviewed(rows, ask, "review")
+}
+func recycleReviewed(rows []scoreEntry, ask func(string) bool, reason string) (int, error) {
 	if len(rows) == 0 || len(rows) > 50 {
 		return 0, errors.New(iqText("请每批选择 1–50 张图片。", "Select 1–50 photos per batch."))
 	}
@@ -205,10 +274,12 @@ func recycleScoreEntries(rows []scoreEntry, ask func(string) bool) (int, error) 
 	if !ask(fmt.Sprintf(iqText("将选中的 %d 张照片移入拾景回收站？可恢复，仍占用 %.2f MB 空间。", "Move %d photos to the app recycle bin? Recoverable, still using %.2f MB."), len(rows), float64(total)/(1<<20)) + "\n\n" + strings.Join(names, "\n")) {
 		return 0, nil
 	}
+	releaseScorePreviews()
 	b, e := readRecycle()
 	if e != nil {
 		return 0, e
 	}
+	batch := time.Now().UnixNano()
 	for i, it := range rows {
 		if _, e = checkScoreEntry(it); e != nil {
 			return i, e
@@ -217,7 +288,7 @@ func recycleScoreEntries(rows []scoreEntry, ask func(string) bool) (int, error) 
 		if albumProtected(r.Path) || !privacyLocalPath(r.Path) {
 			return i, errLocalOnly
 		}
-		if e = b.move(r.Path, r.Digest, r.Size, activeDirs()); e != nil {
+		if e = b.moveMarked(r.Path, r.Digest, r.Size, activeDirs(), batch, reason, it.score); e != nil {
 			return i, e
 		}
 	}

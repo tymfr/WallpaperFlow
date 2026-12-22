@@ -6,6 +6,7 @@ const idHomeMode = 4627
 
 // The zero value preserves the previous dashboard and its shortcuts.
 type homeLayout struct {
+	Rail                                       railLayout `json:",omitzero"`
 	Simple, HideRail, HideQueue, HideShortcuts bool
 	Order                                      [6]uint8
 }
@@ -46,7 +47,7 @@ func homeModeMenu() error {
 	h := appearance.Home
 	list := []navItem{{1, iqText("专业视图", "Pro view")}, {2, iqText("极简视图", "Minimal view")}, {idHomeFullscreen, iqText("沉浸全屏    F11", "Immersive    F11")}, {0, ""}, {idSalon, "私人策展人"}, {idSalonTaste, "审美画像 2.0"}, {0, ""}}
 	if !h.Simple {
-		list = append(list, navItem{3, iqText("左侧导航", "Sidebar")}, navItem{4, iqText("接下来 · 缩略图", "Up next · thumbnails")}, navItem{5, iqText("底部快捷栏", "Shortcut bar")}, navItem{6, iqText("调整快捷栏顺序…", "Reorder shortcuts…")}, navItem{0, ""})
+		list = append(list, navItem{3, iqText("左侧导航", "Sidebar")}, navItem{4, iqText("接下来 · 缩略图", "Up next · thumbnails")}, navItem{5, iqText("底部快捷栏", "Shortcut bar")}, navItem{8, iqText("自定义侧栏…", "Customize sidebar…")}, navItem{6, iqText("调整快捷栏顺序…", "Reorder shortcuts…")}, navItem{0, ""})
 	}
 	list = append(list, navItem{7, iqText("还原首页布局", "Reset layout")}, navItem{idAppearance, "外观与语言"})
 	selected := navPopup(idHomeMode, list, map[uintptr]bool{1: !h.Simple, 2: h.Simple, 3: !h.HideRail, 4: !h.HideQueue, 5: !h.HideShortcuts})
@@ -70,6 +71,9 @@ func homeModeMenu() error {
 		h.HideQueue = !h.HideQueue
 	case 5:
 		h.HideShortcuts = !h.HideShortcuts
+	case 8:
+		customizeRail()
+		return nil
 	case 7:
 		h = homeLayout{}
 	default:

@@ -49,6 +49,18 @@ func applySpace(result *sceneResult, f ruleInputs, id string) {
 }
 func spaceRank(m int, r *catalogRow) int {
 	switch m {
+	case spaces.Showcase:
+		score := r.Quality
+		if r.AI != nil && r.AI.Version == aiVersion {
+			score = (r.AI.Technical + r.AI.Aesthetic + r.AI.Composition) / 3
+		}
+		score = personalizedScore(r.Digest, score)
+		if score >= 90 {
+			return 0
+		}
+		if score >= 75 {
+			return 1
+		}
 	case spaces.Quiet:
 		return sceneRank(sceneWork, r)
 	case spaces.Fresh:
@@ -68,7 +80,7 @@ func spaceRank(m int, r *catalogRow) int {
 	return 2
 }
 
-var spaceNames = []string{"沿用原有规则", "随时间变化", "专注留白", "清新自然", "暖色时光", "静谧夜景", "探索新图"}
+var spaceNames = []string{"沿用原有规则", "随时间变化", "专注留白", "清新自然", "暖色时光", "静谧夜景", "探索新图", "作品精选"}
 
 func closeV4Windows() {
 	closeSalon()

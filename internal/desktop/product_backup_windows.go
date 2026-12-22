@@ -82,7 +82,7 @@ func archiveValid(name string, b []byte) bool {
 	switch name {
 	case wallLabFile:
 		var v wallLabSettings
-		if json.Unmarshal(b, &v) != nil || v.Icons < 0 || v.Icons > 3 || len(v.Bindings) > 128 {
+		if json.Unmarshal(b, &v) != nil || v.Icons < 0 || v.Icons > 4 || len(v.Bindings) > 128 {
 			return false
 		}
 		for k, name := range v.Bindings {

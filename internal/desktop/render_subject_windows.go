@@ -365,9 +365,13 @@ func frameSubjects(src, dst renderSize, a subjectAnalysis, screens []subjectBox)
 }
 func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subjectBox) subjectFrame {
 	icons := make([]subjectBox, len(screens))
+	rightIcons := make([]subjectBox, len(screens))
 	style := labIcons.Load()
 	for i, s := range screens {
 		icons[i] = iconReserve(s, style)
+		if style == 4 {
+			rightIcons[i] = iconReserve(s, 1)
+		}
 	}
 	usable := make([]subjectBox, len(screens))
 	for i, s := range screens {
@@ -413,7 +417,7 @@ func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subje
 						for idx, s := range screens {
 							free := box.intersection(usable[idx]) / (box.w * box.h)
 							full := box.intersection(s) / (box.w * box.h)
-							icon := box.intersection(icons[idx]) / (box.w * box.h)
+							icon := (box.intersection(icons[idx]) + box.intersection(rightIcons[idx])) / (box.w * box.h)
 							cx, cy := (box.x+box.w/2-s.x)/s.w, (box.y+box.h/2-s.y)/s.h
 							keep = max(keep, full*12+free*2-icon*.9-.32*(math.Abs(cx-.56)+math.Abs(cy-.4)))
 						}
@@ -436,7 +440,7 @@ func frameWithWork(src, dst renderSize, a subjectAnalysis, screens, work []subje
 							if px < safe.x || px > safe.x+safe.w || py < safe.y || py > safe.y+safe.h {
 								reward *= .20
 							}
-							if icons[idx].w > 0 && px >= icons[idx].x && px < icons[idx].x+icons[idx].w {
+							if icons[idx].w > 0 && px >= icons[idx].x && px < icons[idx].x+icons[idx].w || rightIcons[idx].w > 0 && px >= rightIcons[idx].x && px < rightIcons[idx].x+rightIcons[idx].w {
 								reward *= .44
 							}
 							score += weight * reward

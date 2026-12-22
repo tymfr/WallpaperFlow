@@ -21,7 +21,7 @@ func TestScoreGateBounds(t *testing.T) {
 			t.Fatal(c)
 		}
 	}
-	if (scoreGate{60, true}).allows(reviewScore{-1, -1}) {
+	if (scoreGate{Minimum: 60, HideUnknown: true}).allows(reviewScore{-1, -1}) {
 		t.Fatal("unscored")
 	}
 }
@@ -37,7 +37,7 @@ func TestScoreBatchRotation(t *testing.T) {
 	a, b, d := paths[0], paths[1], paths[2]
 	c.rows[catKey(a)].AI = &aiMarks{Version: aiVersion, Technical: 5, Fit: 5, Aesthetic: 5, Composition: 5, Color: 5, Clean: 5}
 	c.rows[catKey(d)].AI = nil
-	prefs.ScoreGate = scoreGate{60, true}
+	prefs.ScoreGate = scoreGate{Minimum: 60, HideUnknown: true}
 	if scoreAllowed(a) || !scoreAllowed(b) || scoreAllowed(d) {
 		t.Fatal("gate", rowScore(c.rows[catKey(a)]), rowScore(c.rows[catKey(b)]))
 	}

@@ -75,6 +75,9 @@ func (u *peopleUI) resize() {
 	btn(pmAccept, right-411, h-126, 118)
 	btn(pmSeparate, right-285, h-126, 117)
 	btn(pmSkip, right-159, h-126, 137)
+	btn(pmHighlights, w-425, h-83, 134)
+	btn(pmReference, w-284, h-83, 119)
+	btn(pmRotate, w-158, h-83, 136)
 	if g.size() != before {
 		u.loadPage()
 	} else {

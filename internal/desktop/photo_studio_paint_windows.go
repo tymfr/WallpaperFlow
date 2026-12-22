@@ -29,7 +29,7 @@ func (u *studyUI) draw(d drawItem) {
 	if id >= idPhotoStudio && id <= idPhotoPlan {
 		fill, line, fg = studyNight, studyNight, studyDim
 	}
-	if id == psMentor || id == idPhotoDaily || id == idPhotoChat || id == psDone || id == psLike || id == psCompare {
+	if id == psChecklist85 || id == psCritique85 || id == psMentor || id == idPhotoDaily || id == idPhotoChat || id == psDone || id == psLike || id == psCompare {
 		fill, line, fg = 0x183c40, 0x30665f, studyMint
 	}
 	if id == u.tab || (u.tab == psMentor && id == u.mentor.page) || (id >= psLayers && id < psLayers+9 && u.layers&(1<<(id-psLayers)) != 0) {
@@ -142,6 +142,10 @@ func (u *studyUI) compose(dc uintptr) {
 	}
 	if u.tab == psGrowth {
 		u.paintGrowth(dc)
+		return
+	}
+	if u.tab == psCritique85 {
+		u.paintCritique85(dc)
 		return
 	}
 	if u.tab == idMasterPhoto {

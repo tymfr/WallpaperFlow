@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增轮换最低分、AI 评分浏览器、批量改分和回收站管理。'
+ [string]$Notes='新增人物精选、评分复核、智能清理、轮换诊断与双图点评。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -55,6 +55,7 @@ try {
  $docs=@(
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
+  'people-85.md','scores-85.md','desktop-85.md','photo-85.md',
   'scores-77.md','people-76.md','gallery-76.md','appearance-76.md','intelligence-76.md','photo-76.md',
   'experience-66.md','picks-64.md','semantic-66.md','pro-66.png','simple-66.png','deck-66.png','curated-66.png',
   'home-59.png','proof-59.png','intelligence-59.md','wall-lab-59.md','experience-59.md','home-39.png','culling-39.png','rotation-source.png','panel.png','journal.png','overview.png','overview-dark.png','overview-pair.png','overview-popup.png','welcome-1.png','welcome-2.png','mini.png','mini-paused.png','advanced.png','gallery.png','options.png','automation-0.png','automation-1.png','automation-2.png',

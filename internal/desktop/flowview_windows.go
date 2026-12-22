@@ -214,13 +214,8 @@ func flowFocus(on bool) {
 	}
 	flow.focus = on
 	flow.lastMove = time.Now()
-	for _, n := range deskLinks {
-		deskShow(controlID(n.id), !on && !hideHomeRail())
-	}
+	appearance.Home.Rail.place(!on && !hideHomeRail())
 	deskShow(controlID(idRailToggle), !on && !hideHomeRail())
-	for i := range navGroups {
-		deskShow(controlID(idNavGroup+uintptr(i)), !on && !hideHomeRail() && !appearance.CompactRail)
-	}
 	for _, id := range []uintptr{idHide, idMini} {
 		deskShow(controlID(id), !on)
 	}

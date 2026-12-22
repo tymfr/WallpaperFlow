@@ -15,6 +15,7 @@ const (
 	Warm
 	AfterDark
 	Discover
+	Showcase
 )
 
 type Profile struct {
@@ -29,7 +30,7 @@ type Settings struct {
 }
 
 func (p Profile) Valid() bool {
-	return p.Mood >= Off && p.Mood <= Discover && p.Minutes >= 0 && p.Minutes <= 1440 && ((p.Morning == 0 && p.Evening == 0 && p.Mood != Circadian) || (p.Morning >= 0 && p.Morning < p.Evening && p.Evening <= 23))
+	return p.Mood >= Off && p.Mood <= Showcase && p.Minutes >= 0 && p.Minutes <= 1440 && ((p.Morning == 0 && p.Evening == 0 && p.Mood != Circadian) || (p.Morning >= 0 && p.Morning < p.Evening && p.Evening <= 23))
 }
 func (s Settings) Valid() bool {
 	if !s.Default.Valid() || len(s.Overrides) > 512 {

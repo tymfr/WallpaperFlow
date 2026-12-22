@@ -8,6 +8,7 @@ import (
 )
 
 type scoreGate struct {
+	Basis       int `json:",omitempty"`
 	Minimum     int
 	HideUnknown bool
 }
@@ -87,7 +88,7 @@ func scoreAllowed(path string) bool {
 	if !ok {
 		return !g.HideUnknown
 	}
-	return !row.Broken && g.allows(rowScore(&row))
+	return !row.Broken && g.acceptsRow(&row)
 }
 func (p *playlist) scoreReservations() {
 	if !prefs.ScoreGate.active() {

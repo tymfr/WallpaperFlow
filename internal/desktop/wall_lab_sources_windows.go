@@ -31,7 +31,7 @@ func loadWallLab() {
 	labRoot = appBase
 	labTimeline = nil
 	labFeeds = nil
-	if readJSON(wallLabFile, &labConfig) != nil || labConfig.Icons < 0 || labConfig.Icons > 3 || len(labConfig.Bindings) > 128 {
+	if readJSON(wallLabFile, &labConfig) != nil || labConfig.Icons < 0 || labConfig.Icons > 4 || len(labConfig.Bindings) > 128 {
 		labConfig = wallLabSettings{}
 	}
 	labIcons.Store(int32(labConfig.Icons))

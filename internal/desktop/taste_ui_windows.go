@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"unsafe"
@@ -9,7 +10,7 @@ import (
 const (
 	tasteClass  = "WFLocalComparison"
 	tasteWidth  = 920
-	tasteHeight = 550
+	tasteHeight = 645
 	trainA      = 8250 + iota
 	trainB
 	trainBoth
@@ -22,6 +23,10 @@ const (
 	trainScope
 	trainFocus
 	trainUndo
+	trainHistory85
+	trainReveal85
+	trainCompare85
+	trainReport85
 )
 
 type reviewWindow struct {
@@ -112,6 +117,7 @@ var tasteView *tasteUI
 var tasteRegistered bool
 
 type tasteUI struct {
+	review pairReview85
 	reviewWindow
 	scope, focus uintptr
 	photos       []tastePhoto
@@ -138,6 +144,9 @@ func openTaste() error {
 	if privateMode() {
 		return nil
 	}
+	if !vaultGalleryAllowed() {
+		return vaultGalleryPrompt()
+	}
 	if tasteView != nil {
 		displayForm(tasteView.h)
 		return nil
@@ -148,7 +157,7 @@ func openTaste() error {
 		}
 		tasteRegistered = true
 	}
-	h, err := centered(tasteClass, tr("拾景 · 审美训练营 5.0"), tasteWidth, tasteHeight, 0x02c80000)
+	h, err := centered(tasteClass, iqText("拾景 · 审美对练", "WallpaperFlow · Taste pairs"), tasteWidth, tasteHeight, 0x02c80000)
 	if err != nil {
 		return err
 	}
@@ -160,6 +169,11 @@ func setupTaste(h uintptr) {
 	u := &tasteUI{}
 	tasteView = u
 	u.start(h)
+	themeFrame(h)
+	u.review.combo = formCombo(h, 24, 552, 286, nil, trainHistory85)
+	u.button(trainReveal85, iqText("显示评分", "Show scores"), 324, 546, 167, 40)
+	u.button(trainCompare85, iqText("双图点评", "Photo critique"), 502, 546, 190, 40)
+	u.button(trainReport85, iqText("审美画像", "Taste report"), 703, 546, 193, 40)
 	u.button(trainA, "A  更喜欢左图", 24, 376, 318, 44)
 	u.button(trainViewA, "看原图", 350, 376, 100, 44)
 	u.button(trainB, "B  更喜欢右图", 470, 376, 318, 44)
@@ -193,6 +207,7 @@ func (u *tasteUI) training() tasteFile {
 	return f
 }
 func (u *tasteUI) advance() {
+	u.trainingHistory()
 	f := u.training()
 	var undoable uintptr
 	if len(f.Answers) > 0 {
@@ -204,7 +219,7 @@ func (u *tasteUI) advance() {
 		u.pair = [2]tastePhoto{}
 	}
 	available := u.pair[0].digest != ""
-	for _, id := range []uintptr{trainA, trainB, trainViewA, trainViewB, trainBoth, trainNeither, trainSkip} {
+	for _, id := range []uintptr{trainA, trainB, trainViewA, trainViewB, trainBoth, trainNeither, trainSkip, trainCompare85} {
 		var on uintptr
 		if available {
 			on = 1
@@ -219,7 +234,26 @@ func (u *tasteUI) action(id uintptr) error {
 	case 2:
 		closeTaste()
 		return nil
+	case trainHistory85:
+		return u.showHistory()
+	case trainReport85:
+		return openReport()
+	case trainCompare85:
+		return compareTastePair85(u.pair)
+	case trainReveal85:
+		u.review.reveal = !u.review.reveal
+		t := iqText("显示评分", "Show scores")
+		if u.review.reveal {
+			t = iqText("隐藏评分", "Hide scores")
+		}
+		setText(u.buttons[id], t)
+		u.redraw()
+		return nil
 	case trainUndo:
+		if u.review.snapshot != activeTaste.Load() || u.review.mode != selected(u.scope) {
+			u.advance()
+			return errLocalOnly
+		}
 		if err := undoLearning(selected(u.scope)); err != nil {
 			return err
 		}
@@ -257,11 +291,23 @@ func (u *tasteUI) action(id uintptr) error {
 		}
 		u.photos = candidatesByFocus(u.portrait(), u.axis())
 	case trainViewA, trainViewB:
+		if !trainingEligible(u.pair[0], u.axis()) || !trainingEligible(u.pair[1], u.axis()) {
+			return errLocalOnly
+		}
 		if path := u.pair[id-trainViewA].path; path != "" {
 			return photoSequence([]string{u.pair[0].path, u.pair[1].path}, int(id-trainViewA)).open(catFullScreen(), u.thumbs)
 		}
 	case trainA, trainB, trainBoth, trainNeither, trainSkip:
-		if selected(u.scope) == 2 {
+		if u.review.snapshot != activeTaste.Load() || u.review.mode != selected(u.scope) {
+			u.advance()
+			return errors.New(iqText("审美档案已变更，请重新选择。", "Profile changed. Choose again."))
+		}
+		if u.review.at > 0 {
+			if err := u.review.replace(u.pair, int(id-trainA)+1); err != nil {
+				return err
+			}
+			u.notice = iqText("已修正这组反馈。", "Feedback corrected.")
+		} else if selected(u.scope) == 2 {
 			if err := dailyChooseFocus(u.pair, int(id-trainA)+1, u.axis()); err != nil {
 				return err
 			}
@@ -271,18 +317,25 @@ func (u *tasteUI) action(id uintptr) error {
 	default:
 		return nil
 	}
+	if c := catalogLive.Load(); c != nil && activeTaste.Load() != u.review.snapshot {
+		c.revision.Add(1)
+		refreshScoreQueues()
+	}
 	u.advance()
 	return nil
 }
 func (u *tasteUI) paint(dc uintptr) {
 	box(dc, rect{0, 0, tasteWidth, tasteHeight}, bg, bg, 0)
+	if privateMode() || !vaultGalleryAllowed() {
+		return
+	}
 	f := u.training()
 	n := len(f.Answers)
 	limit := tasteRounds
 	if selected(u.scope) == 2 {
 		limit = 5
 	}
-	label(dc, rect{24, 11, 290, 54}, tr("审美训练营 5.0"), desk.title, ink, 0x8000)
+	label(dc, rect{24, 11, 290, 54}, iqText("审美对练", "Taste pairs"), desk.title, ink, 0x8000)
 	label(dc, rect{617, 16, 744, 62}, fmt.Sprintf("%02d   /   %02d", n, limit), boldFont, teal, 2)
 	for i := range limit {
 		step := int32(880 / limit)
@@ -325,6 +378,9 @@ func (u *tasteUI) paint(dc uintptr) {
 		label(dc, rect{37, 226, 883, 278}, note, font, teal, 1)
 	} else {
 		for i, p := range u.pair {
+			if !trainingEligible(p, u.axis()) {
+				continue
+			}
 			x := int32(24 + i*446)
 			box(dc, rect{x, 99, x + 426, 362}, white, studioLine, 15)
 			u.picture(dc, p.thumb, rect{x + 4, 103, x + 422, 325})
@@ -337,6 +393,7 @@ func (u *tasteUI) paint(dc uintptr) {
 			label(dc, rect{x + 14, 325, x + 412, 360}, caption, smallFont, ink, 0x8000)
 		}
 	}
+	u.paintEvidence(dc)
 	if pred := f.Predictions[selected(u.scope)]; len(pred) > 0 {
 		note = agreement(pred) + "    ·    仅统计明确二选一，平分不计"
 	}
@@ -363,7 +420,7 @@ func tasteProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x2b:
 			return reviewButton(l, w == trainA || w == trainB)
 		case wmCommand:
-			if !privateMode() && (w>>16 == 0 || (w&0xffff == trainScope || w&0xffff == trainFocus) && w>>16 == 1) {
+			if !privateMode() && vaultGalleryAllowed() && (w>>16 == 0 || (w&0xffff == trainHistory85 || w&0xffff == trainScope || w&0xffff == trainFocus) && w>>16 == 1) {
 				if e := u.action(w & 0xffff); e != nil && tasteView == u {
 					u.notice = localizedJobMessage(e.Error())
 					u.redraw()

@@ -128,7 +128,7 @@ func setupWallLab(h uintptr) {
 	btn(wlDisplay, "显示器设置", 656, 73, 162)
 	combo(wlPair, 22, 137, 219, studioPairs)
 	btn(wlPairSave, "应用搭配", 250, 132, 136)
-	combo(wlIcon, 396, 137, 236, []string{"图标在左侧", "图标在右侧", "左侧多列图标", "不预留图标区"})
+	combo(wlIcon, 396, 137, 236, []string{"图标在左侧", "图标在右侧", "左侧多列图标", "不预留图标区", "图标在两侧"})
 	btn(wlIconSave, "启用主体裁剪", 646, 132, 172)
 	combo(wlDates, 620, 228, 198, []string{"全部记录", "今天", "昨天", "最近 7 天", "最近 30 天"})
 	combo(wlTheme, 22, 78, 336, artThemes)
@@ -259,6 +259,8 @@ func (u *wallLabUI) insights(slot int) {
 			} else if pool.cfg.Days > 0 && item.Last > now-int64(pool.cfg.Days)*86400 {
 				reason = "近期已看，延后展示"
 			}
+		case !scoreAllowed(path):
+			reason = "低于轮换门槛或未评分"
 		case pool.entries[path].ID != "":
 			reason = "重复内容或锁屏占用"
 		default:

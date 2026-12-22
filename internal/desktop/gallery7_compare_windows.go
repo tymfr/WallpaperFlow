@@ -84,7 +84,7 @@ func (v *galleryView) compareBounds(i int) rect {
 		rows = 2
 	}
 	col, row := int32(i%2), int32(i/2)
-	width := (v.width - gallerySide - 28) / 2
+	width := (v.width - v.sideWidth() - 28) / 2
 	height := (v.height - galleryTop - 43) / rows
 	x, y := galleryLeft+col*width, galleryTop+row*height
 	return rect{x, y, x + width - 10, y + height - 10}

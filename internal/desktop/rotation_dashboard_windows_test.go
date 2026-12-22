@@ -29,6 +29,8 @@ func TestRotationDashboardNative(t *testing.T) {
 	}
 	send(u.mode, 0x14e, uintptr(rotation.Mix-1), 0)
 	send(u.days, 0x14e, 2, 0)
+	setSelection(u.basis, scoreQuality)
+	setText(u.minimum, "60")
 	setText(u.ratio[0], "90")
 	if err := rotationAction(1); err == nil {
 		t.Fatal("invalid blend accepted")
@@ -38,7 +40,7 @@ func TestRotationDashboardNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	var saved preferences
-	if err := readJSON("preferences.json", &saved); err != nil || saved.Rotation.Mode != rotation.Mix || saved.Rotation.Days != 30 {
+	if err := readJSON("preferences.json", &saved); err != nil || saved.Rotation.Mode != rotation.Mix || saved.Rotation.Days != 30 || saved.ScoreGate.Basis != scoreQuality || saved.ScoreGate.Minimum != 60 {
 		t.Fatal(err, saved.Rotation)
 	}
 	if err := rotationAction(16109); err != nil || len(u.photos[2]) != 0 {

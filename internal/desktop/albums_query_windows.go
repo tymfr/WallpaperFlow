@@ -188,6 +188,9 @@ func albumTerms(s string) []string {
 	return out
 }
 func albumFacet(word string, item CatalogItem, now time.Time) bool {
+	if raw, ok := strings.CutPrefix(word, scoreAlbumPrefix); ok {
+		return scoreAlbumMatch(raw, item, now)
+	}
 	if id, ok := strings.CutPrefix(word, "@i:"); ok {
 		return intentFacet(id, item, now)
 	}

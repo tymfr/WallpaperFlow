@@ -85,6 +85,7 @@ func productPrivate() {
 	if product.stopInspect != nil {
 		product.stopInspect()
 	}
+	lastGallery = galleryPosition{}
 	closeScoreBrowser()
 	clearPickBasket()
 	peoplePrivate()

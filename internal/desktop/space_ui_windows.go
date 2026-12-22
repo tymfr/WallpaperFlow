@@ -472,7 +472,7 @@ func (u *spaceUI) paint(dc uintptr) {
 			m = 0
 		}
 		dark := uintptr(0x101c30)
-		colors := []uintptr{0x6eb0df, 0x8095ea, 0x72c7c2, 0x74d999, 0xffb275, 0x9b95e9, 0xf2b8dd}
+		colors := []uintptr{0x6eb0df, 0x8095ea, 0x72c7c2, 0x74d999, 0xffb275, 0x9b95e9, 0xf2b8dd, 0xe89d71}
 		banner := rect{22, 299, 814, 428}
 		flowRound(dc, banner, 18, func() {
 			for x := int32(22); x < 814; x++ {
@@ -488,7 +488,7 @@ func (u *spaceUI) paint(dc uintptr) {
 			}
 		})
 		text(48, 314, 711, spaceNames[m], headingFont, 0xffffff)
-		desc := []string{"不干预原有的选图规则", "工作日清晨与午间偏自然，白天留白，傍晚暖色，周末探索。", "优先极简、留白和低干扰画面", "优先森林、湖泊、蓝绿与自然风光", "优先日落、金色和温暖的照片", "优先低亮度画面，亮度上限 62%", "优先尚未展示的照片"}
+		desc := []string{"不干预原有的选图规则", "工作日清晨与午间偏自然，白天留白，傍晚暖色，周末探索。", "优先极简、留白和低干扰画面", "优先森林、湖泊、蓝绿与自然风光", "优先日落、金色和温暖的照片", "优先低亮度画面，亮度上限 62%", "优先尚未展示的照片", "优先高评分和高清晰度作品"}
 		text(48, 348, 734, desc[m], smallFont, 0xe6f2ff)
 		text(46, 397, 400, "00:00     ·     "+tr("工作日预览"), smallFont, 0xc2deff)
 		text(749, 397, 55, "24:00", smallFont, 0xc2deff)

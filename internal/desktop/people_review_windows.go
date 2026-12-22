@@ -16,11 +16,15 @@ func personPending(m personMember, query string) bool {
 // Adjacent photos must show the winning reference face, not an
 // arbitrary cover from the proposed album.
 func (u *peopleUI) reference(m personMember) (int, bool) {
-	if m.Suggest == "" {
+	name := m.Suggest
+	if u.reviewAssigned(m) {
+		name = m.Name
+	}
+	if name == "" {
 		return 0, false
 	}
 	j := m.evidence.reference
-	if j >= 0 && j < len(u.entries) && u.entries[j].Name == m.Suggest && personVisible(u.entries[j]) {
+	if j >= 0 && j < len(u.entries) && u.entries[j].Name == name && personVisible(u.entries[j]) {
 		return j, true
 	}
 	return 0, false
@@ -105,6 +109,7 @@ func (u *peopleUI) toggleMark(i int, span bool) {
 }
 
 func (u *peopleUI) updateActions() {
+	u.profileControls()
 	if len(u.marked) > 0 {
 		setText(u.buttons[pmAssign], fmt.Sprintf(iqText("改名 · %d", "Rename %d"), len(u.marked)))
 		setText(u.buttons[pmSeparate], iqText("分别拆出", "Separate"))
@@ -120,13 +125,15 @@ func (u *peopleUI) updateActions() {
 		user.NewProc("EnableWindow").Call(u.buttons[id], flag)
 	}
 	has := len(u.indexes) > 0
-	pending := has && personPending(u.entries[u.indexes[u.pick]], "")
+	pending := has && u.proposedPerson(u.entries[u.indexes[u.pick]]) != ""
 	for _, id := range []uintptr{pmAssign, pmSkip, pmSeparate, pmFull} {
 		enable(id, has)
 	}
 	enable(pmAccept, pending)
 	enable(pmReject, pending)
-	enable(pmMerge, has && len(u.marked) == 0)
+	enable(pmMerge, has && len(u.marked) == 0 && u.profile.mode != personSuggested)
+	enable(pmReference, has && people.mode == 2 && u.profile.mode != personSuggested)
+	enable(pmRotate, has && u.profile.mode != personSuggested)
 	enable(pmUndo, len(u.undo) > 0)
 }
 
@@ -140,7 +147,10 @@ func (u *peopleUI) help() string {
 	tip := iqText("Ctrl 单击多选 · Shift 连选 · 双击查看原图 · Ctrl+Z 撤销", "Ctrl-click to mark · Shift for range · Double-click to open · Ctrl+Z to undo")
 	if u.pick < len(u.indexes) {
 		m := u.entries[u.indexes[u.pick]]
-		if m.Suggest != "" {
+		if m.Suggest != "" || u.reviewAssigned(m) {
+			if m.evidence.rival > 0 && m.evidence.runner >= 0 && m.evidence.runner < len(u.entries) && personVisible(u.entries[m.evidence.runner]) {
+				return fmt.Sprintf(iqText("左为本图 · 右为参考 %.2f · 次选 %s %.2f · Y 确认 / N 拒绝", "Match %.2f · Rival %s %.2f · Y/N"), m.evidence.best, u.entries[m.evidence.runner].Name, m.evidence.rival)
+			}
 			return fmt.Sprintf(iqText("左为本图，右为参考 · 相似度 %.2f · 次选 %.2f · Y 确认 / N 非此人 · Ctrl 单击多选", "Left is current · Similarity %.2f · Rival %.2f · Y accept / N reject · Ctrl-click to mark"), m.evidence.best, m.evidence.rival)
 		}
 		if m.Source == "姓名冲突" {
@@ -185,9 +195,9 @@ func (u *peopleUI) quickKey(m message, ctrl bool) bool {
 		id = pmPrev
 	case m.WParam == 34:
 		id = pmNext
-	case m.WParam == 'Y' && u.focus == pendingPeople:
+	case m.WParam == 'Y' && (u.focus == pendingPeople || u.profile.mode == personSuggested || u.profile.mode == personCheck):
 		id = pmAccept
-	case m.WParam == 'N' && u.focus == pendingPeople:
+	case m.WParam == 'N' && (u.focus == pendingPeople || u.profile.mode == personSuggested || u.profile.mode == personCheck):
 		id = pmReject
 	default:
 		return false
@@ -222,7 +232,14 @@ func (u *peopleUI) selectedPeople(whole bool) []personMember {
 	return out
 }
 
-func proposedPerson(m personMember) string {
+func (u *peopleUI) reviewAssigned(m personMember) bool {
+	return u.profile.mode == personCheck && m.Name == u.focus && m.Suggest == "" && m.Source != "姓名冲突" && m.reviewMatch() && m.evidence.best > 0
+}
+
+func (u *peopleUI) proposedPerson(m personMember) string {
+	if u.reviewAssigned(m) {
+		return m.Name
+	}
 	if m.Suggest != "" {
 		return m.Suggest
 	}
@@ -233,7 +250,7 @@ func proposedPerson(m personMember) string {
 }
 
 func (u *peopleUI) correct(id uintptr) error {
-	if people.mode == 0 || len(u.indexes) == 0 || id == pmMerge && len(u.marked) > 0 {
+	if people.mode == 0 || len(u.indexes) == 0 || id == pmMerge && (len(u.marked) > 0 || u.profile.mode == personSuggested) {
 		return nil
 	}
 	list := u.selectedPeople(id == pmMerge)
@@ -251,14 +268,14 @@ func (u *peopleUI) correct(id uintptr) error {
 	split := id == pmSeparate || id == pmReject
 	if id == pmAccept || id == pmReject {
 
-		target = proposedPerson(m)
+		target = u.proposedPerson(m)
 		for _, p := range list {
-			if id == pmAccept && p.Suggest != "" {
+			if id == pmAccept && (p.Suggest != "" || u.reviewAssigned(p)) {
 				if _, ok := u.reference(p); !ok {
 					return errLocalOnly
 				}
 			}
-			if target == "" || proposedPerson(p) != target {
+			if target == "" || u.proposedPerson(p) != target {
 				u.notice = iqText("请选择同一候选人的待确认项。", "Select items with the same proposed name.")
 				return nil
 			}
@@ -351,7 +368,7 @@ func (u *peopleUI) commitEdits(edits []personEdit, undo bool) error {
 	u.updateActions()
 	// Keep reviewing the current queue instead of jumping into the
 	// accepted person's album. Suppress repeats while the DB reloads.
-	if u.focus == pendingPeople && !undo {
+	if (u.focus == pendingPeople || u.profile.mode == personSuggested || u.profile.mode == personCheck) && !undo {
 		type key struct{ path, face string }
 		changed := map[key]bool{}
 		for _, edit := range edits {
@@ -367,7 +384,7 @@ func (u *peopleUI) commitEdits(edits []personEdit, undo bool) error {
 		}
 		u.indexes = remaining
 		u.selectItem(u.pick)
-	} else if u.focus != pendingPeople {
+	} else if u.focus != pendingPeople && u.profile.mode != personSuggested && u.profile.mode != personCheck {
 		u.focus = edits[0].name
 		if undo {
 			u.focus = edits[0].member.Name

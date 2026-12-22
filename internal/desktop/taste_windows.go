@@ -58,20 +58,21 @@ type taste4Feature struct {
 	labels []string
 }
 type tasteModel struct {
-	memory      taste5Memory
-	axes        *taste4Book
-	features    map[string]*taste4Feature
-	splitImages map[string]bool
-	file        tasteFile
-	splits      map[string]int
-	ratings     map[string]photoRating
-	palettes    []ratedPalette
-	weights     [512]float64
-	midpoint    float64
-	votes       map[string]int
-	tags        map[string]int
-	mu          sync.RWMutex
-	scores      map[string]uint8
+	pairEvidence map[string]int
+	memory       taste5Memory
+	axes         *taste4Book
+	features     map[string]*taste4Feature
+	splitImages  map[string]bool
+	file         tasteFile
+	splits       map[string]int
+	ratings      map[string]photoRating
+	palettes     []ratedPalette
+	weights      [512]float64
+	midpoint     float64
+	votes        map[string]int
+	tags         map[string]int
+	mu           sync.RWMutex
+	scores       map[string]uint8
 }
 
 var activeTaste atomic.Pointer[tasteModel]
@@ -172,7 +173,7 @@ func tasteTrain(f tasteFile) (*tasteModel, error) {
 	if len(f.Answers) > tasteRounds || len(f.Feedback) > 96 || len(f.Daily) > 40 {
 		return nil, errors.New("审美记录超出范围。")
 	}
-	m := &tasteModel{file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
+	m := &tasteModel{pairEvidence: pairEvidence85(f), file: f, votes: map[string]int{}, tags: map[string]int{}, scores: map[string]uint8{}}
 	for _, pair := range append(slices.Clone(f.Answers), f.Daily...) {
 		if pair.Focus != focusOverall {
 			continue

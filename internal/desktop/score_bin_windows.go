@@ -116,6 +116,7 @@ func updateScoreBin(rows []scoreEntry, permanent bool, ask func(string) bool) (i
 	if privateMode() || !vaultGalleryAllowed() {
 		return 0, errLocalOnly
 	}
+	releaseScorePreviews()
 	b, e := readRecycle()
 	if e != nil {
 		return 0, e

@@ -244,13 +244,14 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(psNoted, idPhotoNotes, "全部笔记", 772, 453, 148)
 	btn(psCompare, idPhotoDiff, "选择我的作品", 623, 456, 149)
 	btn(idMasterPhoto, idPhotoDiff, "摄影诊断", 782, 456, 142)
-	btn(proofChoose, idMasterPhoto, "选择我的作品", 20, 466, 152)
-	combo(proofStrength, idMasterPhoto, 184, 470, 178, []string{"原片", "试调 50%", "试调 100%", "重心与构图"})
+	u.setupCritique85(btn)
+	btn(proofChoose, idMasterPhoto, "选择我的作品", 20, 466, 128)
+	combo(proofStrength, idMasterPhoto, 157, 470, 140, []string{"原片", "试调 50%", "试调 100%", "重心与构图"})
 	setSelection(u.controls[proofStrength], 0)
-	btn(proofNote, idMasterPhoto, "记录建议", 374, 466, 134)
-	btn(proofKind, idMasterPhoto, "切换题材", 520, 466, 127)
-	btn(proofGrid, idMasterPhoto, "构图图层", 659, 466, 132)
-	btn(proofReturn, idMasterPhoto, "我也想拍", 803, 466, 137)
+	btn(proofNote, idMasterPhoto, "记录建议", 307, 466, 116)
+	btn(proofKind, idMasterPhoto, "切换题材", 433, 466, 116)
+	btn(proofGrid, idMasterPhoto, "构图图层", 559, 466, 116)
+	btn(proofReturn, idMasterPhoto, "我也想拍", 685, 466, 116)
 	for i := range studyTasks {
 		btn(psPlanStart+uintptr(i), idPhotoPlan, "练习", 503, 196+int32(i)*42, 74)
 	}
@@ -281,7 +282,7 @@ func (u *studyUI) page(tab uintptr) {
 	if tab == psInspire {
 		u.loadProject(u.inspiration.index)
 	}
-	if tab == psMentor || tab == idMasterPhoto {
+	if tab == psMentor || tab == idMasterPhoto || tab == psCritique85 {
 		u.mentor.reload()
 	}
 	u.dragging = false
@@ -538,6 +539,8 @@ func (u *studyUI) action(id uintptr) error {
 	switch {
 	case id >= psInspire && id <= psProjectBack:
 		return u.projectAction(id)
+	case id >= psCritique85 && id <= psSeries85:
+		return u.critiqueAction85(id)
 	case id == idMasterPhoto:
 		u.page(id)
 	case id >= proofChoose && id <= proofReturn:

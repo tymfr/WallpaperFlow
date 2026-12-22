@@ -47,11 +47,11 @@ type navItem struct {
 }
 
 var navGroups = [][]navItem{
-	{{idOverview, "桌面总览"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
+	{{idOverview, "桌面总览"}, {idDesktop85, "本屏搭配与主体避让"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
 	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
-	{{idLibrary, "我的图库"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
-	{{idAIStudio, "AI 工作台"}, {idScoreBrowser, "AI 评分浏览器"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "作品解析"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
+	{{idLibrary, "我的图库"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
+	{{idAIStudio, "AI 工作台"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
+	{{idPhotoStudio, "作品解析"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
 	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
@@ -99,25 +99,7 @@ func layoutHome() {
 	moveHome(idAskLibrary, hero.Left+174, 15, hero.Right-hero.Left-488-extra, 38)
 	moveHome(idPickStar, hero.Right-103, hero.Top+12, 40, 40)
 	moveHome(idFlowFocus, hero.Right-56, hero.Top+12, 40, 40)
-	for i, n := range deskLinks {
-		x, y, width := int32(12), int32(78+43*i), int32(160)
-		primary := i < len(navGroups)
-		if primary {
-			width -= 34
-		} else {
-			y += 40
-		}
-		if appearance.CompactRail {
-			x, width = 10, 48
-		}
-		moveHome(n.id, x, y, width, 40)
-		deskShow(controlID(n.id), !hideHomeRail())
-		if primary {
-			id := idNavGroup + uintptr(homeGroups[i])
-			moveHome(id, 138, y, 34, 40)
-			deskShow(controlID(id), !hideHomeRail() && !appearance.CompactRail)
-		}
-	}
+	appearance.Home.Rail.place(!hideHomeRail())
 	deskShow(controlID(idRailToggle), !hideHomeRail())
 	title := "折叠导航"
 	if appearance.CompactRail {
@@ -182,16 +164,17 @@ func paintRail(dc uintptr) {
 	if hideHomeRail() {
 		return
 	}
+	divider := appearance.Home.Rail.divider()
 	if appearance.CompactRail {
 		drawBrand(dc, 14, 23)
 	} else {
 		drawBrand(dc, 19, 23)
 		label(dc, rect{70, 13, 184, 47}, "拾景", desk.title, ink, 0)
 		label(dc, rect{71, 44, 184, 67}, "WallpaperFlow", smallFont, glassText(), 0)
-		label(dc, rect{26, 383, 170, 416}, tr("常用工具"), smallFont, glassText(), 0)
+		label(dc, rect{26, divider + 3, 170, divider + 36}, tr("常用工具"), smallFont, glassText(), 0)
 		label(dc, rect{61, board.Bottom - 49, 175, board.Bottom - 9}, "v"+productVersion, smallFont, glassText(), 0)
 	}
-	for _, y := range []int32{380, board.Bottom - 58} {
+	for _, y := range []int32{divider, board.Bottom - 58} {
 		box(dc, rect{17, y, railWidth() - 17, y + 1}, glassLine(), glassLine(), 0)
 	}
 }
@@ -301,6 +284,16 @@ func navCommand(id uintptr) (bool, error) {
 		return true, sourceCommand(id)
 	case psInspire, psGrowth, idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
 		return true, openPhotoStudio("", id)
+	case idDesktop85:
+		return true, openWallLab(1)
+	case idClean85:
+		return true, openScoreCleanup()
+	case idRecycle85:
+		return true, openScoreRecycle()
+	case idTrain85:
+		return true, openTastePairs85()
+	case idPhoto85:
+		return true, openPhotoCompare85()
 	case idScoreBrowser:
 		return true, openScoreBrowser(prefs.ScoreGate.Minimum)
 	case idPeople:

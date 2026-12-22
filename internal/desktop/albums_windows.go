@@ -27,6 +27,9 @@ type recycleBook struct{ Records []recycleRecord }
 type recycleRecord struct {
 	Path, Stored, Digest string
 	Size, At, Restored   int64
+	Batch                int64  `json:",omitempty"`
+	Reason               string `json:",omitempty"`
+	AIPlus, MinePlus     int    `json:",omitempty"`
 }
 
 func openAlbums() error     { return openAlbumTool(false) }

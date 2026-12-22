@@ -54,12 +54,16 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	selected := i == gallery.pick || v.sel.paths[t.item.Path]
 	color, edge := uintptr(white), uintptr(0xdce6ea)
 	if selected {
-		color, edge = flowMix(white, galleryAccent(), 32), galleryAccent()
+		color, edge = flowMix(themeColor(white), themeColor(galleryAccent()), 26), galleryAccent()
 	} else if i == v.hover {
 		edge = galleryAccent()
 	}
 	box(dc, b, color, edge, 13)
 	pic := rect{b.Left + 3, b.Top + 3, b.Right - 3, b.Bottom - 31}
+	if v.grid.list {
+		pic.Right = pic.Left + int32(128+v.grid.zoom*20)
+		pic.Bottom = b.Bottom - 3
+	}
 	clip, _, _ := gdi.NewProc("CreateRoundRectRgn").Call(uintptr(pic.Left), uintptr(pic.Top), uintptr(pic.Right+1), uintptr(pic.Bottom+1), 20, 20)
 	saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
 	gdi.NewProc("ExtSelectClipRgn").Call(dc, clip, 1)
@@ -86,7 +90,7 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 		}
 	}
 	if len(t.group) == 0 {
-		if i == v.hover && flowMotion() && !v.grid.waterfall {
+		if i == v.hover && flowMotion() && !v.grid.waterfall && !v.grid.list {
 			pic = flowInset(pic, -5)
 		}
 		draw(t.item, pic)
@@ -122,8 +126,15 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	fg := uintptr(ink)
 	if selected {
 		fg = galleryAccent()
+		if !darkUI {
+			fg = flowMix(themeColor(ink), themeColor(fg), 94)
+		}
 	}
-	label(dc, rect{b.Left + 11, b.Bottom - 31, b.Right - 9, b.Bottom - 1}, name, smallFont, fg, 0x8000)
+	if v.grid.list {
+		v.listRow(dc, b, t, name, fg)
+	} else {
+		label(dc, rect{b.Left + 11, b.Bottom - 31, b.Right - 9, b.Bottom - 1}, name, smallFont, fg, 0x8000)
+	}
 	if i == v.hover || i == gallery.pick {
 		if len(t.group) == 0 {
 			badge := matchBadge(b)
@@ -170,9 +181,9 @@ func paintGallery(hwnd uintptr) {
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
 	box(mem, rect{0, 0, v.width, v.height}, white, white, 0)
-	right := v.width - gallerySide
+	right := v.width - v.sideWidth()
 	label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
-	tint := flowMix(bg, galleryAccent(), 15)
+	tint := flowMix(themeColor(bg), themeColor(galleryAccent()), 12)
 	box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
 
 	label(mem, rect{133, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, muted, 0x8000)
@@ -205,7 +216,7 @@ func paintGallery(hwnd uintptr) {
 		gdi.NewProc("SetViewportOrgEx").Call(mem, uintptr(right-galleryWidth), 0, 0)
 		paintGallerySidebar(mem)
 		gdi.NewProc("RestoreDC").Call(mem, state)
-	} else {
+	} else if !v.folded {
 		box(mem, rect{right, 0, right + 1, v.height}, 0xdce6ea, 0xdce6ea, 0)
 		x := right + 18
 		label(mem, rect{x, 10, v.width - 148, 51}, v.selectionTitle(), desk.title, ink, 0x8000)

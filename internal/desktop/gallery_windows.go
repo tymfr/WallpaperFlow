@@ -684,6 +684,7 @@ func openGallery() error {
 	}
 	gallery.token = token
 	setupGallery(h)
+	gallery.view.resume()
 	displayForm(h)
 	return nil
 }
@@ -695,6 +696,11 @@ func galleryAction(id uintptr) error {
 	t, ok := selectedTile()
 	index := selected(gallery.target)
 	switch id {
+	case gSide85:
+		gallery.view.fold(!gallery.view.folded)
+		return nil
+	case gBatch85:
+		return gallery.view.batchMenu()
 	case gWorkBench:
 		return gallery.view.workbench()
 	case gBasket:
@@ -935,6 +941,9 @@ func galleryProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			err = galleryAction(id)
 		}
 	case wmDestroy:
+		if gallery.view != nil && gallery.window == h {
+			gallery.view.remember()
+		}
 		vaultGalleryClosed()
 		closePhotoViewer()
 		if gallery.view != nil {

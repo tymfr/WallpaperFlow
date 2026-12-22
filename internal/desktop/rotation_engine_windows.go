@@ -14,6 +14,7 @@ import (
 type rotationRounds map[int]rotation.Seen
 
 type rotationPool struct {
+	taste    *tasteModel
 	gate     scoreGate
 	revision uint64
 	profile  *preference.Axis
@@ -173,7 +174,7 @@ func (p *playlist) rotationDeck() *rotationPool {
 	if prefs.ScoreGate.active() {
 		revision = catalogRevision()
 	}
-	if d := p.deck; d != nil && d.gate == prefs.ScoreGate && d.revision == revision && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
+	if d := p.deck; d != nil && d.gate == prefs.ScoreGate && (!prefs.ScoreGate.active() || d.taste == activeTaste.Load()) && d.revision == revision && cfg == d.cfg && d.count == len(p.queue) && d.profile == profile {
 		return d
 	}
 	now := time.Now().Unix()
@@ -182,7 +183,7 @@ func (p *playlist) rotationDeck() *rotationPool {
 		paths = slices.DeleteFunc(paths, func(path string) bool { return !scoreAllowed(path) })
 	}
 	entries := rotationItems(paths, cfg, now, signals)
-	d := &rotationPool{gate: prefs.ScoreGate, revision: revision, profile: profile, cfg: cfg, count: len(p.queue), entries: entries, decks: map[int]*rotation.Deck{}}
+	d := &rotationPool{taste: activeTaste.Load(), gate: prefs.ScoreGate, revision: revision, profile: profile, cfg: cfg, count: len(p.queue), entries: entries, decks: map[int]*rotation.Deck{}}
 	if p.rounds == nil {
 		p.rounds = rotationRounds{}
 	}

@@ -11,7 +11,7 @@ type galleryGrid struct {
 	boxes                                 []rect
 	width, height, offset, limit, tallest int32
 	zoom, columns                         int
-	waterfall                             bool
+	waterfall, list                       bool
 }
 
 func (g *galleryGrid) visible() (int, int) {
@@ -36,6 +36,9 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 	// A size step always changes the column count, including the
 	// minimum-width window where two pixel-width presets can round alike.
 	n := max(1, (g.width+gap)/(206+gap)-int32(g.zoom))
+	if g.list {
+		n = 1
+	}
 	g.columns = int(n)
 	w := (g.width+gap)/n - gap
 	bottoms := make([]int32, n)
@@ -59,6 +62,9 @@ func (g *galleryGrid) layout(items []tile, width, height int32, anchor int, delt
 			h = 2 + int32(min(2048., max(76., float64(w-6)*float64(t.item.Height)/float64(t.item.Width)+.5)))
 		}
 		h += 32
+		if g.list {
+			h = int32(104 + g.zoom*14)
+		}
 		g.boxes[i] = rect{x, y, x + w, y + h}
 		g.tallest = max(g.tallest, h)
 		bottoms[col] = y + h + gap

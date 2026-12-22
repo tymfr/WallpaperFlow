@@ -18,7 +18,7 @@ func pairGroupScore(mode, slot int, chosen photoSet, c *localCatalog, first, ite
 	if item == nil || skipRecommendation(item.Digest) || sensitivePending(item.Digest) {
 		return 0
 	}
-	if mode != pairPalette {
+	if mode != pairPalette && mode != pairExhibit {
 		return aiPairScore(mode, slot, len(chosen), first, item)
 	}
 	lowest, sum, n := 100, 0, 0
@@ -34,6 +34,9 @@ func pairGroupScore(mode, slot int, chosen photoSet, c *localCatalog, first, ite
 			return 0
 		}
 		v := smartPairScore(pairHarmony, 1, r, item)
+		if mode == pairExhibit {
+			v = exhibitPair(r, item)
+		}
 		lowest = min(lowest, v)
 		sum += v
 		n++

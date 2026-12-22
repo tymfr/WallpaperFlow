@@ -39,6 +39,8 @@ func init() {
 }
 
 type galleryView struct {
+	folded                     bool
+	batchCount                 int
 	scope                      galleryScope
 	drag                       galleryDrag
 	grid                       galleryGrid
@@ -77,6 +79,8 @@ func setupGallery(h uintptr) {
 	btn(gMode, "切换到瀑布流", 0, 65, 122)
 	btn(gZoomOut, "−", 0, 65, 40)
 	btn(gZoomIn, "＋", 0, 65, 40)
+	btn(gSide85, iqText("收起侧栏", "Hide panel"), 0, 0, 114)
+	deskShow(btn(gBatch85, "", 0, 0, 138), false)
 	gallery.progress = formControl(h, "STATIC", "", 0x4080, 0, 0, 300, 24, 0)
 	send(gallery.progress, 0x30, smallFont, 0)
 	// Keep the old page summary available to automation clients.
@@ -124,7 +128,7 @@ func (v *galleryView) resize() {
 	var client rect
 	user.NewProc("GetClientRect").Call(gallery.window, uintptr(unsafe.Pointer(&client)))
 	v.width, v.height = client.Right, client.Bottom
-	right := v.width - gallerySide
+	right := v.width - v.sideWidth()
 	move := func(h uintptr, x, y, w, height int32) {
 		user.NewProc("SetWindowPos").Call(h, 0, uintptr(x), uintptr(y), uintptr(max(1, w)), uintptr(max(1, height)), 0x14)
 	}
@@ -137,7 +141,9 @@ func (v *galleryView) resize() {
 	move(galleryChild(gMode), right-233, 65, 121, 34)
 	move(galleryChild(gZoomOut), right-102, 65, 38, 34)
 	move(galleryChild(gZoomIn), right-54, 65, 38, 34)
-	move(gallery.progress, 18, v.height-32, right-135, 22)
+	move(galleryChild(gSide85), right-232, v.height-39, 114, 34)
+	move(galleryChild(gBatch85), right-378, v.height-39, 138, 34)
+	move(gallery.progress, 18, v.height-32, right-403, 22)
 	move(v.importButton, (right-156)/2, v.height/2+50, 156, 34)
 	move(v.scroll, right-16, galleryTop, 16, v.height-galleryTop-43)
 	move(v.back, v.width-104, 14, 88, 34)
@@ -162,7 +168,7 @@ func (v *galleryView) resize() {
 	v.layout(anchor, delta)
 }
 func (v *galleryView) layout(anchor int, delta int32) {
-	v.grid.layout(gallery.tiles, v.width-gallerySide-48, v.height-galleryTop-43, anchor, delta)
+	v.grid.layout(gallery.tiles, v.width-v.sideWidth()-48, v.height-galleryTop-43, anchor, delta)
 	v.scrollTo(v.grid.offset)
 	deskShow(v.importButton, len(gallery.tiles) == 0)
 }
@@ -184,6 +190,9 @@ func (v *galleryView) scrollTo(y int32) {
 	v.redraw()
 }
 func (v *galleryView) redraw() {
+	if gallery.window != 0 {
+		v.batchLabel()
+	}
 	user.NewProc("InvalidateRect").Call(gallery.window, 0, 0)
 }
 func (v *galleryView) scrollBar(code uintptr) {
@@ -214,9 +223,12 @@ func (v *galleryView) scrollBar(code uintptr) {
 	v.scrollTo(y)
 }
 func (v *galleryView) details(show bool) {
+	if show && v.folded {
+		v.fold(false)
+	}
 	gallery.sidebar = show
 	for _, b := range v.actions {
-		deskShow(b, !show)
+		deskShow(b, !show && !v.folded)
 	}
 	deskShow(v.back, show)
 	user.NewProc("SetFocus").Call(gallery.window)
@@ -232,12 +244,8 @@ func (v *galleryView) zoom(step int) {
 		}
 	}
 	if step == 0 {
-		g.waterfall = !g.waterfall
-		caption := "切换到瀑布流"
-		if g.waterfall {
-			caption = "切换到网格"
-		}
-		setText(galleryChild(gMode), caption)
+		g.waterfall, g.list = !g.waterfall && !g.list, g.waterfall
+		v.modeLabel()
 	} else {
 		g.zoom = min(1, max(-1, g.zoom+step))
 		setText(galleryChild(gTileSize), tr([]string{"小图", "中图", "大图"}[g.zoom+1]))

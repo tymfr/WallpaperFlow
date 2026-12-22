@@ -18,7 +18,7 @@ import (
 func personFixture(key, name string, a, b byte) personPhoto {
 	v := make([]byte, 128)
 	v[0], v[1] = a, b
-	r := personPhoto{Path: key, Digest: "sha-" + key, Faces: []indexedFace{{[4]float64{.2, .2, .3, .4}, v}}}
+	r := personPhoto{Path: key, Digest: "sha-" + key, Faces: []indexedFace{{Area: [4]float64{.2, .2, .3, .4}, Vector: v}}}
 	if name != "" {
 		r.Names = photoNames{{Name: name, Source: "IPTC"}}
 	}

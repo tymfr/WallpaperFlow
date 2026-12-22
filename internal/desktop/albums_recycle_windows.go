@@ -86,6 +86,9 @@ func checkRecycleFolder(dir string) error {
 }
 
 func (b *recycleBook) move(path, digest string, size int64, dirs []string) error {
+	return b.moveMarked(path, digest, size, dirs, 0, "", reviewScore{-1, -1})
+}
+func (b *recycleBook) moveMarked(path, digest string, size int64, dirs []string, batch int64, reason string, score reviewScore) error {
 	if err := validateAlbumPath(path, dirs); err != nil {
 		return err
 	}
@@ -103,7 +106,7 @@ func (b *recycleBook) move(path, digest string, size int64, dirs []string) error
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return err
 	}
-	r := recycleRecord{Path: path, Stored: filepath.Join(folder, hex.EncodeToString(nonce[:])+".wfitem"), Digest: digest, Size: size, At: time.Now().Unix()}
+	r := recycleRecord{Path: path, Stored: filepath.Join(folder, hex.EncodeToString(nonce[:])+".wfitem"), Digest: digest, Size: size, At: time.Now().Unix(), Batch: batch, Reason: reason, AIPlus: score.ai + 1, MinePlus: score.mine + 1}
 	// Persist the original name before the atomic rename; a crash cannot
 	// strand a moved file without recovery metadata.
 	next := recycleBook{Records: append(slices.Clone(b.Records), r)}

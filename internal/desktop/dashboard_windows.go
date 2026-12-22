@@ -174,6 +174,9 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 			button(idNavGroup+uintptr(homeGroups[i]), tr(n.name)+" ›", 139, 80, 34, 40)
 		}
 	}
+	for _, link := range extraTools {
+		button(link.id, tr(link.name), 12, 80, 160, 40)
+	}
 	button(idMini, tr("迷你视图"), 853, 14, 38, 38)
 	button(idHide, tr("隐藏到托盘"), 899, 14, 38, 38)
 	for i := range desk.cards {
@@ -434,7 +437,13 @@ func drawDeskControl(d drawItem) bool {
 	if drawNavButton(d) {
 		return true
 	}
-	for _, link := range deskLinks {
+	for i := 0; i < len(deskLinks)+len(extraTools); i++ {
+		var link deskLink
+		if i < len(deskLinks) {
+			link = deskLinks[i]
+		} else {
+			link = extraTools[i-len(deskLinks)]
+		}
 		if link.id != id {
 			continue
 		}

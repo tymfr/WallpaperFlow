@@ -262,6 +262,34 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	cmd(proofKind)
 	cmd(proofKind)
 	cmd(proofNote)
+	cmd(psCritique85)
+	if u.tab != psCritique85 || !u.critiqueReady85() {
+		t.Fatal("critique page", u.notice)
+	}
+	capture("20-critique")
+	reference, other := u.shot.path, u.other.path
+	cmd(psSwap85)
+	wait(&u.shot)
+	if u.shot.path != other || u.other.path != reference {
+		t.Fatal("did not swap")
+	}
+	cmd(psSwap85)
+	wait(&u.shot)
+	cmd(psChecklist85)
+	if u.tab != psInspire || len(u.book.Projects) != 2 {
+		t.Fatal("checklist", u.notice)
+	}
+	cmd(psCritique85)
+	cmd(psChecklist85)
+	snapshot, loadErr := readStudies()
+	if loadErr != nil || len(snapshot.Projects) != 2 || snapshot.Projects[1].Shots[0].Path != reference || len(snapshot.Projects[1].Shots) != 1 {
+		t.Fatal("duplicate or misattributed project", loadErr)
+	}
+	cmd(psCritique85)
+	cmd(psSeries85)
+	if u.tab != idPhotoProfile || u.group != "焦距" {
+		t.Fatal("wrong stats")
+	}
 	if !strings.Contains(u.book.Items[key].Text, "试调") {
 		t.Fatal("missing grade note")
 	}

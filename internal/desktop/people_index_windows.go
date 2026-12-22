@@ -19,8 +19,9 @@ const peopleDir = "People-v1"
 const peoplePolicy = "people-consent.dat"
 
 type indexedFace struct {
-	Area   [4]float64
-	Vector []byte
+	Area    [4]float64
+	Vector  []byte
+	Caution uint8 `json:",omitempty"`
 }
 type personPhoto struct {
 	Path, Digest string
@@ -29,6 +30,7 @@ type personPhoto struct {
 	Faces        []indexedFace
 	Complete     bool
 	Manual       map[string]string `json:",omitempty"`
+	Reference    map[string]int8   `json:",omitempty"`
 }
 type personMember struct {
 	Path, Digest, Key, Name, Source, Suggest string
@@ -36,7 +38,10 @@ type personMember struct {
 	Hint                                     string
 	feature                                  []byte
 	// Evidence is ephemeral and never serialized to the metadata index.
-	evidence personEvidence
+	evidence   personEvidence
+	anchor     bool
+	preference int8
+	caution    uint8
 }
 type personResult struct {
 	members []personMember
@@ -61,7 +66,7 @@ func (photo personPhoto) entries(withFace bool) []personMember {
 			source = "手动"
 			hint = ""
 		}
-		out = append(out, personMember{Path: photo.Path, Digest: photo.Digest, Key: key, Name: name, Source: source, Area: area, Hint: hint, feature: v})
+		out = append(out, personMember{Path: photo.Path, Digest: photo.Digest, Key: key, Name: name, Source: source, Area: area, Hint: hint, feature: v, preference: photo.Reference[key]})
 	}
 	hints := make([]string, len(photo.Faces))
 	for _, tag := range photo.Names {
@@ -99,7 +104,11 @@ func (photo personPhoto) entries(withFace bool) []personMember {
 			if len(f.Vector) != 128 {
 				continue
 			}
+			before := len(out)
 			add(fmt.Sprintf("face/%d", i), hints[i], "", f.Area, f.Vector)
+			if len(out) > before {
+				out[before].caution = f.Caution
+			}
 		}
 	}
 	return out
@@ -262,7 +271,7 @@ func (m *peopleGraphs) analyze(ctx context.Context, path string) ([]indexedFace,
 				return nil, e
 			}
 		}
-		out = append(out, indexedFace{[4]float64{face.x, face.y, face.w, face.h}, v})
+		out = append(out, indexedFace{Area: [4]float64{face.x, face.y, face.w, face.h}, Vector: v, Caution: faceCaution(face, img.size)})
 	}
 	return out, nil
 }
@@ -313,6 +322,7 @@ func peopleScan(ctx context.Context, base string, c *localCatalog, mode int, ref
 			continue
 		}
 		path, digest, size, stamp := r.Path, r.Digest, r.Size, r.Stamp
+		width, height := r.Width, r.Height
 		c.mu.RUnlock()
 		if excluded := aiExcluded.Load(); excluded != nil && (*excluded)[key] {
 			continue
@@ -381,7 +391,15 @@ func peopleScan(ctx context.Context, base string, c *localCatalog, mode int, ref
 				}
 			}
 		}
-		res.members = append(res.members, p.entries(mode == 2)...)
+		members := p.entries(mode == 2)
+		// Older indexes have no landmark assessment. Pixel size is still known.
+		for j := range members {
+			r := &members[j]
+			if len(r.feature) > 0 && smallFace(r.Area, width, height) {
+				r.caution |= cautionSize
+			}
+		}
+		res.members = append(res.members, members...)
 		if !reported && refresh && progress.first != nil && len(res.members) >= 16 {
 			preview := slices.Clone(res.members)
 			if groupPeople(ctx, preview) == nil {
@@ -407,9 +425,10 @@ func peopleEdit(base string, entries []personMember, name string) error {
 // Undo lives only as long as this album window. Distinguish a removed
 // mark (present, empty) from the absence of any manual decision.
 type personEdit struct {
-	member         personMember
-	name, expected string
-	forget, check  bool
+	member                         personMember
+	name, expected                 string
+	forget, check                  bool
+	preference, expectedPreference int8
 }
 
 func personTargets(entries []personMember, name string, separate bool) []personEdit {
@@ -419,7 +438,11 @@ func personTargets(entries []personMember, name string, separate bool) []personE
 			name = "单独 · " + strings.TrimPrefix(unnamedPerson(p), "未命名 · ")
 		}
 		p.feature = nil
-		edits = append(edits, personEdit{member: p, name: name})
+		pref := p.preference
+		if separate || name == "" {
+			pref = 0
+		}
+		edits = append(edits, personEdit{member: p, name: name, preference: pref})
 	}
 	return edits
 }
@@ -448,10 +471,19 @@ func applyPersonEdits(base string, edits []personEdit) ([]personEdit, error) {
 			return nil, errPrivateData
 		}
 		prior, ok := p.Manual[m.Key]
-		if edit.check && (!ok || prior != edit.expected) {
+		priorPreference := p.Reference[m.Key]
+		if edit.check && (!ok || prior != edit.expected || priorPreference != edit.expectedPreference) {
 			return nil, errPrivateData
 		}
-		reverse = append(reverse, personEdit{member: m, name: prior, forget: !ok, expected: edit.name, check: true})
+		reverse = append(reverse, personEdit{member: m, name: prior, forget: !ok, expected: edit.name, check: true, preference: priorPreference, expectedPreference: edit.preference})
+		if edit.preference == 0 {
+			delete(p.Reference, m.Key)
+		} else {
+			if p.Reference == nil {
+				p.Reference = map[string]int8{}
+			}
+			p.Reference[m.Key] = edit.preference
+		}
 		if edit.forget {
 			delete(p.Manual, m.Key)
 		} else {

@@ -33,9 +33,13 @@ const (
 	pmUndo
 	pmAll
 	pmControls
+	pmHighlights
+	pmReference
+	pmRotate
 )
 
 type peopleUI struct {
+	profile personProfile
 	reviewWindow
 	expanded             int
 	stale                map[string]bool
@@ -130,6 +134,9 @@ func setupPeople(h uintptr) {
 	btn(pmUndo, iqText("撤销", "Undo"))
 	btn(pmAll, iqText("总览", "All"))
 	btn(pmControls, iqText("返回相册", "Albums"))
+	btn(pmHighlights, iqText("人物精选  ▾", "Highlights  ▾"))
+	btn(pmReference, iqText("参考脸  ▾", "References  ▾"))
+	btn(pmRotate, iqText("设为轮换…", "Use as source…"))
 	u.choice = formCombo(h, 22, 87, 290, nil, pmSelect)
 	btn(pmPrev, "‹")
 	btn(pmNext, "›")
@@ -152,6 +159,7 @@ func setupPeople(h uintptr) {
 }
 func (u *peopleUI) permissions(config bool) {
 	u.config = config
+	u.profileControls()
 	show := !config && people.mode != 0
 	deskShow(u.search, show)
 	deskShow(u.buttons[pmControls], config && people.mode != 0)
@@ -168,6 +176,7 @@ func (u *peopleUI) reset() {
 		u.toggleAlbum()
 	}
 	u.entries, u.indexes, u.albums = nil, nil, nil
+	u.profile = personProfile{}
 	u.covers, u.counts, u.marked, u.undo = nil, nil, nil, nil
 	u.revision++
 	u.stale = nil
@@ -201,6 +210,9 @@ func (u *peopleUI) refresh() {
 	u.redraw()
 }
 func personVisible(p personMember) bool {
+	if excluded := aiExcluded.Load(); excluded != nil && (*excluded)[catKey(p.Path)] {
+		return false
+	}
 	if vaultHidden(p.Path) || sensitivePending(p.Digest) {
 		return false
 	}
@@ -240,8 +252,15 @@ func (u *peopleUI) show(rows []personMember) {
 	u.albums = nil
 	// Translate the matching reference's original row through privacy filtering.
 	visible := make([]int, len(rows))
+	// A match may have finished after its reference left the public library.
+	// Suppress the derived label too, not only the reference thumbnail.
+	allowedRows := make([]bool, len(rows))
 	for i, r := range rows {
-		if !personVisible(r) {
+		allowedRows[i] = personVisible(r)
+	}
+	allowedRef := func(i int) bool { return i >= 0 && i < len(rows) && allowedRows[i] }
+	for i, r := range rows {
+		if !allowedRows[i] || r.evidence.best > 0 && !allowedRef(r.evidence.reference) {
 			continue
 		}
 		u.entries = append(u.entries, r)
@@ -258,6 +277,13 @@ func (u *peopleUI) show(rows []personMember) {
 		e := &u.entries[i].evidence
 		if e.best > 0 {
 			e.reference = visible[e.reference] - 1
+			if e.rival > 0 {
+				if !allowedRef(e.runner) || visible[e.runner] == 0 {
+					e.rival, e.runner = 0, -1
+				} else {
+					e.runner = visible[e.runner] - 1
+				}
+			}
 		}
 	}
 	u.searchAlbums(u.focus)
@@ -298,6 +324,12 @@ func (u *peopleUI) filter(n int) {
 	}
 	u.marked = nil
 	u.indexes = nil
+	if u.profileOpen() {
+		u.buildProfile()
+		u.selectItem(0)
+		return
+	}
+	u.profile = personProfile{}
 	if n == 0 {
 		for _, name := range u.albums {
 			u.indexes = append(u.indexes, u.covers[name])
@@ -306,7 +338,7 @@ func (u *peopleUI) filter(n int) {
 		return
 	}
 	for i, m := range u.entries {
-		if u.focus == pendingPeople && personPending(m, u.query) || u.focus == m.Name {
+		if u.focus == pendingPeople && personPending(m, u.query) {
 			u.indexes = append(u.indexes, i)
 		}
 	}
@@ -452,6 +484,12 @@ func (u *peopleUI) action(id uintptr) error {
 		u.jumpTo(0)
 	case pmUndo:
 		return u.revert()
+	case pmHighlights:
+		u.chooseHighlights()
+	case pmReference:
+		return u.chooseReference()
+	case pmRotate:
+		return u.rotatePeople()
 	case pmSelect:
 		n := selected(u.choice)
 		if n == 514 {
@@ -556,15 +594,26 @@ func (u *peopleUI) paint(dc uintptr) {
 			} else if p.Source == "姓名冲突" {
 				note += " · " + p.Hint
 			}
-			label(dc, rect{b.Left + 10, b.Bottom - 27, b.Right - 7, b.Bottom - 2}, note, smallFont, teal, 0x8000)
+			label(dc, rect{b.Left + 10, b.Bottom - 27, b.Right - 7, b.Bottom - 2}, u.tileNote(p, u.indexes[i], note), smallFont, teal, 0x8000)
 		}
 		if len(u.indexes) == 0 {
 			label(dc, rect{22, 133, w - 22, h - 134}, tr("暂无匹配标记。更新完成后可在下拉框中选择人物。"), font, muted, 1)
 		}
-		label(dc, rect{24, h - 87, w - 24, h - 54}, u.help(), smallFont, muted, 0x8000)
+		right := w - 24
+		if u.profileOpen() && !u.config {
+			right = w - 434
+		}
+		label(dc, rect{24, h - 87, right, h - 54}, u.help(), smallFont, muted, 0x8000)
 	}
-	label(dc, rect{24, h - 50, w / 2, h - 11}, u.status, smallFont, teal, 0x8000)
-	label(dc, rect{w/2 + 8, h - 50, w - 24, h - 11}, u.notice, smallFont, ink, 0x8000)
+	summary, notice := u.status, u.notice
+	if u.profileOpen() && !u.config {
+		summary = u.profile.summary()
+		if notice == "" {
+			notice = u.status
+		}
+	}
+	label(dc, rect{24, h - 50, w / 2, h - 11}, summary, smallFont, teal, 0x8000)
+	label(dc, rect{w/2 + 8, h - 50, w - 24, h - 11}, notice, smallFont, ink, 0x8000)
 }
 func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := peopleView; u != nil && u.h == h {

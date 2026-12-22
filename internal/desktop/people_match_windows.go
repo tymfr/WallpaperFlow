@@ -10,9 +10,20 @@ import (
 // independent view can corroborate a pose, but never defeats a close rival.
 type personEvidence struct {
 	best, support, rival float64
-	reference            int
+	reference, runner    int
 }
 
+func (e personEvidence) reliable(query, anchor personMember) bool {
+	if !e.certain() {
+		return false
+	}
+	if query.caution|anchor.caution == 0 {
+		return true
+	}
+	// A tiny face or a tilted view alone needs stronger evidence. An
+	// independent second pose can supply corroboration.
+	return e.best >= .80 || e.best >= .64 && e.support >= .55
+}
 func (e personEvidence) certain() bool {
 	return e.best-e.rival >= .12 && (e.best >= .66 || e.best >= .56 && e.support >= .51)
 }
@@ -56,7 +67,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 	}
 	add := func(row int) {
 		p := entries[row]
-		if len(p.feature) != 128 || len(samples[p.Name]) >= 8 {
+		if p.preference < 0 || len(p.feature) != 128 || len(samples[p.Name]) >= 8 {
 			return
 		}
 		for _, other := range samples[p.Name] {
@@ -73,6 +84,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 			ids[p.Name] = id
 			scores = append(scores, personScore{})
 		}
+		entries[row].anchor = true
 		samples[p.Name] = append(samples[p.Name], row)
 		for b := range 16 {
 			k := hash(p.feature, b)
@@ -83,6 +95,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 	}
 	type inFrame struct{ path, name string }
 	used := map[inFrame]bool{}
+	var manual []int
 	for _, i := range order {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -90,10 +103,25 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 		p := entries[i]
 		if p.Name != "" {
 			if p.Source == "手动" && !strings.HasPrefix(p.Name, "单独 · ") {
-				add(i)
+				manual = append(manual, i)
 			}
 			used[inFrame{p.Path, p.Name}] = true
 		}
+	}
+	// Explicit choices precede automatic references. When the eight-sample
+	// budget fills, prefer usable views over file-name order.
+	slices.SortStableFunc(manual, func(i, j int) int {
+		a, b := entries[i], entries[j]
+		if a.preference != b.preference {
+			return int(b.preference) - int(a.preference)
+		}
+		return int(a.caution) - int(b.caution)
+	})
+	for _, i := range manual {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		add(i)
 	}
 	var hits []int
 	for pos, i := range order {
@@ -159,11 +187,11 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 		for _, id := range hits {
 			s := scores[id]
 			if s.best > e.best {
-				old := e.best
+				old, runner := e.best, e.reference
 				e = s.personEvidence
-				e.rival = old
+				e.rival, e.runner = old, runner
 			} else if s.best > e.rival {
-				e.rival = s.best
+				e.rival, e.runner = s.best, s.reference
 			}
 		}
 		if e.best < .32 {
@@ -198,7 +226,7 @@ func matchPeople(ctx context.Context, entries []personMember) error {
 			// name, ask the user rather than silently overwriting that evidence.
 			if entries[e.reference].Source == "手动" && p.Hint != "" && !strings.EqualFold(name, p.Hint) && !strings.HasPrefix(name, "未命名 · ") {
 				p.Suggest, p.Source = name, "姓名冲突"
-			} else if e.certain() && !contested {
+			} else if e.reliable(*p, entries[e.reference]) && !contested {
 				p.Name, p.Source = name, "AI 匹配"
 			} else {
 				p.Suggest, p.Source = name, "待确认"
