@@ -250,6 +250,24 @@ func rateScoreEntries(rows []scoreEntry, n int, reset bool) error {
 func recycleScoreEntries(rows []scoreEntry, ask func(string) bool) (int, error) {
 	return recycleReviewed(rows, ask, "review")
 }
+
+// Consecutive confirmations can share a Windows clock tick. Check persisted
+// records as well, so restarts and clock changes cannot merge two batches.
+func (b recycleBook) nextBatch(stamp int64) int64 {
+	used := make(map[int64]bool)
+	for _, r := range b.Records {
+		used[r.Batch] = true
+	}
+	for stamp <= 0 || used[stamp] {
+		if stamp <= 0 {
+			stamp = 1
+		} else {
+			stamp++
+		}
+	}
+	return stamp
+}
+
 func recycleReviewed(rows []scoreEntry, ask func(string) bool, reason string) (int, error) {
 	if len(rows) == 0 || len(rows) > 50 {
 		return 0, errors.New(iqText("请每批选择 1–50 张图片。", "Select 1–50 photos per batch."))
@@ -279,7 +297,7 @@ func recycleReviewed(rows []scoreEntry, ask func(string) bool, reason string) (i
 	if e != nil {
 		return 0, e
 	}
-	batch := time.Now().UnixNano()
+	batch := b.nextBatch(time.Now().UnixNano())
 	for i, it := range rows {
 		if _, e = checkScoreEntry(it); e != nil {
 			return i, e

@@ -255,6 +255,20 @@ func TestScoreInspection20k(t *testing.T) {
 	}
 }
 
+func TestRecycleBatchSameTick(t *testing.T) {
+	b := recycleBook{Records: []recycleRecord{{Batch: 103}, {Batch: 101, Restored: 1}, {Batch: 102}, {Batch: 0}}}
+	for i := range 5 {
+		id := b.nextBatch(101)
+		if id != int64(104+i) {
+			t.Fatalf("collision at %d: %d", i, id)
+		}
+		b.Records = append(b.Records, recycleRecord{Batch: id})
+	}
+	if b.nextBatch(0) == 0 || b.nextBatch(99) != 99 {
+		t.Fatal("legacy or earlier clock")
+	}
+}
+
 func TestScoreInspectionBatch50(t *testing.T) {
 	c := ratingFixture(t)
 	sample := *c.rows[c.paths[1]]
