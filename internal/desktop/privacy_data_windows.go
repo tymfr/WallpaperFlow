@@ -25,7 +25,7 @@ func privacyResetOnStart(base string) error {
 	}
 	// Keep originals, encrypted vault, recovery ledger and manual snapshots.
 	// The request is consumed before loading settings under the singleton lock.
-	for _, name := range append(append([]string{}, archiveFiles...), viewerPositionFile, "playback.json", "daily.json", "jobs.json", "privacy.json", "maintenance.json", "welcome-draft.json", "pending-restore.json", pendingIndex, ticketFile, "before-import.json", "privacy-audit.json", "sync-preview.json", portraitSeedName, "contour.json", coachData) {
+	for _, name := range append(append([]string{}, archiveFiles...), viewerPositionFile, "playback.json", "daily.json", "jobs.json", "privacy.json", "maintenance.json", "welcome-draft.json", "pending-restore.json", pendingIndex, ticketFile, "before-import.json", "privacy-audit.json", "sync-preview.json", portraitSeedName, "contour.json", coachData, syncFile110) {
 		for _, suffix := range []string{"", ".bak"} {
 			if e = removePrivateFile(filepath.Join(base, name+suffix)); e != nil {
 				return e

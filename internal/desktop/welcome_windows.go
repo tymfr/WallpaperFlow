@@ -89,6 +89,7 @@ func setupWelcome(h uintptr) {
 	hub.split = check(welcomeSplit, "每屏不同", 384, 145, d.Split)
 	hub.independent = check(welcomeDesktop, "虚拟桌面独立轮换", 531, 205, d.Independent)
 	hub.auto = check(welcomeAuto, "开机启动", 740, 131, d.Login)
+	btn(idJourney110, "导入个人档案", 532, 438, 164, 46)
 	btn(hubClose, "稍后设置", 384, 438, 132, 46)
 	btn(hubApply, "下一步", 716, 438, 150, 46)
 	shell.NewProc("DragAcceptFiles").Call(h, 1)
@@ -132,6 +133,8 @@ func welcomeLayout() {
 	for id, b := range wizard.buttons {
 		show := false
 		switch id {
+		case idJourney110:
+			show = !second && len(wizard.dirs) == 0
 		case hubApply, hubClose:
 			show = true
 		case hubBrowse:
@@ -232,6 +235,8 @@ func welcomeAction(id uintptr) error {
 	wizard.message = ""
 	index := selected(hub.folder)
 	switch id {
+	case idJourney110:
+		return openJourney110()
 	case hubClose, 2:
 		if wizard.second && id == hubClose {
 			wizard.second = false

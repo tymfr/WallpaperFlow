@@ -21,6 +21,7 @@ type learning105 struct {
 	Recent, Backup []event105
 }
 type preferences struct {
+	Bind110                                  map[string]uint8 `json:",omitempty"`
 	Learning105                              learning105      `json:",omitzero"`
 	Director105                              director105      `json:",omitzero"`
 	ScoreGate                                scoreGate        `json:",omitempty"`

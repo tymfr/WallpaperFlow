@@ -32,7 +32,7 @@ func (u *studyUI) draw(d drawItem) {
 	if id == psChecklist85 || id == psCritique85 || id == psMentor || id == idPhotoDaily || id == idPhotoChat || id == psDone || id == psLike || id == psCompare {
 		fill, line, fg = 0x183c40, 0x30665f, studyMint
 	}
-	if id == u.tab || (u.tab == psMentor && id == u.mentor.page) || (id >= psLayers && id < psLayers+9 && u.layers&(1<<(id-psLayers)) != 0) {
+	if id == u.tab || (u.tab == psShoot110 && u.shoot.mark != 0 && id == u.shoot.mark) || (u.tab == psMentor && id == u.mentor.page) || (id >= psLayers && id < psLayers+9 && u.layers&(1<<(id-psLayers)) != 0) {
 		fill, line, fg = studyMint, studyMint, studyNight
 	}
 	if d.State&1 != 0 {
@@ -136,6 +136,10 @@ func (u *studyUI) compose(dc uintptr) {
 		}
 	}
 	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	if u.tab == psShoot110 {
+		u.paintShoot110(dc)
+		return
+	}
 	if u.tab == psResearch95 {
 		u.paintResearch95(dc)
 		return

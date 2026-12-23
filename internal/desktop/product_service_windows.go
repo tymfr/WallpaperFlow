@@ -36,6 +36,7 @@ var product productState
 func productStart() {
 	productPressureReset()
 	privacyStart(appBase)
+	loadSync110()
 	peopleStart(appBase)
 	startLessonWall()
 	p := defaultPolicy
@@ -87,6 +88,8 @@ func productPrivate() {
 	}
 	clearGallery95()
 	closeReport105()
+	closeJourney110()
+	closeShoot110()
 	closeAssistant95()
 	for _, h := range []uintptr{dirUI105.h, profile95.h, inbox95.h, assetsWindow95()} {
 		if h != 0 {
@@ -346,6 +349,7 @@ func productTick() {
 		productRefresh(now)
 		return
 	}
+	tickSync110(now)
 	if now.After(product.nextInspect) && product.inspecting == nil && jobs.worker == nil && product.saving == nil && !aiStatus().Running && !vaultLocked() && productMode() != 0 {
 		if done, total, _ := catalogTaskStatus(); done >= total {
 			productInspect()

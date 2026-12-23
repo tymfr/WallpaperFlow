@@ -130,6 +130,9 @@ func (u *privacyUI) offline(restore bool) error {
 		if e != nil {
 			return e
 		}
+		if a.Payload.Version == portable110 {
+			return errors.New("请从设置中的「随身摄影档案」选择合并策略并导入。")
+		}
 		if only && a.Payload.Version != portableTaste {
 			return errors.New(tr("所选文件是完整备份，请取消仅迁移审美后再恢复。"))
 		}

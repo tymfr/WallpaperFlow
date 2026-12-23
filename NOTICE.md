@@ -1,4 +1,4 @@
-# 拾景 10.5.0 第三方组件和模型
+# 拾景 11.0.0 第三方组件和模型
 
 The optional local People feature uses the unmodified quantized [SFace model from OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), face_recognition_sface_2021dec_int8.onnx, stored as internal/art/sface.bin. The project’s [Apache 2.0 license](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/LICENSE) is reproduced below. SHA-256 2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a. Detection uses the existing YuNet model. Feature matching requires separate local consent.
 

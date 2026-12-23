@@ -27,6 +27,7 @@ type archiveNote struct {
 	Snooze   int64
 }
 type archivePayload struct {
+	Journey *journey110 `json:",omitempty"`
 	Version int
 	Files   map[string]json.RawMessage
 	Notes   map[string]archiveNote
@@ -127,7 +128,7 @@ func archiveValid(name string, b []byte) bool {
 }
 func archiveSeal(data archivePayload) (archiveEnvelope, error) {
 	raw, e := json.Marshal(data)
-	if e != nil || len(raw) > archiveMax-1024 || !(data.Version == 1 && data.Files["settings.json"] != nil || validTastePayload(data)) {
+	if e != nil || len(raw) > archiveMax-1024 || !((data.Journey == nil && (data.Version == 1 && data.Files["settings.json"] != nil || validTastePayload(data))) || validJourney110(data)) {
 		return archiveEnvelope{}, errors.New("备份为空、过大或版本不受支持。")
 	}
 	for name, b := range data.Files {
@@ -163,7 +164,7 @@ func archiveDecode(raw []byte) (archiveEnvelope, error) {
 	return archiveEnvelope{}, errors.New("备份校验失败，已保留当前配置。")
 }
 func archiveCollect(base string, c *localCatalog) (archiveEnvelope, error) {
-	data := archivePayload{1, map[string]json.RawMessage{}, map[string]archiveNote{}}
+	data := archivePayload{Version: 1, Files: map[string]json.RawMessage{}, Notes: map[string]archiveNote{}}
 	for _, name := range archiveFiles {
 		file := filepath.Join(base, name)
 		st, e := os.Lstat(file)
@@ -281,8 +282,13 @@ func applyScheduledRestore(base string) error {
 	if e != nil {
 		return e
 	}
-	onlyTaste := a.Payload.Version == portableTaste
-	if onlyTaste {
+	onlyTaste := a.Payload.Version == portableTaste || a.Payload.Version == portable110
+	if a.Payload.Version == portable110 {
+		a.Payload.Files, _, e = journeyFiles110(base, a.Payload)
+		if e != nil {
+			return e
+		}
+	} else if onlyTaste {
 		a.Payload.Files, e = matchingTasteFiles(base, a.Payload)
 		if e != nil {
 			return e

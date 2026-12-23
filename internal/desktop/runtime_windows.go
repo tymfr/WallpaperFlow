@@ -307,6 +307,7 @@ func syncPlaybackCatalog(sourceChanged bool) {
 		return
 	}
 	catalogVersion = version
+	attachJourney110()
 	items := catalogPlayRefs(albumSharedMode() || hasScreenAlbums())
 	dirs := activeDirs()
 	latest := make(map[string]bool, len(items))

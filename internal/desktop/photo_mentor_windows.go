@@ -110,9 +110,11 @@ func (u *studyUI) mentorNote() error {
 		lines = append(lines, tr("复拍方案"), plan[0], plan[1], fmt.Sprintf(tr("建议对焦距离 %.3g m · 按现场光线调整快门"), u.planRetake().Setup.Distance), plan[2], plan[3])
 		lines = append(lines, u.fieldAdvice()...)
 	}
+	return u.appendGuidance(strings.Join(lines, "\r\n"))
+}
+func (u *studyUI) appendGuidance(block string) error {
 	key := u.shot.rec.Digest
 	e := u.book.Items[key]
-	block := strings.Join(lines, "\r\n")
 	if strings.HasSuffix(e.Text, block) {
 		u.notice = tr("笔记已包含本次建议。")
 		return nil

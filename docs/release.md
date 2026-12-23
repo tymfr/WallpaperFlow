@@ -1,8 +1,8 @@
 # 拾景 · 安装与版本更新
 
-## 10.5.0 发布文件校验
+## 11.0.0 发布文件校验
 
-本版的增量文件以官方 9.5.0 MSI 为基础。其他版本请使用完整安装包。本版新增[工作空间、选片与桌面导演](guide-105.md)，并保留[新片收件箱与分屏规则](desktop-95.md)、[人物相册](people-95.md)、[本地影像助理](assistant-95.md)、[摄影研究室](study-95.md)、[图库](gallery-95.md)与[数字资产中心](assets-95.md)。另请参阅[智能清理](scores-85.md)、[人物相册](people-85.md)、[快速选片](gallery-76.md)和[摄影研习室](photo-76.md)。
+本版的增量文件以官方 10.5.0 MSI 为基础。其他版本请使用完整安装包。本版新增[随身摄影档案与机位推演](guide-110.md)，兼容[工作空间、选片与桌面导演](guide-105.md)，并保留[新片收件箱与分屏规则](desktop-95.md)、[人物相册](people-95.md)、[本地影像助理](assistant-95.md)、[摄影研究室](study-95.md)、[图库](gallery-95.md)与[数字资产中心](assets-95.md)。另请参阅[智能清理](scores-85.md)、[人物相册](people-85.md)、[快速选片](gallery-76.md)和[摄影研习室](photo-76.md)。
 
 在可信的源码副本中使用 PowerShell 7。将同一版本的 MSI、便携 ZIP、WallpaperFlow.json、增量包、SHA256SUMS.txt 与 SHA256SUMS.txt.sig 保存到同一目录。运行 `go run ./cmd/verify <目录>`。工具先用内置公钥验证清单原始字节的 ECDSA P-256 / SHA-256 签名，再逐项核对文件。缺文件、改动换行或签名不符都会失败。只下载 MSI 时可以用 Get-FileHash 与已验证清单对照。
 

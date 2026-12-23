@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"11.0.0", []string{"随身摄影档案支持跨电脑合并评分、规则与摄影笔记。", "机位推演支持手动标线、俯视和侧视图。", "保存复拍指导或导出离线拍摄卡。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"10.5.0", []string{"人物参考体检、偏好记录与动态搜索相册。", "支持工作空间、九图选片、版本比较与摄影导师。", "桌面导演支持分时段排序与未展示回看。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"9.5.0", []string{"新片收件箱汇总入库进度，人物相册支持分档复核。", "多标签图库可配合本地影像助理和摄影研究室选片。", "新增分屏规则与数字资产中心。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"8.5.0", []string{"人物相册可管理参考脸、复核标记并精选壁纸。", "新增评分分布、组合筛选、智能清理和按批恢复。", "支持自定义导航、轮换诊断、审美对练和双图点评。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -118,6 +119,13 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"随身摄影档案支持跨电脑合并评分、规则与摄影笔记。": "Merge ratings, rules and photography notes across computers.",
+		"机位推演支持手动标线、俯视和侧视图。":       "Calibrate a shot with guides, top and side views.",
+		"保存复拍指导或导出离线拍摄卡。":          "Save a shooting plan or export an offline field card.",
+		"导入个人档案":      "Import profile",
+		"随身摄影档案":      "Portable photo profile",
+		"机位推演":        "Shot planner",
+		"拾景 · 随身摄影档案": "WallpaperFlow · Portable photo profile",
 		"人物参考体检、偏好记录与动态搜索相册。":    "Review person references, preference history and live search albums.",
 		"支持工作空间、九图选片、版本比较与摄影导师。": "Use workspaces, nine-photo review, version comparison and photography lessons.",
 		"桌面导演支持分时段排序与未展示回看。":     "Schedule wallpaper preferences and review unseen images.",

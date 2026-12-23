@@ -80,6 +80,7 @@ type studyShot struct {
 	pending <-chan *studyImage
 }
 type studyUI struct {
+	shoot                   shootPanel110
 	inspect                 *studyInspection
 	inspiration             inspirationPanel
 	proofMode               int
@@ -194,8 +195,9 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	combo(psPick, 0, 203, 21, 218, nil)
 	btn(psMentor, 0, "我也想拍  T", 429, 16, 131)
 	for i, title := range []string{"复拍方案", "现场与后期", "作业点评", "选择作业", "保存到笔记"} {
-		btn(psRetake+uintptr(i), psMentor, title, 30+int32(i)*136, 115, 127)
+		btn(psRetake+uintptr(i), psMentor, title, 30+int32(i)*113, 115, 107)
 	}
+	u.setupShoot110(btn)
 	combo(psGenre, psMentor, 713, 119, 211, []string{"人像与主体", "风光与静物"})
 	btn(psPrev, 0, "‹", 569, 16, 38)
 	btn(psNext, 0, "›", 611, 16, 38)
@@ -284,7 +286,7 @@ func (u *studyUI) page(tab uintptr) {
 	if tab == psInspire {
 		u.loadProject(u.inspiration.index)
 	}
-	if tab == psMentor || tab == idMasterPhoto || tab == psCritique85 {
+	if tab == psMentor || tab == psShoot110 || tab == idMasterPhoto || tab == psCritique85 {
 		u.mentor.reload()
 	}
 	u.dragging = false
@@ -292,6 +294,9 @@ func (u *studyUI) page(tab uintptr) {
 		if p != 0 {
 			deskShow(u.controls[id], p == tab)
 		}
+	}
+	if tab == psShoot110 {
+		u.updateShoot110()
 	}
 	if tab == idPhotoProfile || tab == idPhotoPlan || tab == psGrowth || tab == psResearch95 {
 		u.refreshReport()
@@ -327,6 +332,7 @@ func (u *studyUI) load(path string) {
 	u.waiting = 0
 	u.lesson = 0
 	u.shot = studyShot{path: path}
+	u.resetShoot110()
 	if u.inspect != nil {
 		u.inspect.pending = nil
 		u.inspect.image = nil
@@ -459,6 +465,9 @@ func (u *studyUI) tick() {
 		changed = true
 	}
 	if changed {
+		if u.tab == psShoot110 {
+			u.updateShoot110()
+		}
 		u.refresh()
 	}
 	if u.waiting != 0 && u.shot.ready {
@@ -549,6 +558,8 @@ func (u *studyUI) action(id uintptr) error {
 		u.page(id)
 	case id >= proofChoose && id <= proofReturn:
 		return u.proofAction(id)
+	case id >= psShoot110 && id <= shootReturn110:
+		return u.shootAction110(id)
 	case id >= psMentor && id <= psGenre:
 		return u.mentorAction(id)
 	case id == psDailyToggle:
@@ -751,6 +762,23 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case 0x14:
 			return 1
+		case 0x133, 0x138:
+			if u.tab == psShoot110 {
+				for id := uintptr(shootField110); id <= shootText110; id++ {
+					if u.controls[id] != l {
+						continue
+					}
+					fill := uintptr(studyRaised)
+					if id == shootText110 {
+						fill = studyCard
+					}
+					gdi.NewProc("SetTextColor").Call(w, rgb(studyText))
+					gdi.NewProc("SetBkColor").Call(w, rgb(fill))
+					gdi.NewProc("SetDCBrushColor").Call(w, rgb(fill))
+					brush, _, _ := gdi.NewProc("GetStockObject").Call(18)
+					return brush
+				}
+			}
 		case 0x2b:
 			d := *(**drawItem)(unsafe.Pointer(&l))
 			if d != nil && d.Type == 4 {
@@ -765,6 +793,14 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case wmCommand:
 			code, id := w>>16, w&0xffff
 			if u.binding {
+				return 0
+			}
+			if id >= shootField110 && id <= shootText110 {
+				if id != shootText110 && code == 0x300 && u.tab == psShoot110 {
+					u.notice = ""
+					u.updateShoot110()
+					u.refresh()
+				}
 				return 0
 			}
 			if id >= psProjectTitle && id <= psProjectReview {
@@ -790,6 +826,10 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				if msg == 0x201 {
 					u.inspectClick(point{int32(int16(l)), int32(int16(l >> 16))})
 				}
+				return 0
+			}
+			if msg == 0x201 && u.tab == psShoot110 {
+				u.shootPoint110(point{int32(int16(l)), int32(int16(l >> 16))})
 				return 0
 			}
 			if u.mouse(msg, point{int32(int16(l)), int32(int16(l >> 16))}) {
