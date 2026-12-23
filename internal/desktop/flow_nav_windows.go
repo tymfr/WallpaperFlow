@@ -61,7 +61,7 @@ var navGroups = [][]navItem{
 	{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idTaste105, "偏好与推荐依据"}, {idCullHub, "摄影级选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
 	{{idPhotoStudio, "作品解析"}, {idStudy95, "摄影研究室"}, {idShoot110, "机位推演"}, {idMentor105, "摄影导师"}, {idJourney110, "随身摄影档案"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
 	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
-	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idJourney110, "随身摄影档案"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
+	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idJourney110, "随身摄影档案"}, {idMatch111, "照片匹配中心"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }
 
 func railWidth() int32 {
@@ -270,6 +270,8 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openAssets105()
 	case idShoot110:
 		return true, openShoot110()
+	case idMatch111:
+		return true, openMatch111()
 	case idJourney110:
 		return true, openJourney110()
 	case idMentor105:

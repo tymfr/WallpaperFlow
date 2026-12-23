@@ -49,7 +49,7 @@ func openJourney110() error {
 		}
 		journeyClassReady110 = true
 	}
-	h, e := centered(journeyClass110, tr("拾景 · 随身摄影档案"), 766, 593, 0x02ca0000)
+	h, e := centered(journeyClass110, tr("拾景 · 随身摄影档案"), 766, 652, 0x02ca0000)
 	if e != nil {
 		return e
 	}
@@ -58,6 +58,9 @@ func openJourney110() error {
 	themeFrame(h)
 	setWindowIcons(h)
 	albumText(h, "随身摄影档案    /    让另一台电脑认识我的照片", 24, 19, 713, true)
+	albumButton(h, 6, "照片匹配中心", 24, 587, 180)
+	albumButton(h, 7, "导出增量…", 220, 587, 154)
+	albumText(h, "使用相同密码，选择已共享的完整档案作为基线。", 388, 592, 355, false)
 	u.summary = albumText(h, "", 24, 54, 720, false)
 	albumText(h, "01     选择要导出或接收的数据", 24, 99, 712, true)
 	for i, name := range topics110 {
@@ -65,7 +68,7 @@ func openJourney110() error {
 		u.checks[i] = b
 		setTick(b, i != 5)
 	}
-	albumText(h, "勾选笔记会带走文字。仅关联内容相同的图片，不含原图、目录配置或人脸特征。", 24, 211, 726, false)
+	albumText(h, "勾选笔记会带走文字。携带相似匹配特征，不含原图、目录配置或人脸特征。", 24, 211, 726, false)
 	albumText(h, "02     冲突处理", 24, 258, 201, true)
 	u.policy = formCombo(h, 242, 255, 495, policies110, 12)
 	setSelection(u.policy, 0)
@@ -207,7 +210,10 @@ func (u *journeyUI110) action(id uintptr) error {
 		closeJourney110()
 		return nil
 	}
-	if id < 3 || id > 5 {
+	if id == 6 {
+		return openMatch111()
+	}
+	if id < 3 || id > 5 && id != 7 {
 		return nil
 	}
 	if id == 5 && travelSync110.Path != "" {
@@ -243,6 +249,9 @@ func (u *journeyUI110) action(id uintptr) error {
 	if id == 5 {
 		return u.beginSync(scope, pass)
 	}
+	if id == 7 {
+		return u.exportDelta111(scope, pass)
+	}
 	kind := "backup"
 	if id == 4 {
 		kind = "restore"
@@ -266,7 +275,7 @@ func (u *journeyUI110) action(id uintptr) error {
 		if e = exportOffline(path, pass, a); e != nil {
 			return e
 		}
-		setText(u.status, "已导出加密档案 · "+path)
+		setText(u.status, fmt.Sprintf("已导出加密档案 %.12s · %s", a.Digest, path))
 		return nil
 	}
 	a, e := importOffline(path, pass)
@@ -274,6 +283,10 @@ func (u *journeyUI110) action(id uintptr) error {
 		return e
 	}
 	policy := selected(u.policy)
+	if j := a.Payload.Journey; j != nil && j.Base111 != "" && policy == 2 {
+		return errors.New("增量包只能智能合并，请选择前两种冲突处理方式。")
+	}
+	sourceID := a.Digest
 	a, e = chooseJourney110(a, scope, policy)
 	if e != nil {
 		return e
@@ -289,6 +302,11 @@ func (u *journeyUI110) action(id uintptr) error {
 	}
 	matched, waiting, conflicts := matchPreview110(a.Payload.Journey)
 	prompt := fmt.Sprintf("导入预览   /   %s\r\n\r\n%s\r\n\r\n同名档案评分冲突 %d，笔记 %d，器材 %d\r\n收藏、排除与笔记已匹配 %d 张，待匹配 %d 张，标记冲突 %d 张。\r\n\r\n将先备份本机配置。确认后重启生效，不会替换目录和权限。", policies110[policy], preview110(a.Payload), stats.ratings, stats.notes, stats.gear, matched, waiting, conflicts+stats.marks)
+	if id := a.Payload.Journey.Base111; id != "" {
+		prompt = fmt.Sprintf("增量合并  ·  请确认已导入基线 %.12s。未包含的记录不变，删除不同步。\r\n\r\n%s", id, prompt)
+	} else {
+		prompt = fmt.Sprintf("档案编号 %.12s\r\n%s", sourceID, prompt)
+	}
 	if !albumConfirm(u.h, prompt) || !u.active() || product.saving != nil {
 		return nil
 	}

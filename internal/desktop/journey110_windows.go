@@ -32,6 +32,9 @@ const (
 )
 
 type journey110 struct {
+	Prints   map[string]print111 `json:",omitempty"`
+	Base111  string              `json:",omitempty"`
+	DNA111   bool                `json:",omitempty"`
 	Scope    uint
 	Policy   int
 	Gate     scoreGate
@@ -54,7 +57,7 @@ func tastePart110(d archivePayload) archivePayload {
 }
 func validJourney110(d archivePayload) bool {
 	j := d.Journey
-	if d.Version != portable110 || j == nil || j.Scope == 0 || j.Scope&^shareAll110 != 0 || j.Policy < 0 || j.Policy > 2 || len(d.Notes) != 0 {
+	if d.Version != portable110 || j == nil || (j.Base111 != "" && (!validHash110(j.Base111) || j.Policy == 2)) || !validPrints111(j.Prints) || j.Scope == 0 || j.Scope&^shareAll110 != 0 || j.Policy < 0 || j.Policy > 2 || len(d.Notes) != 0 {
 		return false
 	}
 	if j.Scope&shareTaste110 != 0 {
@@ -161,6 +164,7 @@ func collectJourney110(scope uint) (archiveEnvelope, int, error) {
 			j.Lessons[k] = v
 		}
 	}
+	j.Prints = exportPrints111(d)
 	a, e := archiveSeal(d)
 	return a, omitted, e
 }
@@ -202,6 +206,7 @@ func chooseJourney110(a archiveEnvelope, scope uint, policy int) (archiveEnvelop
 		j.Lessons = nil
 	}
 	d.Journey = &j
+	j.Prints = selectedPrints111(d)
 	return archiveSeal(d)
 }
 func readBase110(base, name string, v any) error {
@@ -257,7 +262,7 @@ func journeyFiles110(base string, d archivePayload) (map[string]json.RawMessage,
 		if j.Policy == 2 {
 			out, e = matchingTasteFiles(base, part)
 		} else {
-			out, stats.ratings, e = mergeTaste110(base, part, incoming)
+			out, stats.ratings, e = mergeDelta111(base, part, incoming, j)
 		}
 		if e != nil {
 			return nil, stats, e
@@ -301,10 +306,16 @@ func journeyFiles110(base string, d archivePayload) (map[string]json.RawMessage,
 			return nil, stats, e
 		}
 	}
-	if j.Scope&^(shareTaste110|shareGear110) != 0 {
+	if j.Scope&^(shareTaste110|shareGear110) != 0 || len(j.Prints) > 0 {
 		var p preferences
 		if e = readBase110(base, "preferences.json", &p); e != nil {
 			return nil, stats, e
+		}
+		if len(j.Prints) > 0 {
+			if p.Prints111 == nil {
+				p.Prints111 = map[string]print111{}
+			}
+			maps.Copy(p.Prints111, selectedPrints111(d))
 		}
 		if j.Scope&shareRules110 != 0 {
 			p.ScoreGate = j.Gate

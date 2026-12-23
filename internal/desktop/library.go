@@ -21,12 +21,15 @@ type learning105 struct {
 	Recent, Backup []event105
 }
 type preferences struct {
-	Bind110                                  map[string]uint8 `json:",omitempty"`
-	Learning105                              learning105      `json:",omitzero"`
-	Director105                              director105      `json:",omitzero"`
-	ScoreGate                                scoreGate        `json:",omitempty"`
-	FavoriteTimes                            map[string]int64 `json:",omitempty"`
-	Rotation                                 rotation.Config  `json:",omitempty"`
+	Prints111                                map[string]print111 `json:",omitempty"`
+	Links111                                 map[string]string   `json:",omitempty"`
+	Rejected111                              map[string]bool     `json:",omitempty"`
+	Bind110                                  map[string]uint8    `json:",omitempty"`
+	Learning105                              learning105         `json:",omitzero"`
+	Director105                              director105         `json:",omitzero"`
+	ScoreGate                                scoreGate           `json:",omitempty"`
+	FavoriteTimes                            map[string]int64    `json:",omitempty"`
+	Rotation                                 rotation.Config     `json:",omitempty"`
 	Favorites, Excluded                      []string
 	FavoritesOnly, Recommend, Adaptive, Fade bool
 	Fit                                      string

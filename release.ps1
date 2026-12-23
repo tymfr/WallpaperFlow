@@ -55,7 +55,7 @@ try {
  $docs=@(
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
-  'guide-110.md','plan-110.md','guide-105.md','plan-105.md','people-95.md','study-95.md','desktop-95.md','gallery-95.md','assistant-95.md','assets-95.md',
+  'guide-111.md','plan-111.md','guide-110.md','plan-110.md','guide-105.md','plan-105.md','people-95.md','study-95.md','desktop-95.md','gallery-95.md','assistant-95.md','assets-95.md',
   'people-85.md','scores-85.md','desktop-85.md','photo-85.md',
   'scores-77.md','people-76.md','gallery-76.md','appearance-76.md','intelligence-76.md','photo-76.md',
   'experience-66.md','picks-64.md','semantic-66.md','pro-66.png','simple-66.png','deck-66.png','curated-66.png',

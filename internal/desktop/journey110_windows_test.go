@@ -266,7 +266,7 @@ func TestJourney110Native(t *testing.T) {
 		old := mainWindow
 		mainWindow = u.h
 		defer func() { mainWindow = old }()
-		capturePlayer(t, dest, 766, 593)
+		capturePlayer(t, dest, 766, 652)
 	}
 	setTick(u.checks[5], true)
 	if u.scope() != shareAll110 {

@@ -89,6 +89,8 @@ func productPrivate() {
 	clearGallery95()
 	closeReport105()
 	closeJourney110()
+	closeMatch111()
+	closeRemap111()
 	closeShoot110()
 	closeAssistant95()
 	for _, h := range []uintptr{dirUI105.h, profile95.h, inbox95.h, assetsWindow95()} {
