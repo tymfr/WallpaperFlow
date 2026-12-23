@@ -38,6 +38,7 @@ const (
 	coWeights
 	coProjector
 	coModelClear
+	coPortrait13
 	coFields
 )
 
@@ -63,6 +64,7 @@ func loadCoachGear() (coachGear, error) {
 }
 
 type coachUI struct {
+	portrait13 <-chan string
 	reviewWindow
 	path, digest                    string
 	ex                              photolab.EXIF
@@ -173,8 +175,9 @@ func (u *coachUI) setup(h uintptr, page int) {
 	u.simList = combo(1, coWhich, 50, 130, 404)
 	button(1, coRestore, "按参考图重算", 296, 483, 158)
 	button(1, coReset, "还原布光", 762, 483, 126)
-	button(2, coSuggest, "构图为什么好看？", 42, 333, 265)
-	button(2, coCloseup, "怎么拍出背景虚化？", 42, 381, 265)
+	button(2, coSuggest, "这张照片怎么改？", 42, 333, 265)
+	button(2, coCloseup, "怎么拍出背景虚化？", 42, 379, 265)
+	button(2, coPortrait13, "人脸受光如何？", 42, 471, 265)
 	button(2, coGlow, "光线和调色怎么处理？", 42, 429, 265)
 	u.question = formControl(h, "EDIT", "", 0x810080, 364, 399, 526, 32, coQuestion)
 	u.controls[u.question] = 2
@@ -349,7 +352,7 @@ func (u *coachUI) action(id uintptr) error {
 		u.suggest()
 	case coReset:
 		u.resetLight()
-	case coAsk, coSuggest, coCloseup, coGlow:
+	case coAsk, coSuggest, coCloseup, coGlow, coPortrait13:
 		if u.cancel != nil {
 			return errors.New("请先取消本机模型推理")
 		}
@@ -360,12 +363,30 @@ func (u *coachUI) action(id uintptr) error {
 		if q == "" {
 			return errors.New("请输入问题或选用左侧示例")
 		}
+		u.portrait13 = nil
+		if strings.Contains(q, "人脸") || strings.Contains(q, "眼线") || strings.Contains(q, "面部受光") {
+			if !u.currentFile() {
+				return errors.New("请选择已完成分析的照片。")
+			}
+			u.portrait13 = studyPortrait(u.path, u.digest)
+			u.answer("正在本机检查最大脸部的眼线和受光，不保存人脸信息。")
+			return nil
+		}
+		if strings.Contains(q, "怎么改") || strings.Contains(q, "改进") || strings.Contains(q, "哪里需要") {
+			if !u.currentFile() {
+				return errors.New("请选择已完成分析的照片。")
+			}
+			a := review13(u.vision)
+			u.answer("本地画面分析 · 请对照原片\r\n\r\n" + strings.Join(a[:], "\r\n\r\n"))
+			return nil
+		}
 		s, _, e := u.simulation()
 		if e != nil {
 			return e
 		}
 		u.answer("离线解答 · " + u.kit().Camera + "\n\n" + photolab.Answer(q, u.ex, u.vision, u.kit(), s))
 	case coModelAsk:
+		u.portrait13 = nil
 		return u.askModel(editText(u.question))
 	case coModelClear:
 		u.model = coachModel{}
@@ -434,6 +455,7 @@ func (u *coachUI) followShot() bool {
 		close(u.thumbs.stop)
 		<-u.thumbs.done
 		u.thumbs = newGalleryThumbs()
+		u.portrait13 = nil
 		u.path, u.digest = target, digest
 		u.ex = photolab.EXIF{}
 		u.vision = photolab.Vision{}
@@ -467,6 +489,11 @@ func (u *coachUI) tickModel() {
 		return
 	}
 	select {
+	case msg := <-u.portrait13:
+		u.portrait13 = nil
+		if u.currentFile() {
+			u.answer("本机人像分析 · 最大脸部\r\n\r\n" + msg + "\r\n\r\n亮度差受肤色和背景影响，不能确定真实灯位。")
+		}
 	case r := <-u.done:
 		u.done = nil
 		u.cancel = nil

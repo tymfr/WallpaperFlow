@@ -59,7 +59,7 @@ var navGroups = [][]navItem{
 	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
 	{{idLibrary, "我的图库"}, {idInbox95, "新片收件箱"}, {idSeries105, "摄影系列"}, {idAssets95, "数字资产中心"}, {idAsset105, "版本比较与关键词"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
 	{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idTaste105, "偏好与推荐依据"}, {idCullHub, "摄影级选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "作品解析"}, {idStudy95, "摄影研究室"}, {idShoot110, "机位推演"}, {idMentor105, "摄影导师"}, {idJourney110, "随身摄影档案"}, {idPhoto85, "双图点评"}, {psInspire, "摄影灵感库"}, {psGrowth, "摄影成长报告"}, {idPhotoMentor, "我也想拍"}, {idPhotoGrid, "构图实验室"}, {idPhotoLight, "光影分析"}, {idPhotoData, "拍摄信息"}, {idPhotoProfile, "我的摄影审美"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "拍摄模拟"}, {idPhotoChat, "摄影问答"}, {idPhotoDaily, "每日摄影一课"}, {idPhotoNotes, "练习与笔记"}, {idPhotoDiff, "作品对比"}, {idPhotoPlan, "学习计划"}},
+	{{idPhotoStudio, "看图"}, {psInspire, "灵感"}, {idCullHub, "选片"}, {idPhotoMentor, "拍摄"}, {psGrowth, "我的"}},
 	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
 	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idJourney110, "随身摄影档案"}, {idMatch111, "照片匹配中心"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
 }

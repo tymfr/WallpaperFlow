@@ -43,10 +43,17 @@ func (u *cullStudio) compose(dc uintptr) {
 	text := fmt.Sprintf("%d 张 · %d 组 · 建议 %d · 已留 %d", len(u.set.shots), len(u.set.groups), len(u.suggested), u.kept)
 	studyLineText(dc, 20, 57, 333, text, studyMint)
 
-	studyLineText(dc, 772, 57, 961, "相对权重    0 – 100", studyGold)
 	box(dc, rect{758, 89, 962, 512}, studyCard, studyLine, 14)
-	studyHdr(dc, 772, 96, 874, "评价依据")
-	studyLineText(dc, 772, 123, 949, "维度              分数      权重", studyDim)
+	if u.advanced {
+		studyHdr(dc, 772, 96, 874, "评价依据")
+		studyLineText(dc, 772, 123, 949, "维度              分数      权重", studyDim)
+	} else {
+		studyHdr(dc, 772, 96, 953, "本次选片")
+		for i, t := range u.summary13 {
+			studyLineText(dc, 772, 138+int32(31*i), 955, t, studyText)
+		}
+		studioWrap(dc, rect{772, 315, 949, 424}, "P 保留   X 淘汰   U 待定\n1–5 星   0 清星\n空格看原图   C 切对比\nCtrl+Z 撤销", studyDim)
+	}
 	var parts [7]int
 	for i := range parts {
 		parts[i] = -1
@@ -84,7 +91,10 @@ func (u *cullStudio) compose(dc uintptr) {
 		if stars := u.book.Stars[info.key]; stars > 0 {
 			title += fmt.Sprintf("  %d★", stars)
 		}
-		if u.suggested[idx] {
+		if info.raw13 != "" {
+			title += "  RAW"
+		}
+		if u.advanced && u.suggested[idx] {
 			title += "  ★ 推荐"
 		}
 		if info.duplicate {
@@ -100,19 +110,29 @@ func (u *cullStudio) compose(dc uintptr) {
 		if active {
 			fg = studyMint
 			parts = u.parts95(idx)
-			studyLineText(dc, 772, 440, 950, info.source, studyDim)
+			if u.advanced {
+				studyLineText(dc, 772, 440, 950, info.source, studyDim)
+			} else {
+				studyLineText(dc, 772, 440, 950, info.focal13, studyMint)
+			}
 			studyLineText(dc, 772, 467, 950, info.notes, studyGold)
 			studyLineText(dc, 767, 531, 963, fmt.Sprintf("%d / %d  ·  %d × %d", u.pos+1, len(u.order), info.width, info.height), studyText)
 		}
-		studyLineText(dc, b.Left+10, b.Bottom-28, b.Right-12, cullPoints(u.weights95().Score(u.parts95(idx)))+" 分    "+filepath.Base(s.Path), fg)
-	}
-	for i, name := range cullFields {
-		if i == 4 {
-			name = u.purposeField()
+		name := filepath.Base(s.Path)
+		if u.advanced {
+			name = cullPoints(u.weights95().Score(u.parts95(idx))) + " 分   " + name
 		}
-		y := int32(151 + 34*i)
-		studyLineText(dc, 772, y, 854, name, studyText)
-		studyLineText(dc, 857, y, 897, cullPoints(parts[i]), studyMint)
+		studyLineText(dc, b.Left+10, b.Bottom-28, b.Right-12, name, fg)
+	}
+	if u.advanced {
+		for i, name := range cullFields {
+			if i == 4 {
+				name = u.purposeField()
+			}
+			y := int32(151 + 34*i)
+			studyLineText(dc, 772, y, 854, name, studyText)
+			studyLineText(dc, 857, y, 897, cullPoints(parts[i]), studyMint)
+		}
 	}
 	if len(u.order) == 0 {
 		text := "没有符合当前筛选的作品"

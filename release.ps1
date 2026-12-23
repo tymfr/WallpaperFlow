@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增跨电脑审美与评分规则迁移、档案合并、机位推演与离线拍摄指导卡。'
+ [string]$Notes='摄影工作台、情绪板、RAW 配对与 XMP 星级导出、本地人像问答和拍摄卡。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

@@ -30,7 +30,7 @@ func (u *coachUI) paint(dc uintptr) {
 		u.reference(dc, 329)
 		studioCard(dc, rect{338, 73, 918, 536}, "问摄影教练")
 		label(dc, rect{550, 89, 891, 124}, u.kit().Camera+"  ·  "+u.kit().Lens, smallFont, teal, 2|0x8000)
-		label(dc, rect{44, 479, 301, 514}, "点击问题，立即离线解答", smallFont, muted, 1)
+
 	case 3:
 		u.paintModels(dc)
 	}

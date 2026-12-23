@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"13.0.0", []string{"摄影工作台整合灵感、选片、看图、拍摄和个人复盘。", "选片支持同名 RAW 配对和 XMP 星级导出。", "情绪板支持跨计划查找相似构图、光线和色调，问答支持本机人像分析。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"11.1.0", []string{"在照片匹配中心复核缩放、压缩后的候选，确认后继承评分。", "目录映射与修复支持先预览再应用。", "随身档案可导出相对完整档案的加密增量。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"11.0.0", []string{"随身摄影档案支持跨电脑合并评分、规则与摄影笔记。", "机位推演支持手动标线、俯视和侧视图。", "保存复拍指导或导出离线拍摄卡。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"10.5.0", []string{"人物参考体检、偏好记录与动态搜索相册。", "支持工作空间、九图选片、版本比较与摄影导师。", "桌面导演支持分时段排序与未展示回看。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -120,9 +121,12 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
-		"在照片匹配中心复核缩放、压缩后的候选，确认后继承评分。": "Review resized or compressed copies before transferring ratings.",
-		"目录映射与修复支持先预览再应用。":            "Preview folder changes before repairing references.",
-		"随身档案可导出相对完整档案的加密增量。":         "Export encrypted profile changes from a shared baseline.",
+		"摄影工作台整合灵感、选片、看图、拍摄和个人复盘。":         "Find references, cull, review and plan shoots in one workspace.",
+		"选片支持同名 RAW 配对和 XMP 星级导出。":         "Pair JPEGs with RAW files and export ratings to new XMP sidecars.",
+		"情绪板支持跨计划查找相似构图、光线和色调，问答支持本机人像分析。": "Find similar references across moodboards and check portrait lighting locally.",
+		"在照片匹配中心复核缩放、压缩后的候选，确认后继承评分。":      "Review resized or compressed copies before transferring ratings.",
+		"目录映射与修复支持先预览再应用。":                 "Preview folder changes before repairing references.",
+		"随身档案可导出相对完整档案的加密增量。":              "Export encrypted profile changes from a shared baseline.",
 		"照片匹配中心":  "Photo matching",
 		"目录映射与修复": "Repair folders",
 		"导出增量…":   "Export changes…",

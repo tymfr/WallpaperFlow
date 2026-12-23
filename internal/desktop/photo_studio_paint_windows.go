@@ -109,7 +109,7 @@ func studyMeta(r photoRecord) string {
 }
 func (u *studyUI) compose(dc uintptr) {
 	label(dc, rect{19, 13, 55, 54}, "\ue722", desk.symbol, studyMint, 1)
-	label(dc, rect{61, 9, 199, 56}, tr("摄影研习室"), desk.title, studyText, 0x8000)
+	label(dc, rect{61, 9, 199, 56}, tr("摄影工作台"), desk.title, studyText, 0x8000)
 	box(dc, rect{20, 565, 940, 566}, studyLine, studyLine, 0)
 	left := u.notice
 	color := uintptr(studyGold)
@@ -136,6 +136,10 @@ func (u *studyUI) compose(dc uintptr) {
 		}
 	}
 	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	if u.tab == workBoard {
+		u.paintBoard13(dc)
+		return
+	}
 	if u.tab == psShoot110 {
 		u.paintShoot110(dc)
 		return
@@ -166,6 +170,10 @@ func (u *studyUI) compose(dc uintptr) {
 	}
 	if u.tab == idPhotoDiff {
 		u.paintPair(dc)
+		return
+	}
+	if u.tab == idPhotoStudio {
+		u.paintReview13(dc)
 		return
 	}
 	box(dc, rect{610, 112, 940, 509}, studyCard, studyLine, 16)
@@ -208,19 +216,6 @@ func (u *studyUI) compose(dc uintptr) {
 	}
 	studyLineText(dc, 23, 474, 591, meta, studyMint)
 	switch u.tab {
-	case idPhotoStudio:
-		studySide(dc, 127, "画面推测   /   构图与视觉重心", studyMint)
-		label(dc, rect{632, 154, 920, 192}, v.Composition, desk.title, studyText, 0x8000)
-		studySide(dc, 195, fmt.Sprintf("%s   ·   %s   ·   留白 %.0f%%", v.Light, v.Tone, 100*v.Space), studyGold)
-		if len(v.Insights) > 0 {
-			studyWrap(dc, 228, 294, v.Insights[u.insight%len(v.Insights)])
-		}
-		box(dc, rect{632, 300, 920, 301}, studyLine, studyLine, 0)
-		studySide(dc, 310, "复拍建议", studyMint)
-		studyWrap(dc, 339, 444, photolab.Explain(r.EXIF, v))
-		if len(v.Insights) > 0 {
-			studySide(dc, 455, fmt.Sprintf("观察  %02d  /  %02d", u.insight+1, len(v.Insights)), studyDim)
-		}
 	case idPhotoGrid:
 		studyHdr(dc, 632, 121, 920, "叠加图层")
 		label(dc, rect{677, 280, 786, 314}, fmt.Sprintf("图层强度 %d%%", u.opacity), smallFont, studyDim, 1)

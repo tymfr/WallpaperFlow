@@ -260,5 +260,5 @@ func (u *studyUI) paintInspire(dc uintptr) {
 	for i, s := range inspirationLabels {
 		studyLineText(dc, 329, 171+int32(i*41), 432, s, studyDim)
 	}
-	studyLineText(dc, 595, 122, 930, "先选照片，再关联到计划。编辑内容自动保存。", studyGold)
+	studyLineText(dc, 595, 122, 812, "关联参考图后查看情绪板", studyGold)
 }

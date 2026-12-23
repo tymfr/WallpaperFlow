@@ -121,6 +121,15 @@ func TestPhotoCoachNativeOffscreen(t *testing.T) {
 	if pending.Err() == nil || u.path != path || u.ex.Camera != "CameraBeta" || editText(u.question) != "" || strings.Contains(editText(u.result), "obsolete") {
 		t.Fatal("photo change did not invalidate old request")
 	}
+	cmd(coQA)
+	cmd(coSuggest)
+	if !strings.Contains(editText(u.result), "检查") && !strings.Contains(editText(u.result), "高光") {
+		t.Fatal("missing local review", editText(u.result))
+	}
+	cmd(coPortrait13)
+	if u.portrait13 == nil {
+		t.Fatal("portrait request was not started")
+	}
 	photoStudio.shot.path = ""
 	if u.currentFile() {
 		t.Fatal("old thumbnail accepted after room advanced")

@@ -191,7 +191,7 @@ func (u *coachUI) askModel(q string) error {
 	if err != nil {
 		return err
 	}
-	prompt := "作为摄影老师用中文回答，区分画面观察、推测和练习建议。不要臆测相机型号、拍摄参数或人物身份。照片记录（空白表示未知） " + u.ex.Summary() + "。" + u.simContext() + "。问题 " + q
+	prompt := "用简洁中文直接回答摄影师的问题，最多三条。每条按「画面位置、可见依据、可以尝试的操作」组织。明确区分文件记录、画面推测和建议。看不清的细节说明无法判断，不给审美总分。不要臆测相机型号、拍摄参数或人物身份。照片记录（空白表示未知） " + u.ex.Summary() + "。" + u.simContext() + "。问题 " + q
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	u.cancel = cancel
 	done := make(chan string, 1)

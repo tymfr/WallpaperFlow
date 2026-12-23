@@ -145,6 +145,16 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		}
 	}
 	capture("01-analysis")
+	if u.layers != 0 || len(navGroups[4]) != 5 {
+		t.Fatal("workbench defaults")
+	}
+	cmd(psInsight)
+	cmd(workGrid)
+	if u.tab != idPhotoGrid || u.crop.mode != 4 {
+		t.Fatal("crop preview")
+	}
+	cmd(psReset)
+	cmd(idPhotoStudio)
 	cmd(psInspire)
 	setText(u.controls[psProjectTitle], "自动测试计划")
 	setText(u.controls[psProjectPose], "动作示例")
@@ -157,6 +167,24 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	wait(&u.shot)
 	cmd(psProjectMy)
 	capture("17-inspiration")
+	cmd(workBoard)
+	if u.tab != workBoard || len(u.board.shots) != 1 {
+		t.Fatal("board reference filter", u.notice)
+	}
+	waitPhotoLibrary(t, func() bool { u.tick(); return u.board.images[0] != nil })
+	if len(u.board.images[0].px) == 0 {
+		t.Fatal("empty board preview")
+	}
+	capture("21-board")
+	cmd(workNext)
+	if u.board.start != 0 {
+		t.Fatal("board overflow")
+	}
+	cmd(workSimilar)
+	if !u.board.similar {
+		t.Fatal("similar mode")
+	}
+	cmd(psInspire)
 	loaded, readErr := readStudies()
 	if readErr != nil || len(loaded.Projects) != 1 || loaded.Projects[0].Fields[3] != "动作示例" || len(loaded.Projects[0].Shots) != 2 || !loaded.Projects[0].Shots[1].Own {
 		t.Fatal("project didn't persist", readErr)

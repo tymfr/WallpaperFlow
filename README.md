@@ -1,10 +1,22 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 11.1.0 · 跨设备照片匹配中心**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
+**Windows x64 13.0.0 · 摄影工作台（本地开发版）**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
-[11.1.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/WallpaperFlow-11.1.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v11.1.0)
+[旧版 11.1.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/WallpaperFlow-11.1.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v11.1.0)
 
 Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。安装包没有 Windows 代码签名。下载后可用[清单签名](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/SHA256SUMS.txt.sig)和[核验步骤](docs/release.md)验证文件。可选 AI 模型需另行获取。
+
+## 13.0 摄影工作台
+
+从主界面进入「摄影」，或在图库预览时按 P。先选一张照片，再按任务切换。原有模拟、导师、月度复盘、学习计划等功能集中在「更多工具」。
+
+- **看图**　点「定位重心」查看估计位置，再点一次关闭。查看明暗占比，用「预览裁剪」尝试 4:5。构图图层默认关闭。裁剪只做预览。
+- **灵感**　新建计划并命名，添加参考图或自己的作品。情绪板每页显示六张参考图，点击放大。「跨计划找相似」按相同构图、光线和色调的项数排序，排除当前照片和自己的作品。
+- **选片**　扫描目录后按 C 切换对比数量，空格切换 100%，P 保留，X 淘汰，U 待定，1–5 打星，0 清星。右侧按本次扫描的文件数统计常用焦距和保留率。按「评分设置」查看分数和权重。
+- **导出 XMP**　同目录同名的 JPG/JPEG 与单个 RAW 配对。确认后为全部已打星、未淘汰的配对新建同名 .xmp，包含筛选外的照片。重复配对和已有旁车文件会跳过。不会同步更新或删除旧星级。RAW 通过 JPEG 预览，不直接解码 RAW。使用其他软件读取前先核对其现有调整和元数据设置。
+- **拍摄**　进入机位推演，按现场尺寸标定后导出离线拍摄卡。布光图是可尝试的示例，实际位置需现场确认。
+- **我的**　对照收藏、参考图和自己的作品，进入器材统计查看焦距、镜头和机身分布。收藏及高分占比与选片保留率分开统计。
+- **问这张照片**　离线解答使用当前照片的测量结果。「人脸受光如何」按需调用本机 YuNet 模型，分析最大脸部的眼线及亮度差。自由问答可另行配置可信的本机视觉语言模型，按次确认。模型不可用时仍可查看基础分析。
 
 [快速构建](#快速构建) · [使用说明](#安装和首次使用) · [测试指南](TESTING.md) · [开源许可](LICENSE.md)
 

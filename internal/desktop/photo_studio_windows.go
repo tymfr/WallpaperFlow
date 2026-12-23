@@ -66,7 +66,6 @@ const (
 	studyTick  = 14302
 )
 
-var studyTabs = []string{"作品解析", "构图实验室", "光影与色彩", "拍摄信息", "我的摄影审美", "练习与笔记", "作品对比", "学习计划"}
 var studyLayers = []string{"三分线", "黄金分割", "重心热图", "主体轮廓", "色彩区域", "明暗分布", "空间层次", "引导线", "亮区方向"}
 var studyModes = []string{"原始画幅", "三分取景", "居中取景", "电影 2.39:1", "人像 4:5", "桌面裁剪"}
 var photoStudioRegistered bool
@@ -80,6 +79,7 @@ type studyShot struct {
 	pending <-chan *studyImage
 }
 type studyUI struct {
+	board                   board13
 	shoot                   shootPanel110
 	inspect                 *studyInspection
 	inspiration             inspirationPanel
@@ -153,7 +153,7 @@ func openPhotoStudio(path string, action uintptr) error {
 		if err != nil {
 			return errors.New("无法读取摄影笔记，原文件已保留。")
 		}
-		h, err := centered(studyClass, tr("拾景 · 摄影研习室"), studyW, studyH, 0x02ca0000)
+		h, err := centered(studyClass, tr("拾景 · 摄影工作台"), studyW, studyH, 0x02ca0000)
 		if err != nil {
 			return err
 		}
@@ -180,7 +180,7 @@ func openPhotoStudio(path string, action uintptr) error {
 	return nil
 }
 func setupStudy(h uintptr, book studyBook) *studyUI {
-	u := &studyUI{h: h, book: book, controls: map[uintptr]uintptr{}, pages: map[uintptr]uintptr{}, opacity: 75, layers: photolab.LayerThirds, group: "构图"}
+	u := &studyUI{h: h, book: book, controls: map[uintptr]uintptr{}, pages: map[uintptr]uintptr{}, opacity: 75, layers: 0, group: "构图"}
 	photoStudio = u
 	setWindowIcons(h)
 	themeFrame(h)
@@ -193,7 +193,7 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 		u.pages[id] = tab
 	}
 	combo(psPick, 0, 203, 21, 218, nil)
-	btn(psMentor, 0, "我也想拍  T", 429, 16, 131)
+	btn(idPhotoChat, 0, "问这张照片", 429, 16, 131)
 	for i, title := range []string{"复拍方案", "现场与后期", "作业点评", "选择作业", "保存到笔记"} {
 		btn(psRetake+uintptr(i), psMentor, title, 30+int32(i)*113, 115, 107)
 	}
@@ -202,27 +202,35 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(psPrev, 0, "‹", 569, 16, 38)
 	btn(psNext, 0, "›", 611, 16, 38)
 	btn(psOpen, 0, "选择照片", 659, 16, 112)
-	btn(idPhotoDaily, 0, "每日一课", 861, 16, 79)
-	for i, s := range studyTabs {
-		btn(idPhotoStudio+uintptr(i), 0, s, 20+int32(i)*115, 64, 111)
+	btn(psOriginal, 0, "全屏", 787, 16, 73)
+	btn(psInspect, 0, "大图", 867, 16, 73)
+	for i, t := range []struct {
+		id    uintptr
+		title string
+	}{{psInspire, "灵感"}, {workCull, "选片"}, {idPhotoStudio, "看图"}, {psMentor, "拍摄"}, {psGrowth, "我的"}} {
+		btn(t.id, 0, t.title, 20+int32(i)*145, 64, 138)
 	}
+	combo(workTools, 0, 750, 68, 190, toolNames13())
 	u.setupProjects(btn, combo)
 	u.setupResearch95(btn)
-	btn(idPhotoGear, 0, "我的器材", 20, 523, 88)
-	btn(idPhotoSim, 0, "拍摄模拟", 113, 523, 88)
-	btn(idPhotoChat, 0, "摄影问答", 206, 523, 88)
-	btn(psLearn, 0, "加入学习清单", 299, 523, 113)
-	btn(psList, 0, "学习清单", 417, 523, 88)
-	btn(psOriginal, 0, "全屏看图", 510, 523, 88)
-	btn(psWallpaper, 0, "设为壁纸", 603, 523, 88)
-	btn(psInspect, 0, "大图解析", 696, 523, 81)
-	btn(psInspire, 0, "灵感库", 782, 523, 72)
-	btn(psGrowth, 0, "成长报告", 859, 523, 81)
+	btn(idPhotoGrid, 0, "裁剪与构图", 20, 523, 120)
+	btn(idPhotoLight, 0, "光影与色彩", 148, 523, 120)
+	btn(idPhotoData, 0, "拍摄参数", 276, 523, 120)
+	btn(idPhotoDiff, 0, "对比照片", 404, 523, 120)
+	btn(idPhotoNotes, 0, "写笔记", 532, 523, 120)
+	btn(psLearn, 0, "加入学习清单", 660, 523, 128)
+	btn(psWallpaper, 0, "设为壁纸", 796, 523, 144)
+	btn(workBoard, psInspire, "情绪板", 820, 115, 102)
+	btn(workPrev, workBoard, "上一页", 20, 114, 95)
+	btn(workNext, workBoard, "下一页", 122, 114, 95)
+	btn(workSimilar, workBoard, "相似优先", 788, 114, 150)
+	btn(workKit, psGrowth, "器材统计", 580, 415, 145)
+	btn(workGrid, idPhotoStudio, "预览裁剪", 700, 450, 106)
 	for i, s := range studyLayers {
 		btn(psLayers+uintptr(i), idPhotoGrid, s, 632+int32(i%3)*98, 158+int32(i/3)*39, 93)
 	}
 	btn(psPortrait, idPhotoLight, "人像眼线与受光", 630, 453, 290)
-	btn(psInsight, idPhotoStudio, "更多观察  ›", 790, 450, 130)
+	btn(psInsight, idPhotoStudio, "定位重心", 814, 450, 108)
 	btn(psAlphaDown, idPhotoGrid, "－", 632, 280, 45)
 	btn(psAlphaUp, idPhotoGrid, "＋", 786, 280, 45)
 	btn(psReset, idPhotoGrid, "清空图层", 838, 280, 82)
@@ -260,6 +268,7 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 		btn(psPlanStart+uintptr(i), idPhotoPlan, "练习", 503, 196+int32(i)*42, 74)
 	}
 	btn(psDailyToggle, idPhotoPlan, lessonWall.caption(), 630, 453, 290)
+	setSelection(u.controls[workTools], 0)
 	u.page(idPhotoStudio)
 	photoLibraryResume()
 	user.NewProc("SetTimer").Call(h, studyTick, 180, 0)
@@ -283,6 +292,9 @@ func (u *studyUI) page(tab uintptr) {
 	}
 	u.inspectStop()
 	u.tab = tab
+	if tab != workBoard {
+		u.board = board13{}
+	}
 	if tab == psInspire {
 		u.loadProject(u.inspiration.index)
 	}
@@ -331,6 +343,9 @@ func (u *studyUI) load(path string) {
 	u.notice = ""
 	u.waiting = 0
 	u.lesson = 0
+	if u.tab == workBoard {
+		u.page(idPhotoStudio)
+	}
 	u.shot = studyShot{path: path}
 	u.resetShoot110()
 	if u.inspect != nil {
@@ -363,7 +378,7 @@ func (u *studyUI) bindState() {
 		}
 		user.NewProc("EnableWindow").Call(u.controls[id], f)
 	}
-	for _, id := range []uintptr{psLearn, psDone, psSave, psEdit, psPortrait, psOriginal, psWallpaper, psTask, psCompare} {
+	for _, id := range []uintptr{psLearn, psDone, psSave, psEdit, psPortrait, psOriginal, psWallpaper, psTask, psCompare, workGrid, psInsight} {
 		en(id, ok)
 	}
 	for _, id := range []uintptr{psPrev, psNext} {
@@ -449,6 +464,9 @@ func (u *studyUI) tick() {
 			u.requested = 0
 		}
 		u.bindState()
+	}
+	if u.tab == workBoard && u.pollBoard13() {
+		changed = true
 	}
 	if u.inspectPoll() {
 		changed = true
@@ -548,6 +566,27 @@ func (u *studyUI) action(id uintptr) error {
 		u.waiting = 0
 	}
 	switch {
+	case id == workTools:
+		i := selected(u.controls[id])
+		setSelection(u.controls[id], 0)
+		if i > 0 && i <= len(tools13) {
+			return u.action(tools13[i-1].id)
+		}
+	case id == idMentor105:
+		return openMentor105()
+	case id == workCull:
+		return openCullingStudio()
+	case id == workKit:
+		u.group = "焦距"
+		setSelection(u.controls[psGroup], 4)
+		u.updateStats()
+		u.page(idPhotoProfile)
+	case id >= workBoard && id <= workSimilar:
+		u.boardAction13(id)
+	case id == workGrid:
+		u.crop = studyCrop{zoom: 1, mode: 4}
+		setSelection(u.controls[psCrop], 4)
+		u.page(idPhotoGrid)
 	case id >= psResearch95 && id <= psCompare95:
 		return u.researchAction95(id)
 	case id >= psInspire && id <= psProjectBack:
@@ -706,7 +745,11 @@ func (u *studyUI) action(id uintptr) error {
 			u.lighting = "本机定位中，仅分析当前图，不保存人脸信息…"
 		}
 	case id == psInsight:
-		u.insight = (u.insight + 1) % max(1, len(u.shot.rec.Vision.Insights))
+		u.insight ^= 1
+		if u.shot.rec.Vision.Confidence == 0 {
+			u.notice = "画面没有明确的视觉重心。"
+			u.insight = 0
+		}
 	case id == psCompare:
 		return u.file(true)
 	case id == psSave:
@@ -826,6 +869,10 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				if msg == 0x201 {
 					u.inspectClick(point{int32(int16(l)), int32(int16(l >> 16))})
 				}
+				return 0
+			}
+			if msg == 0x201 && u.tab == workBoard {
+				u.boardClick13(int32(int16(l)), int32(int16(l>>16)))
 				return 0
 			}
 			if msg == 0x201 && u.tab == psShoot110 {

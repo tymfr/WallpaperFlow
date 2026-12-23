@@ -36,6 +36,8 @@ const (
 	cuBatch
 	cuInspect
 	cuResearch
+	cuAdvanced
+	cuXMP
 	cuWeight
 )
 
@@ -45,6 +47,9 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
+	advanced                  bool
+	xmpDone                   chan string
+	summary13                 []string
 	undo105                   []cullEdit105
 	view                      cullPreview
 	kept, peopleMode, purpose int
@@ -130,7 +135,10 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 		u.controls[id] = formControl(h, "EDIT", strconv.Itoa(v), 0x00812001, 899, 150+int32(i)*34, 47, 25, id)
 		send(u.controls[id], 0xc5, 3, 0)
 	}
+	btn(cuAdvanced, "评分设置", 758, 51, 99)
+	btn(cuXMP, "导出 XMP", 864, 51, 98)
 	btn(cuApply, "应用权重并重排", 772, 397, 174)
+	u.showWeights13(false)
 	btn(cuGroupPrev, "上组", 18, 526, 68)
 	btn(cuPrev, "‹  上张", 91, 526, 80)
 	btn(cuNext, "下张  ›", 176, 526, 80)

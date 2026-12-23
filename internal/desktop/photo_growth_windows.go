@@ -48,7 +48,10 @@ func (g *growthSet) summary(i int) string {
 		return "—"
 	}
 	if !strong {
-		return fmt.Sprintf("样本 %d · 暂无主项", g.totals[i])
+		if g.totals[i] < 3 {
+			return fmt.Sprintf("仅 %d 张，至少需 3 张", g.totals[i])
+		}
+		return fmt.Sprintf("%d 张，偏好不明显", g.totals[i])
 	}
 	return fmt.Sprintf("%s  %d/%d", name, n, g.totals[i])
 }
@@ -138,7 +141,7 @@ func (u *studyUI) paintGrowth(dc uintptr) {
 			studyLineText(dc, x, y, x+250, g.summary(i), studyText)
 		}
 	}
-	studyLineText(dc, 25, 387, 930, "主项次数 / 该项有效样本。构图、色调、光线为估计，焦距和光圈仅取 EXIF。计划按内容去重。", studyDim)
+	studyLineText(dc, 25, 387, 930, "最常见的特征及其张数 / 有记录的张数。构图、色调、光线为估计，焦距和光圈仅取 EXIF。计划按内容去重。", studyDim)
 	studyLineText(dc, 25, 420, 930, "下一次拍摄", studyGold)
 	studioWrap(dc, rect{25, 452, 739, 511}, r.advice(), studyText)
 }

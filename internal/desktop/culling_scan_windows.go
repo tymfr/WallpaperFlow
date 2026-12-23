@@ -79,6 +79,7 @@ func (b cullBook) mark(s culling.Shot, n int) error {
 }
 
 type cullInfo struct {
+	raw13, focal13     string
 	evidence           cullEvidence
 	key, notes, source string
 	duplicate          bool
@@ -124,6 +125,13 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 	after, e := os.Stat(path)
 	if e != nil || before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) || !os.SameFile(before, after) {
 		return s, info, errLocalOnly
+	}
+	if f, err := os.Open(path); err == nil {
+		ex, _ := photolab.ReadEXIF(f)
+		f.Close()
+		if ex.Focal > 0 {
+			info.focal13 = fmt.Sprintf("%.0f mm", ex.Focal)
+		}
 	}
 	info.width, info.height = w, h
 	info.key = cullMarkKey(s)
@@ -187,6 +195,8 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 	}
 	defer gdip.NewProc("GdiplusShutdown").Call(token)
 	seen := map[string]bool{}
+	pairs := make(map[string]string)
+	jpegs := map[string]int{}
 	out.err = filepath.WalkDir(root, func(path string, d fs.DirEntry, e error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -204,8 +214,15 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 			}
 			return nil
 		}
+		if d.Type().IsRegular() && rawFile13(path) && cullAllowed(path) {
+			recordRaw13(pairs, path)
+			return nil
+		}
 		if !d.Type().IsRegular() || !photoFile(path) {
 			return nil
+		}
+		if jpeg13(path) {
+			jpegs[stem13(path)]++
 		}
 		count.Add(1)
 		s, info, e := cullAnalyze(ctx, path)
@@ -223,6 +240,11 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 		return nil
 	})
 	if out.err == nil {
+		for i, s := range out.shots {
+			if jpeg13(s.Path) && jpegs[stem13(s.Path)] == 1 {
+				out.info[i].raw13 = pairs[stem13(s.Path)]
+			}
+		}
 		out.groups = culling.GroupByScene(out.shots)
 		culling.Rank(out.shots, out.groups, w)
 	}

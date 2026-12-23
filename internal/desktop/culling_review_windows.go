@@ -39,6 +39,7 @@ func (u *cullStudio) filtered() {
 			}
 		}
 	}
+	u.summary13 = keeperSummary13(u.set.info, u.book.Marks)
 	u.pos = max(0, min(u.pos, len(u.order)-1))
 	u.first = max(0, min(u.first, u.pos, len(u.order)-u.cols))
 	u.preview()
@@ -98,6 +99,9 @@ func (u *cullStudio) tick() {
 		u.rank95()
 		u.filtered()
 		u.notice = fmt.Sprintf("已读取 %d 张 · 重复副本 %d · 跳过 %d · 按画面近似度、连拍及文件内容分组", len(result.shots), result.duplicates, result.skipped)
+	case msg := <-u.xmpDone:
+		u.xmpDone = nil
+		u.notice = msg
 	case result := <-u.exporting:
 		u.exporting = nil
 		u.notice = fmt.Sprintf("导出结束 · 已复制 %d 张 · 跳过重复 %d 张 · 失败或原图变化 %d 张 · 未处理 %d 张", result.copied, result.skipped, result.failed, u.kept-result.copied-result.skipped-result.failed)
@@ -172,6 +176,10 @@ func (u *cullStudio) action(id uintptr) {
 		return
 	}
 	switch id {
+	case cuAdvanced:
+		u.showWeights13(!u.advanced)
+	case cuXMP:
+		u.exportStars13()
 	case cuPurpose:
 		u.choosePurpose()
 	case cuBatch:

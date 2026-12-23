@@ -31,7 +31,6 @@ type researchState95 struct {
 
 func openStudy95() error { return openPhotoStudio("", psResearch95) }
 func (u *studyUI) setupResearch95(btn func(uintptr, uintptr, string, int32, int32, int32)) {
-	btn(psResearch95, 0, "研究室", 780, 16, 76)
 	for i, name := range []string{"单图研究", "喜欢的作品", "本人 >90", "月度复盘", "分析喜欢的", "‹ 上月", "下月 ›", "开始练习", "双图对比"} {
 		btn(psSingle95+uintptr(i), psResearch95, name, 20+int32(i)*103, 470, 97)
 	}

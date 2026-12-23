@@ -86,6 +86,14 @@ func TestCullNativeIntegration(t *testing.T) {
 		capturePlayer(t, filepath.Join(dest, "culling.png"), cullW, cullH)
 	}
 	cmd := func(id uintptr) { send(h, wmCommand, id, 0) }
+	if u.advanced {
+		t.Fatal("weights visible by default")
+	}
+	cmd(cuAdvanced)
+	if !u.advanced {
+		t.Fatal("cannot open weights")
+	}
+	cmd(cuAdvanced)
 	setSelection(u.controls[cuPurpose], purposePhone)
 	cmd(cuPurpose | (1 << 16))
 	wait()
