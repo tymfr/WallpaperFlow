@@ -60,7 +60,9 @@ func (u *cullStudio) scan(root string) {
 	setSelection(u.controls[cuFilter], 0)
 	u.filtered()
 	u.notice = "正在扫描…"
-	go func() { ch <- cullScan(ctx, root, weights, &u.count) }()
+	first := make(chan cullSet, 1)
+	u.first15 = first
+	go func() { ch <- cullScan(ctx, root, weights, &u.count, first) }()
 }
 func (u *cullStudio) regroup() {
 	u.set.groups = u.original
@@ -88,9 +90,19 @@ func (u *cullStudio) tick() {
 	default:
 	}
 	select {
+	case partial := <-u.first15:
+		u.first15 = nil
+		u.set = partial
+		u.filtered()
+		u.notice = "预览前四张 · 等待完整分组后开始标记"
+		u.refresh()
+		return
 	case result := <-u.scanning:
+		u.first15 = nil
 		u.scanning = nil
 		if result.err != nil {
+			u.set = cullSet{}
+			u.filtered()
 			u.notice = "扫描已停止或目录不可读。"
 			break
 		}
@@ -178,6 +190,8 @@ func (u *cullStudio) action(id uintptr) {
 	switch id {
 	case cuAdvanced:
 		u.showWeights13(!u.advanced)
+	case cuImport15:
+		u.importStars15()
 	case cuXMP:
 		u.exportStars13()
 	case cuPurpose:

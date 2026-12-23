@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -139,7 +140,7 @@ func runCoachModel(ctx context.Context, m coachModel, root string, jpg []byte, p
 	if os.WriteFile(imgPath, jpg, 0600) != nil || os.WriteFile(txtPath, []byte(prompt), 0600) != nil {
 		return "", errors.New("无法写入临时预览")
 	}
-	cmd := exec.CommandContext(ctx, m.exe, "--offline", "-m", m.weights, "--mmproj", m.projector, "--image", imgPath, "-f", txtPath, "-n", "512", "-c", "4096", "-t", "4")
+	cmd := exec.CommandContext(ctx, m.exe, "--offline", "-m", m.weights, "--mmproj", m.projector, "--image", imgPath, "-f", txtPath, "-n", "512", "-c", "4096", "-t", strconv.Itoa(threads15()))
 	cmd.Dir = filepath.Dir(m.exe)
 	// Do not inherit llama.cpp overrides (RPC, prompt cache, logs, etc.).
 	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "WINDIR=" + os.Getenv("WINDIR"), "PATH=" + filepath.Join(os.Getenv("SystemRoot"), "System32"), "TEMP=" + dir, "TMP=" + dir, "LLAMA_ARG_OFFLINE=1"}
@@ -184,6 +185,7 @@ func (u *coachUI) askModel(q string) error {
 		return errors.New("请先选择照片，等待预览载入")
 	}
 	message := fmt.Sprintf("仅本次运行以下第三方程序？\n%s\n\n参考图   %s\n模型   %s\n投影   %s\n\n将提供去除元数据的预览图、曝光参数和问题。第三方程序可访问本机资源，请仅使用可信工具和模型。临时文件将在结束时清理。", m.exe, filepath.Base(source), filepath.Base(m.weights), filepath.Base(m.projector))
+	message += "\n\n" + modelStatus15(m)
 	if !albumConfirm(u.h, message) || coachView != u || u.path != source || u.digest != digest || !u.currentFile() || u.model != m || editText(u.question) != q {
 		return nil
 	}
@@ -191,7 +193,7 @@ func (u *coachUI) askModel(q string) error {
 	if err != nil {
 		return err
 	}
-	prompt := "用简洁中文直接回答摄影师的问题，最多三条。每条按「画面位置、可见依据、可以尝试的操作」组织。明确区分文件记录、画面推测和建议。看不清的细节说明无法判断，不给审美总分。不要臆测相机型号、拍摄参数或人物身份。照片记录（空白表示未知） " + u.ex.Summary() + "。" + u.simContext() + "。问题 " + q
+	prompt := "用简洁中文直接回答摄影师的问题，最多三条。每条按「画面位置、可见依据、可以尝试的操作」组织。明确区分文件记录、画面推测和建议。看不清的细节说明无法判断，不给审美总分。不要臆测相机型号、拍摄参数或人物身份。照片记录（空白表示未知） " + u.ex.Summary() + "。" + u.simContext() + "。" + evidence15(u.vision) + "。问题 " + q
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	u.cancel = cancel
 	done := make(chan string, 1)

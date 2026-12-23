@@ -79,6 +79,7 @@ type studyShot struct {
 	pending <-chan *studyImage
 }
 type studyUI struct {
+	layout                  layout15
 	board                   board13
 	shoot                   shootPanel110
 	inspect                 *studyInspection
@@ -153,7 +154,7 @@ func openPhotoStudio(path string, action uintptr) error {
 		if err != nil {
 			return errors.New("无法读取摄影笔记，原文件已保留。")
 		}
-		h, err := centered(studyClass, tr("拾景 · 摄影工作台"), studyW, studyH, 0x02ca0000)
+		h, err := centered(studyClass, tr("拾景 · 摄影工作台"), studyW, studyH, 0x02cf0000)
 		if err != nil {
 			return err
 		}
@@ -220,6 +221,16 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(idPhotoNotes, 0, "写笔记", 532, 523, 120)
 	btn(psLearn, 0, "加入学习清单", 660, 523, 128)
 	btn(psWallpaper, 0, "设为壁纸", 796, 523, 144)
+	btn(mode15, idPhotoStudio, "原片  ›", 704, 399, 216)
+	btn(prep15, psInspire, "拍摄清单", 596, 115, 205)
+	for i, t := range checklist15 {
+		btn(task15+uintptr(i), prep15, t, 556, 166+int32(i)*56, 369)
+	}
+	u.controls[query15] = formControl(h, "EDIT", "", 0x00810080, 228, 115, 292, 32, query15)
+	u.pages[query15] = workBoard
+	send(u.controls[query15], 0xc5, 100, 0)
+	send(u.controls[query15], 0x1501, 1, uintptr(unsafe.Pointer(wide("搜全部计划，如  暖色 长焦"))))
+	btn(search15, workBoard, "搜索", 526, 114, 83)
 	btn(workBoard, psInspire, "情绪板", 820, 115, 102)
 	btn(workPrev, workBoard, "上一页", 20, 114, 95)
 	btn(workNext, workBoard, "下一页", 122, 114, 95)
@@ -292,6 +303,7 @@ func (u *studyUI) page(tab uintptr) {
 	}
 	u.inspectStop()
 	u.tab = tab
+	u.layout15()
 	if tab != workBoard {
 		u.board = board13{}
 	}
@@ -346,6 +358,8 @@ func (u *studyUI) load(path string) {
 	if u.tab == workBoard {
 		u.page(idPhotoStudio)
 	}
+	u.layout = layout15{base: u.layout.base, dx: u.layout.dx, dy: u.layout.dy}
+	setText(u.controls[mode15], "原片  ›")
 	u.shot = studyShot{path: path}
 	u.resetShoot110()
 	if u.inspect != nil {
@@ -378,7 +392,7 @@ func (u *studyUI) bindState() {
 		}
 		user.NewProc("EnableWindow").Call(u.controls[id], f)
 	}
-	for _, id := range []uintptr{psLearn, psDone, psSave, psEdit, psPortrait, psOriginal, psWallpaper, psTask, psCompare, workGrid, psInsight} {
+	for _, id := range []uintptr{psLearn, psDone, psSave, psEdit, psPortrait, psOriginal, psWallpaper, psTask, psCompare, workGrid, psInsight, mode15} {
 		en(id, ok)
 	}
 	for _, id := range []uintptr{psPrev, psNext} {
@@ -450,6 +464,9 @@ func (u *studyUI) tick() {
 	}
 	was := u.shot.ready
 	changed := u.shot.poll()
+	if u.poll15() {
+		changed = true
+	}
 	if !was && u.shot.valid() {
 		entry, saved := u.book.Items[u.shot.rec.Digest]
 		u.binding = true
@@ -566,6 +583,12 @@ func (u *studyUI) action(id uintptr) error {
 		u.waiting = 0
 	}
 	switch {
+	case id == mode15:
+		u.mode15()
+	case id == prep15 || id >= task15 && id < task15+uintptr(len(checklist15)):
+		return u.prepare15(id)
+	case id == search15:
+		u.boardAction13(id)
 	case id == workTools:
 		i := selected(u.controls[id])
 		setSelection(u.controls[id], 0)
@@ -793,6 +816,18 @@ func (u *studyUI) action(id uintptr) error {
 func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := photoStudio; u != nil && u.h == h {
 		switch msg {
+		case 0x24:
+			if l != 0 && u.inspect == nil {
+				r := rect{Right: studyW, Bottom: studyH}
+				user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), 0x02cf0000, 0)
+				m := *(**[5]point)(unsafe.Pointer(&l))
+				m[3] = point{r.Right - r.Left, r.Bottom - r.Top}
+				return 0
+			}
+		case wmSize:
+			if w != 1 && u.layout.base != nil {
+				u.layout15()
+			}
 		case wmDestroy:
 			user.NewProc("KillTimer").Call(h, studyTick)
 			photoStudio = nil
@@ -870,6 +905,9 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 					u.inspectClick(point{int32(int16(l)), int32(int16(l >> 16))})
 				}
 				return 0
+			}
+			if u.tab != idPhotoStudio && msg != 0x215 {
+				l = uintptr(uint16(int32(int16(l))-u.layout.dx/2)) | uintptr(uint16(int32(int16(l>>16))-u.layout.dy/2))<<16
 			}
 			if msg == 0x201 && u.tab == workBoard {
 				u.boardClick13(int32(int16(l)), int32(int16(l>>16)))

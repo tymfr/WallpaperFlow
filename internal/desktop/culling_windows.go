@@ -38,6 +38,7 @@ const (
 	cuResearch
 	cuAdvanced
 	cuXMP
+	cuImport15
 	cuWeight
 )
 
@@ -47,6 +48,7 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
+	first15                   chan cullSet
 	advanced                  bool
 	xmpDone                   chan string
 	summary13                 []string
@@ -137,6 +139,7 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 	}
 	btn(cuAdvanced, "评分设置", 758, 51, 99)
 	btn(cuXMP, "导出 XMP", 864, 51, 98)
+	btn(cuImport15, "导入 XMP 星级", 772, 395, 174)
 	btn(cuApply, "应用权重并重排", 772, 397, 174)
 	u.showWeights13(false)
 	btn(cuGroupPrev, "上组", 18, 526, 68)

@@ -37,6 +37,9 @@ func cullFrameFor(ctx context.Context, s culling.Shot, dst renderSize, zoom int,
 	if e != nil || hex.EncodeToString([]byte(raw)) != s.Digest {
 		return
 	}
+	if rawFile13(s.Path) {
+		return rawFrame15(ctx, s.Path, dst, zoom, x, y)
+	}
 	im, e := renderOpen(s.Path, true)
 	if e != nil {
 		return

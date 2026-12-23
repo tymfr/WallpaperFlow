@@ -37,6 +37,7 @@ func (u *cullStudio) showWeights13(on bool) {
 		deskShow(u.controls[cuWeight+uintptr(i)], on)
 	}
 	deskShow(u.controls[cuApply], on)
+	deskShow(u.controls[cuImport15], !on)
 	setText(u.controls[cuAdvanced], map[bool]string{true: "收起评分", false: "评分设置"}[on])
 }
 func keeperSummary13(info []cullInfo, marks map[string]int) []string {
@@ -67,7 +68,7 @@ func keeperSummary13(info []cullInfo, marks map[string]int) []string {
 		}
 		return strings.Compare(a, b)
 	})
-	out := []string{fmt.Sprintf("RAW 配对   %d 组", raw), "焦距       保留 / 总数"}
+	out := []string{fmt.Sprintf("含 RAW   %d 组", raw), "焦距       保留 / 总数"}
 	for _, k := range keys[:min(3, len(keys))] {
 		r := rows[k]
 		out = append(out, fmt.Sprintf("%s   %d/%d  %.0f%%", k, r.kept, r.all, float64(r.kept)*100/float64(r.all)))
@@ -109,7 +110,7 @@ func exportRatings13(ctx context.Context, jobs []rating13) string {
 			break
 		}
 		s := j.shot
-		if !jpeg13(s.Path) || stem13(s.Path) != stem13(j.raw) || !cullAllowed(s.Path) || !cullAllowed(j.raw) || sensitivePending(s.Digest) {
+		if (!jpeg13(s.Path) && s.Path != j.raw) || stem13(s.Path) != stem13(j.raw) || !cullAllowed(s.Path) || !cullAllowed(j.raw) || sensitivePending(s.Digest) {
 			skip++
 			continue
 		}
@@ -136,16 +137,16 @@ func (u *cullStudio) exportStars13() {
 		}
 	}
 	if len(jobs) == 0 {
-		u.notice = "请给有同名 RAW 的 JPG 打星。淘汰项和多 RAW 同名项会跳过。"
+		u.notice = "请给 RAW 或已配对的 JPG 打星。淘汰项和多 RAW 同名项会跳过。"
 		return
 	}
-	if !albumConfirm(u.h, fmt.Sprintf("为本次扫描中 %d 个已打星的 RAW 配对在原目录新建 .xmp 旁车文件？包括筛选外，跳过淘汰项和已有 XMP，不修改原图。", len(jobs))) || cullUI != u || privateMode() || !vaultGalleryAllowed() || u.stop != nil {
+	if !albumConfirm(u.h, fmt.Sprintf("为本次扫描中 %d 个已打星的 RAW在原目录新建 .xmp 旁车文件？包括筛选外，跳过淘汰项和已有 XMP，不修改原图。", len(jobs))) || cullUI != u || privateMode() || !vaultGalleryAllowed() || u.stop != nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan string, 1)
 	u.xmpDone = ch
 	u.stop = cancel
-	u.notice = "正在校验 JPG 并导出星级…"
+	u.notice = "正在校验文件 并导出星级…"
 	go func() { ch <- exportRatings13(ctx, jobs) }()
 }

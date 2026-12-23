@@ -80,7 +80,7 @@ func (u *coachUI) paintModels(dc uintptr) {
 		}
 		label(dc, rect{223, y, 676, y + 53}, text, font, ink, 0x8000)
 	}
-	studioWrap(dc, rect{67, 375, 878, 463}, "例如支持视觉的量化小模型和同版本投影文件。内存用量取决于模型和运行库。每次调用使用 4 个 CPU 线程、4096 上下文、最多 512 个生成词元，3 分钟后自动取消。\n以 --offline 运行外部程序，使用去除拍摄信息的缩略图和问题临时文件。请确认工具、依赖和模型来源可信。", muted)
+	studioWrap(dc, rect{67, 375, 878, 463}, modelStatus15(u.model)+"\n离线运行，最多 512 个生成词元，3 分钟后自动取消。仅传入预览、测量结果、拍摄参数与问题。", muted)
 	label(dc, rect{226, 473, 881, 509}, "选择完成后回到「摄影问答」，输入问题并点击「本机模型问答」。", font, teal, 2)
 }
 func (u *coachUI) paintSim(dc uintptr) {

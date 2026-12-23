@@ -52,7 +52,7 @@ func (u *cullStudio) compose(dc uintptr) {
 		for i, t := range u.summary13 {
 			studyLineText(dc, 772, 138+int32(31*i), 955, t, studyText)
 		}
-		studioWrap(dc, rect{772, 315, 949, 424}, "P 保留   X 淘汰   U 待定\n1–5 星   0 清星\n空格看原图   C 切对比\nCtrl+Z 撤销", studyDim)
+		studioWrap(dc, rect{772, 307, 949, 393}, "P 保留   X 淘汰   U 待定\n1–5 星   0 清星\n空格看原图   C 切对比\nCtrl+Z 撤销", studyDim)
 	}
 	var parts [7]int
 	for i := range parts {
@@ -90,6 +90,9 @@ func (u *cullStudio) compose(dc uintptr) {
 		title := fmt.Sprintf("第 %d 组", u.groupIDs[u.first+i]+1)
 		if stars := u.book.Stars[info.key]; stars > 0 {
 			title += fmt.Sprintf("  %d★", stars)
+		}
+		if info.external15 > 0 && u.book.Stars[info.key] == 0 {
+			title += fmt.Sprintf("  XMP %d★", info.external15)
 		}
 		if info.raw13 != "" {
 			title += "  RAW"

@@ -236,6 +236,7 @@ func (l *photoService) makeReport() {
 	survey := preference.New(len(photoGroups), time.Now())
 	var numbers photoNumeric
 	months := map[int]photoStat{}
+	tones := months15{}
 	for _, m := range l.rows {
 		if l.ctx.Err() != nil {
 			return
@@ -260,6 +261,7 @@ func (l *photoService) makeReport() {
 				v.Liked++
 			}
 			months[month] = v
+			tones.add(month, row.Tone)
 		}
 		labels := row.labels(m, &numbers)
 		if m.score > 90 {
@@ -301,7 +303,7 @@ func (l *photoService) makeReport() {
 		}
 	}
 	for month, stats := range months {
-		out.Trend = append(out.Trend, fmt.Sprintf("%04d-%02d 入库 · 喜欢 %d / %d 张 · %.0f%%", month/100, month%100, stats.Liked, stats.Count, float64(stats.Liked)*100/float64(stats.Count)))
+		out.Trend = append(out.Trend, fmt.Sprintf("%04d-%02d 入库 · 喜欢 %d / %d 张 · %.0f%%", month/100, month%100, stats.Liked, stats.Count, float64(stats.Liked)*100/float64(stats.Count))+tones.top(month))
 	}
 	slices.Sort(out.Trend)
 	slices.Reverse(out.Trend)

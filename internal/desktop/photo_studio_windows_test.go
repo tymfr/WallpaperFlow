@@ -145,6 +145,23 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		}
 	}
 	capture("01-analysis")
+	cmd(mode15)
+	if u.layout.mode != 1 {
+		t.Fatal("warning mode")
+	}
+	capture("22-warnings")
+	cmd(mode15)
+	cmd(mode15)
+	cmd(mode15)
+	user.NewProc("SetWindowPos").Call(h, 0, 0, 0, 1340, 780, 0x16)
+	if u.layout.dx != 380 || u.layout.dy != 176 {
+		t.Fatal("resize", u.layout.dx, u.layout.dy)
+	}
+	waitPhotoLibrary(t, func() bool { u.tick(); return u.layout.hi != nil })
+	if len(u.layout.hi.px) == 0 {
+		t.Fatal("large preview missing")
+	}
+	user.NewProc("SetWindowPos").Call(h, 0, 0, 0, studyW, studyH, 0x16)
 	if u.layers != 0 || len(navGroups[4]) != 5 {
 		t.Fatal("workbench defaults")
 	}
@@ -167,6 +184,13 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	wait(&u.shot)
 	cmd(psProjectMy)
 	capture("17-inspiration")
+	cmd(prep15)
+	cmd(task15)
+	if u.tab != prep15 || u.book.Projects[0].Ready15 != 1 {
+		t.Fatal("checklist", u.notice)
+	}
+	capture("23-checklist")
+	cmd(psInspire)
 	cmd(workBoard)
 	if u.tab != workBoard || len(u.board.shots) != 1 {
 		t.Fatal("board reference filter", u.notice)
@@ -176,6 +200,16 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		t.Fatal("empty board preview")
 	}
 	capture("21-board")
+	setText(u.controls[query15], "不存在的计划")
+	cmd(search15)
+	if len(u.board.shots) != 0 {
+		t.Fatal("search")
+	}
+	setText(u.controls[query15], "自动测试")
+	cmd(search15)
+	if len(u.board.shots) != 1 {
+		t.Fatal("search match")
+	}
 	cmd(workNext)
 	if u.board.start != 0 {
 		t.Fatal("board overflow")
@@ -186,7 +220,7 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	}
 	cmd(psInspire)
 	loaded, readErr := readStudies()
-	if readErr != nil || len(loaded.Projects) != 1 || loaded.Projects[0].Fields[3] != "动作示例" || len(loaded.Projects[0].Shots) != 2 || !loaded.Projects[0].Shots[1].Own {
+	if readErr != nil || len(loaded.Projects) != 1 || loaded.Projects[0].Ready15 != 1 || loaded.Projects[0].Fields[3] != "动作示例" || len(loaded.Projects[0].Shots) != 2 || !loaded.Projects[0].Shots[1].Own {
 		t.Fatal("project didn't persist", readErr)
 	}
 	raw, readErr := os.ReadFile(dataPath(photoNotebookFile))

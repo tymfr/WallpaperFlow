@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"15.0.0", []string{"新增可缩放看图、曝光警示和无损调整预览。", "支持 RAW 内嵌预览、XMP 星级导入和拍摄清单。", "跨计划检索灵感，本机问答结合当前画面测量。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"13.0.0", []string{"摄影工作台整合灵感、选片、看图、拍摄和个人复盘。", "选片支持同名 RAW 配对和 XMP 星级导出。", "情绪板支持跨计划查找相似构图、光线和色调，问答支持本机人像分析。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"11.1.0", []string{"在照片匹配中心复核缩放、压缩后的候选，确认后继承评分。", "目录映射与修复支持先预览再应用。", "随身档案可导出相对完整档案的加密增量。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"11.0.0", []string{"随身摄影档案支持跨电脑合并评分、规则与摄影笔记。", "机位推演支持手动标线、俯视和侧视图。", "保存复拍指导或导出离线拍摄卡。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -121,6 +122,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"新增可缩放看图、曝光警示和无损调整预览。":             "Resize the viewer, inspect clipping and preview tonal adjustments.",
+		"支持 RAW 内嵌预览、XMP 星级导入和拍摄清单。":       "Review embedded RAW previews, import XMP ratings and prepare shoot checklists.",
+		"跨计划检索灵感，本机问答结合当前画面测量。":            "Search across projects and ask questions grounded in local measurements.",
 		"摄影工作台整合灵感、选片、看图、拍摄和个人复盘。":         "Find references, cull, review and plan shoots in one workspace.",
 		"选片支持同名 RAW 配对和 XMP 星级导出。":         "Pair JPEGs with RAW files and export ratings to new XMP sidecars.",
 		"情绪板支持跨计划查找相似构图、光线和色调，问答支持本机人像分析。": "Find similar references across moodboards and check portrait lighting locally.",

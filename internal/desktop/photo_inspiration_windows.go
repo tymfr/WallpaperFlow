@@ -34,8 +34,9 @@ const (
 )
 
 type inspirationProject struct {
-	Fields [8]string
-	Shots  []inspirationShot
+	Ready15 uint8 `json:",omitempty"`
+	Fields  [8]string
+	Shots   []inspirationShot
 }
 type inspirationShot struct {
 	Path, Digest, Composition, Tone, Light, Captured, Linked string
@@ -260,5 +261,5 @@ func (u *studyUI) paintInspire(dc uintptr) {
 	for i, s := range inspirationLabels {
 		studyLineText(dc, 329, 171+int32(i*41), 432, s, studyDim)
 	}
-	studyLineText(dc, 595, 122, 812, "关联参考图后查看情绪板", studyGold)
+
 }

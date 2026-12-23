@@ -12,12 +12,12 @@ import (
 )
 
 const (
-	studyNight  = 0x101922
+	studyNight  = 0x151719
 	studyWell   = 0x0b121a
-	studyCard   = 0x192632
+	studyCard   = 0x22262a
 	studyRaised = 0x233645
 	studyLine   = 0x2c4252
-	studyMint   = 0x68ead0
+	studyMint   = 0x88c9ff
 	studyGold   = 0xffcb87
 	studyText   = 0xf1f6fa
 	studyDim    = 0xb0c2d2
@@ -63,7 +63,7 @@ func (u *studyUI) paint() {
 	if dc == 0 {
 		return
 	}
-	w, h := uintptr(studyW), uintptr(studyH)
+	w, h := uintptr(studyW+u.layout.dx), uintptr(studyH+u.layout.dy)
 	if u.inspect != nil {
 		w, h = uintptr(u.inspect.width), uintptr(u.inspect.height)
 	}
@@ -84,7 +84,11 @@ func (u *studyUI) paint() {
 		if u.inspect != nil {
 			u.paintInspection(mem)
 		} else {
+			if u.tab != idPhotoStudio {
+				origin15(mem, u.layout.dx/2, u.layout.dy/2)
+			}
 			u.compose(mem)
+			origin15(mem, 0, 0)
 		}
 	}
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0xcc0020)
@@ -108,8 +112,14 @@ func studyMeta(r photoRecord) string {
 	return "原图未记录曝光参数"
 }
 func (u *studyUI) compose(dc uintptr) {
+	if u.tab == idPhotoStudio {
+		origin15(dc, u.layout.dx/2, 0)
+	}
 	label(dc, rect{19, 13, 55, 54}, "\ue722", desk.symbol, studyMint, 1)
 	label(dc, rect{61, 9, 199, 56}, tr("摄影工作台"), desk.title, studyText, 0x8000)
+	if u.tab == idPhotoStudio {
+		origin15(dc, u.layout.dx/2, u.layout.dy)
+	}
 	box(dc, rect{20, 565, 940, 566}, studyLine, studyLine, 0)
 	left := u.notice
 	color := uintptr(studyGold)
@@ -136,6 +146,10 @@ func (u *studyUI) compose(dc uintptr) {
 		}
 	}
 	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	if u.tab == prep15 {
+		u.paintPrep15(dc)
+		return
+	}
 	if u.tab == workBoard {
 		u.paintBoard13(dc)
 		return

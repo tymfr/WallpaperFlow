@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -79,6 +80,7 @@ func (b cullBook) mark(s culling.Shot, n int) error {
 }
 
 type cullInfo struct {
+	external15         int
 	raw13, focal13     string
 	evidence           cullEvidence
 	key, notes, source string
@@ -102,7 +104,7 @@ func cullAllowed(path string) bool {
 }
 
 func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInfo, err error) {
-	if !photoFile(path) || !cullAllowed(path) {
+	if (!photoFile(path) && !rawFile13(path)) || !cullAllowed(path) {
 		return s, info, errLocalOnly
 	}
 	before, e := os.Stat(path)
@@ -118,7 +120,7 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 		return s, info, errLocalOnly
 	}
 	var row catalogRow
-	thumb, w, h, e := catThumbnail(path, &row)
+	thumb, w, h, e := thumb15(ctx, path, &row)
 	if e != nil {
 		return s, info, e
 	}
@@ -181,7 +183,7 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 	return s, info, nil
 }
 
-func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic.Int64) (out cullSet) {
+func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic.Int64, early ...chan cullSet) (out cullSet) {
 	if !privacyLocalPath(root) || vaultHidden(root) {
 		out.err = errLocalOnly
 		return
@@ -197,6 +199,19 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 	seen := map[string]bool{}
 	pairs := make(map[string]string)
 	jpegs := map[string]int{}
+	var raws []string
+	usableJPEG := map[string]bool{}
+	publishFirst := func() {
+		if len(early) > 0 && len(out.shots) == 4 {
+			first := cullSet{shots: slices.Clone(out.shots), info: slices.Clone(out.info)}
+			first.groups = culling.GroupByScene(first.shots)
+			culling.Rank(first.shots, first.groups, w)
+			select {
+			case early[0] <- first:
+			default:
+			}
+		}
+	}
 	out.err = filepath.WalkDir(root, func(path string, d fs.DirEntry, e error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -215,6 +230,7 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 			return nil
 		}
 		if d.Type().IsRegular() && rawFile13(path) && cullAllowed(path) {
+			raws = append(raws, path)
 			recordRaw13(pairs, path)
 			return nil
 		}
@@ -230,6 +246,9 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 			out.skipped++
 			return ctx.Err()
 		}
+		if jpeg13(path) {
+			usableJPEG[stem13(path)] = true
+		}
 		info.duplicate = seen[s.Digest]
 		if info.duplicate {
 			out.duplicates++
@@ -237,13 +256,45 @@ func cullScan(ctx context.Context, root string, w culling.Weights, count *atomic
 		seen[s.Digest] = true
 		out.shots = append(out.shots, s)
 		out.info = append(out.info, info)
+		publishFirst()
 		return nil
 	})
 	if out.err == nil {
+		for _, path := range raws {
+			if ctx.Err() != nil {
+				out.err = ctx.Err()
+				return
+			}
+			if usableJPEG[stem13(path)] {
+				continue
+			}
+			count.Add(1)
+			s, v, e := cullAnalyze(ctx, path)
+			if e != nil {
+				out.skipped++
+				continue
+			}
+			if pairs[stem13(path)] == path {
+				v.raw13 = path
+			}
+			v.duplicate = seen[s.Digest]
+			if v.duplicate {
+				out.duplicates++
+			}
+			seen[s.Digest] = true
+			out.shots = append(out.shots, s)
+			out.info = append(out.info, v)
+			publishFirst()
+		}
 		for i, s := range out.shots {
 			if jpeg13(s.Path) && jpegs[stem13(s.Path)] == 1 {
 				out.info[i].raw13 = pairs[stem13(s.Path)]
 			}
+			if ctx.Err() != nil {
+				out.err = ctx.Err()
+				return
+			}
+			out.info[i].external15 = readStars15(out.info[i].raw13)
 		}
 		out.groups = culling.GroupByScene(out.shots)
 		culling.Rank(out.shots, out.groups, w)

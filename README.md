@@ -1,12 +1,25 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 13.0.0 · 摄影工作台（本地开发版）**　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
+**Windows x64 15.0.0 · 摄影工作台预发布版**
+
+[V15 预发布文件](https://github.com/tymfr/WallpaperFlow/releases/tag/v15.0.0) · 本次提供未签名的 MSI、便携版和 SHA-256 校验值。仅供手动安装。下方清单签名对应旧版 11.1.0。
+
+## 15.0 使用指南
+
+- **看图**　拖动窗口或最大化，照片随窗口扩大。点右侧「原片」依次查看曝光警示、明暗平衡、增强对比和原片。红色与蓝色分别标出预览亮度 ≥247 和 ≤8 的区域，不能据此判断 RAW 能否恢复细节。
+- **选片**　有同名 JPEG 时优先使用 JPEG。仅有 RAW 时从前 48 MiB 读取可解码的内嵌 JPEG，单张上限 3200 万像素。仅显示预览，不解码传感器数据，不保证机身旋转方向。独立 RAW 暂不提供眼部定位。保留项导出复制列表中的源文件，配对时只复制 JPEG。
+- **XMP**　扫描后可导入 1–5 星，仅填空，不覆盖已有评分。导出只新建同名 XMP。外部内容变化后重新扫描。建议先用副本验证自己的修图软件。
+- **灵感**　在情绪板搜索「暖色 长焦 人像」等组合。搜索范围包括各计划的文字、画面标签和实际焦距。每个关键词都需要匹配。拍摄清单会随计划保存。
+- **我的**　在器材统计中查看按入库月份汇总的色调变化。只显示有效样本至少三张且占比过半的色调。
+- **问这张照片**　离线解答结合当前图片测量。可选本机视觉语言模型仍需自行提供兼容的可信运行工具、GGUF 和视觉投影文件。模型设置显示可用内存和推理线程数，按次确认后运行。
+
+　从本机图库甄选、整理和轮换壁纸。无需账号。基础功能不依赖额外插件或模型。
 
 [旧版 11.1.0 安装包](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/WallpaperFlow-11.1.0-x64.msi) · [便携包](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/WallpaperFlow-portable.zip) · [SHA-256 校验清单](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/SHA256SUMS.txt) · [发行说明](https://github.com/tymfr/WallpaperFlow/releases/tag/v11.1.0)
 
 Windows x64 用户可下载 MSI 安装包，也可以解压便携版 ZIP 后运行 PhotoRotator.exe。安装包没有 Windows 代码签名。下载后可用[清单签名](https://github.com/tymfr/WallpaperFlow/releases/download/v11.1.0/SHA256SUMS.txt.sig)和[核验步骤](docs/release.md)验证文件。可选 AI 模型需另行获取。
 
-## 13.0 摄影工作台
+## 摄影工作台基础操作
 
 从主界面进入「摄影」，或在图库预览时按 P。先选一张照片，再按任务切换。原有模拟、导师、月度复盘、学习计划等功能集中在「更多工具」。
 

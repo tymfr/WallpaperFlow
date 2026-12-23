@@ -372,6 +372,12 @@ func (u *coachUI) action(id uintptr) error {
 			u.answer("正在本机检查最大脸部的眼线和受光，不保存人脸信息。")
 			return nil
 		}
+		if u.currentFile() {
+			if result := localAdvice15(q, u.vision); result != "" {
+				u.answer("本地分析 · 对照当前照片\r\n\r\n" + result)
+				return nil
+			}
+		}
 		if strings.Contains(q, "怎么改") || strings.Contains(q, "改进") || strings.Contains(q, "哪里需要") {
 			if !u.currentFile() {
 				return errors.New("请选择已完成分析的照片。")

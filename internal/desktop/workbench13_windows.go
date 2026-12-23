@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"photo-rotator/internal/photolab"
 	"slices"
+	"strings"
 )
 
 const (
@@ -51,8 +52,11 @@ func review13(v photolab.Vision) [3]string {
 	return [3]string{focus, light, framing}
 }
 func (u *studyUI) paintReview13(dc uintptr) {
-	b := rect{20, 112, 683, 506}
-	u.showShot(dc, &u.shot, b, false)
+	origin15(dc, 0, 0)
+	b := rect{20, 112, 683 + u.layout.dx, 506 + u.layout.dy}
+	shot := u.reviewShot15()
+	u.showShot(dc, &shot, b, false)
+	origin15(dc, u.layout.dx, u.layout.dy/2)
 	box(dc, rect{693, 112, 940, 506}, studyCard, studyLine, 14)
 	if !u.shot.valid() {
 		studyHdr(dc, 709, 135, 927, "看图")
@@ -65,8 +69,9 @@ func (u *studyUI) paintReview13(dc uintptr) {
 		studyLineText(dc, 709, y, 928, []string{"视线落在哪里", "检查明暗", "试试不同画幅"}[i], studyMint)
 		studioWrap(dc, rect{709, y + 26, 925, y + 92}, line, studyText)
 	}
-	studyLineText(dc, 709, 407, 928, studyMeta(u.shot.rec), studyGold)
-	if im := u.shot.preview; im != nil && im.size.w > 0 && v.Confidence > 0 && u.insight != 0 {
+
+	origin15(dc, 0, 0)
+	if im := shot.preview; im != nil && im.size.w > 0 && v.Confidence > 0 && u.insight != 0 {
 		_, to := renderLayout(im.size, renderSize{int(b.Right - b.Left), int(b.Bottom - b.Top)}, "fit")
 		x, y := b.Left+int32(to.x+int(v.X*float64(to.w))), b.Top+int32(to.y+int(v.Y*float64(to.h)))
 		studyOutline(dc, rect{x - 10, y - 10, x + 10, y + 10}, studyGold)
@@ -97,7 +102,13 @@ func match13(s inspirationShot, v photolab.Vision) int {
 func (u *studyUI) boardAction13(id uintptr) {
 	b := &u.board
 	switch id {
-	case workBoard, workSimilar:
+	case workBoard, workSimilar, search15:
+		q := ""
+		if id == search15 {
+			q = strings.TrimSpace(editText(u.controls[query15]))
+		} else {
+			setText(u.controls[query15], "")
+		}
 		similar := id == workSimilar && !b.similar
 		if similar && !u.shot.valid() {
 			u.notice = "请先打开一张照片。"
@@ -105,11 +116,11 @@ func (u *studyUI) boardAction13(id uintptr) {
 		}
 		*b = board13{similar: similar}
 		for i, p := range u.book.Projects {
-			if !similar && i != u.inspiration.index {
+			if id != search15 && !similar && i != u.inspiration.index {
 				continue
 			}
 			for _, s := range p.Shots {
-				if s.Own || sensitivePending(s.Digest) || !studyAllowed(s.Path) {
+				if !boardMatches15(q, p, s) || s.Own || sensitivePending(s.Digest) || !studyAllowed(s.Path) {
 					continue
 				}
 				if similar && (s.Digest == u.shot.rec.Digest || match13(s, u.shot.rec.Vision) == 0) {
@@ -164,14 +175,17 @@ func boardTile13(i int) rect {
 }
 func (u *studyUI) paintBoard13(dc uintptr) {
 	b := &u.board
-	title := fmt.Sprintf("参考图 %d 张   ·   第 %d 页   ·   点击照片查看", len(b.shots), 1+b.start/6)
+	title := ""
 	if len(b.shots) == 0 {
-		title = "暂无参考图。在灵感计划中添加参考图，或跨计划找相似。"
+		title = "没有匹配的参考图。清空搜索词再搜索，或在灵感计划中添加参考图。"
 		if b.similar {
 			title = "其他参考图中没有相同的构图、光线或色调。"
 		}
 	}
-	studyLineText(dc, 235, 120, 785, title, studyMint)
+	studyLineText(dc, 620, 120, 785, fmt.Sprintf("%d 张 · 第 %d 页", len(b.shots), 1+b.start/6), studyMint)
+	if len(b.shots) == 0 {
+		studyLineText(dc, 125, 280, 900, title, studyDim)
+	}
 	for i, s := range b.shots[b.start:min(b.start+6, len(b.shots))] {
 		r := boardTile13(i)
 		box(dc, r, studyWell, studyLine, 10)

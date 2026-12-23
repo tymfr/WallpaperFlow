@@ -3,6 +3,7 @@ package desktop
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 func (u *studyUI) refreshReport() bool {
@@ -87,9 +88,9 @@ func (u *studyUI) paintReport(dc uintptr) {
 	studyLineText(dc, 40, 473, 580, "已按内容去重   ·   仅计有记录的照片   ·   焦距为实际焦距", studyDim)
 	studySide(dc, 124, fmt.Sprintf("喜欢 %d 张    /    已分析 %d 张", u.report.Liked, u.report.Count), studyMint)
 	studyWrap(dc, 247, 317, "喜欢包括收藏及本人评分 ≥ 90 的作品。分析全库后再比较偏好，仅分析喜欢的照片会使两组分布重合。")
-	studySide(dc, 319, "按入库月份观察", studyGold)
+	studySide(dc, 319, "按入库月份 · 过半色调", studyGold)
 	for i, txt := range u.report.Trend[:min(3, len(u.report.Trend))] {
-		studySide(dc, 344+int32(i)*23, txt, studyDim)
+		studySide(dc, 344+int32(i)*23, strings.ReplaceAll(strings.ReplaceAll(txt, " 入库 · 喜欢 ", "  ♥"), " 张 · ", "  "), studyDim)
 	}
 	studySide(dc, 418, fmt.Sprintf("本行有 %d 张代表作", len(u.examples)), studyMint)
 }
