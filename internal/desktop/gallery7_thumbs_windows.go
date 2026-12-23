@@ -10,15 +10,16 @@ import (
 // A single decoder coalesces scroll bursts. It owns its GDI+ session and never
 // touches the UI state or leaves a native file handle in the cache.
 type galleryThumbs struct {
-	mu      sync.Mutex
-	cache   map[string]*image.RGBA
-	wanted  map[string]bool
-	queue   []string
-	loading string
-	dirty   bool
-	wake    chan struct{}
-	stop    chan struct{}
-	done    chan struct{}
+	mu           sync.Mutex
+	cache        map[string]*image.RGBA
+	keepPrevious bool
+	wanted       map[string]bool
+	queue        []string
+	loading      string
+	dirty        bool
+	wake         chan struct{}
+	stop         chan struct{}
+	done         chan struct{}
 }
 
 func newGalleryThumbs() *galleryThumbs {
@@ -75,6 +76,7 @@ func (t *galleryThumbs) run() {
 func (t *galleryThumbs) update(paths []string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	previous := t.wanted
 	t.wanted = make(map[string]bool, len(paths))
 	t.queue = nil
 	for _, p := range paths {
@@ -86,10 +88,11 @@ func (t *galleryThumbs) update(paths []string) bool {
 			t.queue = append(t.queue, p)
 		}
 	}
-	// Retain a small back-scroll buffer. Large windows only keep what they show.
+	// Paged views can retain one previous page so reversing a scroll doesn't
+	// replace every card with a placeholder. Never retain older pages as well.
 	if len(t.cache) > max(64, len(t.wanted)) {
 		for p := range t.cache {
-			if !t.wanted[p] {
+			if !t.wanted[p] && !(t.keepPrevious && previous[p]) {
 				delete(t.cache, p)
 			}
 		}

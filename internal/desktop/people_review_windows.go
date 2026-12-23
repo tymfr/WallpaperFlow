@@ -31,6 +31,7 @@ func (u *peopleUI) reference(m personMember) (int, bool) {
 }
 
 func (u *peopleUI) searchAlbums(focus string) {
+	u.cancelSearch()
 	u.query = strings.ToLower(strings.TrimSpace(editText(u.search)))
 	u.albums = nil
 	for name := range u.counts {
@@ -63,7 +64,7 @@ func (u *peopleUI) searchAlbums(focus string) {
 			n++
 		}
 	}
-	setText(u.buttons[pmReview], fmt.Sprintf(iqText("待确认 %d", "Check %d"), n))
+	u.caption(pmReview, fmt.Sprintf(iqText("待确认 %d", "Check %d"), n))
 	labels := []string{fmt.Sprintf(iqText("人物总览    %d", "People    %d"), len(u.albums)), fmt.Sprintf(iqText("待确认    %d", "Review    %d"), n)}
 	// Keep native ComboBox updates bounded. Additional covers remain in the grid.
 	for _, s := range u.albums[:min(len(u.albums), 512)] {
@@ -117,11 +118,11 @@ func (u *peopleUI) toggleMark(i int, span bool) {
 func (u *peopleUI) updateActions() {
 	u.profileControls()
 	if len(u.marked) > 0 {
-		setText(u.buttons[pmAssign], fmt.Sprintf(iqText("改名 · %d", "Rename %d"), len(u.marked)))
-		setText(u.buttons[pmSeparate], iqText("分别拆出", "Separate"))
+		u.caption(pmAssign, fmt.Sprintf(iqText("改名 · %d", "Rename %d"), len(u.marked)))
+		u.caption(pmSeparate, iqText("分别拆出", "Separate"))
 	} else {
-		setText(u.buttons[pmAssign], tr("本张改名"))
-		setText(u.buttons[pmSeparate], tr("拆出这张"))
+		u.caption(pmAssign, tr("本张改名"))
+		u.caption(pmSeparate, tr("拆出这张"))
 	}
 	enable := func(id uintptr, b bool) {
 		var flag uintptr
@@ -176,6 +177,9 @@ func (u *peopleUI) quickKey(m message, ctrl bool) bool {
 		return true
 	}
 	if m.Window == u.search {
+		if m.WParam == 13 {
+			u.flushSearch()
+		}
 		if m.WParam == 13 && len(u.albums) > 0 {
 			u.jumpTo(2)
 			user.NewProc("SetFocus").Call(u.h)

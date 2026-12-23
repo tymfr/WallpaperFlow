@@ -65,6 +65,9 @@ type peopleUI struct {
 	press                overviewPress
 	status               string
 	focus                string
+	waiting              map[string][]int
+	searchPending        bool
+	wheelDelta           int
 }
 
 var peopleView *peopleUI
@@ -123,6 +126,7 @@ func setupPeople(h uintptr) {
 	u := &peopleUI{}
 	peopleView = u
 	u.start(h)
+	u.thumbs.keepPrevious = true
 	themeFrame(h)
 	btn := func(id uintptr, text string) { u.button(id, text, 0, 0, 1, 1) }
 	btn(pmNames, "仅读姓名")
@@ -188,6 +192,8 @@ func (u *peopleUI) reset() {
 	u.stale = nil
 	u.query = ""
 	setText(u.search, "")
+	u.cancelSearch()
+	u.cancelWheel()
 	u.pick, u.press, u.focus, u.notice = 0, overviewPress{}, "", ""
 	u.permissions(privacyCenterWindow() != 0 && people.mode == 0)
 	setText(u.edit, "")
@@ -205,15 +211,19 @@ func (u *peopleUI) reset() {
 	u.refresh()
 }
 func (u *peopleUI) refresh() {
+	u.updateStatus()
+	u.redraw()
+}
+func (u *peopleUI) updateStatus() {
 	title := "更新相册"
 	if people.result != nil {
 		title = "暂停扫描"
 	} else if people.paused {
 		title = "继续扫描"
 	}
-	setText(u.buttons[pmScan], tr(title))
+	u.caption(pmScan, tr(title))
 	u.status = peopleState()
-	u.redraw()
+	u.invalidate(rect{0, u.grid.height - 50, u.grid.width, u.grid.height})
 }
 func personVisible(p personMember) bool {
 	if excluded := aiExcluded.Load(); excluded != nil && (*excluded)[catKey(p.Path)] {
@@ -293,7 +303,11 @@ func (u *peopleUI) show(rows []personMember) {
 		}
 	}
 	u.applyCovers95()
-	u.searchAlbums(u.focus)
+	focus := u.focus
+	if u.searchPending {
+		focus = ""
+	}
+	u.searchAlbums(focus)
 	if len(marks) > 0 {
 		restored := map[int]bool{}
 		for i, index := range u.indexes {
@@ -352,6 +366,7 @@ func (u *peopleUI) filter(n int) {
 	u.selectItem(0)
 }
 func (u *peopleUI) selectItem(n int) {
+	u.cancelWheel()
 	u.pick = max(0, min(n, len(u.indexes)-1))
 	u.press = overviewPress{}
 	u.updateActions()
@@ -370,29 +385,37 @@ func (u *peopleUI) loadPage() {
 	enable(pmPrev, start > 0)
 	enable(pmNext, end < len(u.indexes))
 	var paths []string
+	u.waiting = make(map[string][]int)
+	request := func(path string, tile int) {
+		paths = append(paths, path)
+		if u.thumbs.get(path) == nil {
+			u.waiting[path] = append(u.waiting[path], tile)
+		}
+	}
 	for i := start; i < end; i++ {
 		m := u.entries[u.indexes[i]]
 		if personVisible(m) {
-			paths = append(paths, m.Path)
+			request(m.Path, i-start)
 			if j, ok := u.reference(m); ok {
-				paths = append(paths, u.entries[j].Path)
+				request(u.entries[j].Path, i-start)
 			}
 		}
 	}
 	u.preview(paths...)
 }
 func (u *peopleUI) editSelection() {
-	setText(u.edit, "")
+	name := ""
 	if len(u.indexes) > 0 {
 		r := u.entries[u.indexes[u.pick]]
 		if r.Suggest != "" {
-			setText(u.edit, r.Suggest)
+			name = r.Suggest
 		} else if r.Source == "姓名冲突" {
-			setText(u.edit, r.Hint)
+			name = r.Hint
 		} else if !strings.HasPrefix(r.Name, "未命名 · ") {
-			setText(u.edit, r.Name)
+			name = r.Name
 		}
 	}
+	setText(u.edit, name)
 }
 func (u *peopleUI) view(bounds rect) error {
 	var paths []string
@@ -485,8 +508,10 @@ func (u *peopleUI) action(id uintptr) error {
 	case pmReview:
 		u.jumpTo(1)
 	case pmAll:
-		if editText(u.search) != "" {
+		if u.query != "" || editText(u.search) != "" {
 			setText(u.search, "")
+			u.flushSearch()
+			return nil
 		}
 		u.jumpTo(0)
 	case pmManage95:
@@ -558,14 +583,19 @@ func (u *peopleUI) paint(dc uintptr) {
 		}
 	} else {
 		n := g.size()
-		label(dc, rect{g.selectorWidth() + 474, 82, w - 158, 119}, u.pages95(n), smallFont, muted, 1|0x8000)
+		label(dc, g.pageLabel(), u.pages95(n), smallFont, muted, 1|0x8000)
 		start, end := g.page(u.pick, len(u.indexes))
+		var clip rect
+		gdi.NewProc("GetClipBox").Call(dc, uintptr(unsafe.Pointer(&clip)))
 		for i := start; i < end; i++ {
+			b := g.tile(i - start)
+			if b.Bottom <= clip.Top || b.Top >= clip.Bottom || b.Right <= clip.Left || b.Left >= clip.Right {
+				continue
+			}
 			p := u.entries[u.indexes[i]]
 			if !personVisible(p) {
 				continue
 			}
-			b := g.tile(i - start)
 			fill, edge := uintptr(white), uintptr(studioLine)
 			if i == u.pick || u.marked[i] {
 				fill, edge = pale, teal
@@ -576,7 +606,7 @@ func (u *peopleUI) paint(dc uintptr) {
 				if im := personCrop(u.thumbs.get(item.Path), item.Area); im != nil {
 					flowRound(dc, r, 10, func() { drawGalleryImage(dc, im, r) })
 				} else {
-					box(dc, r, studioNavy, studioNavy, 9)
+					box(dc, r, bg, bg, 9)
 				}
 			}
 			if j, ok := u.reference(p); ok {
@@ -653,30 +683,54 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			u.quit()
 			peopleView = nil
 			return 0
+		case 0x14: // WM_ERASEBKGND: never expose an empty background between frames.
+			return 1
 		case wmPaint:
-			reviewPaint(h, u.paint)
+			var ps paintStruct
+			dc, _, _ := user.NewProc("BeginPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
+			defer user.NewProc("EndPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
+			bufferedRect(dc, ps.Paint, u.paint)
 			return 0
 		case wmTimer:
 			if w == 1 {
 				u.tick()
+			} else if w == peopleSearchTimer {
+				u.flushSearch()
+			} else if w == peopleWheelTimer {
+				u.flushWheel()
 			} else if w == 88 {
 				if privateMode() || vaultLocked() {
 					closePeople()
 					return 0
 				}
 				if u.status != peopleState() {
-					u.refresh()
+					u.updateStatus()
 				}
 			}
 			return 0
 		case 0x2b:
-			return reviewButton(l, w == pmAlbumFull || w == pmMatch || w == pmAssign || w == pmAccept)
+			d := *(**drawItem)(unsafe.Pointer(&l))
+			primary := w == pmAlbumFull || w == pmMatch || w == pmAssign || w == pmAccept
+			bufferedRect(d.DC, d.Bounds, func(dc uintptr) {
+				item := *d
+				item.DC = dc
+				drawReviewButton(item, primary)
+			})
+			return 1
 		case wmCommand:
 			if w&0xffff == pmSearch && w>>16 == 0x300 && u.search != 0 && people.mode != 0 && !privateMode() && !vaultLocked() {
-				u.searchAlbums("")
+				u.queueSearch()
 				return 0
 			}
 			if w>>16 == 0 || w>>16 == 1 {
+				if u.searchPending {
+					u.flushSearch()
+					// Never apply an edit intended for the old selection to a new result.
+					switch w & 0xffff {
+					case pmAssign, pmAccept, pmMerge, pmSeparate, pmSkip, pmReject, pmSelect:
+						return 0
+					}
+				}
 				e := u.action(w & 0xffff)
 				if peopleView == u {
 					if e != nil {
@@ -687,11 +741,8 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 0
 		case 0x20a:
-			if int16(w>>16) > 0 {
-				_ = u.action(pmPrev)
-			} else {
-				_ = u.action(pmNext)
-			}
+			u.flushSearch()
+			u.queueWheel(int(int16(w >> 16)))
 			return 0
 		case 0x215:
 			u.drag95 = nil
@@ -709,6 +760,10 @@ func peopleProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				return 0
 			}
 		case 0x201, 0x203:
+			if u.searchPending {
+				u.flushSearch()
+				return 0
+			}
 			p := point{int32(int16(l)), int32(int16(l >> 16))}
 			g := u.grid
 			start, end := g.page(u.pick, len(u.indexes))

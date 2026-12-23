@@ -29,7 +29,11 @@ func (g peopleLayout) tile(i int) rect {
 		12 + (x+1)*w/int32(g.cols), 123 + (y+1)*h/int32(g.rows)}
 }
 
-func (g peopleLayout) selectorWidth() int32 { return min(440, max(100, g.width-690)) }
+func (g peopleLayout) selectorWidth() int32 { return min(440, max(100, g.width-738)) }
+
+func (g peopleLayout) pageLabel() rect {
+	return rect{g.selectorWidth() + 474, 82, g.width - 158, 119}
+}
 
 func (u *peopleUI) resize() {
 	var r rect
@@ -45,13 +49,16 @@ func (u *peopleUI) resize() {
 	u.grid, u.press = g, overviewPress{}
 	w, h := g.width, g.height
 	move := func(child uintptr, x, y, width, height int32) {
-		user.NewProc("SetWindowPos").Call(child, 0, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0x14)
+		// A button can cross another button's old position. Never copy from
+		// that surface or paint a child before all siblings have moved.
+		const flags = 0x04 | 0x08 | 0x10 | 0x100 // NOZORDER | NOREDRAW | NOACTIVATE | NOCOPYBITS
+		user.NewProc("SetWindowPos").Call(child, 0, uintptr(x), uintptr(y), uintptr(width), uintptr(height), flags)
 	}
 	btn := func(id uintptr, x, y, width int32) { move(u.buttons[id], x, y, width, 36) }
 	btn(pmPrivacy, w-179, 17, 157)
-	move(u.search, 190, 19, min(404, w-734), 32)
-	btn(pmAll, w-536, 17, 72)
-	btn(pmReview, w-456, 17, 97)
+	move(u.search, 190, 19, min(404, w-770), 32)
+	btn(pmAll, w-572, 17, 72)
+	btn(pmReview, w-492, 17, 133)
 	btn(pmReject, w-351, 17, 78)
 	btn(pmUndo, w-265, 17, 78)
 	btn(pmClear, w-203, 17, 181)
@@ -81,9 +88,10 @@ func (u *peopleUI) resize() {
 	btn(pmRotate, w-158, h-83, 136)
 	if g.size() != before {
 		u.loadPage()
-	} else {
-		u.redraw()
 	}
+	// WS_CLIPCHILDREN keeps normal thumbnail updates away from the toolbar.
+	// Include the native controls and their borders only after a layout change.
+	user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x481) // RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME
 }
 
 // WINDOWPLACEMENT preserves the normal bounds even when entering from maximized.

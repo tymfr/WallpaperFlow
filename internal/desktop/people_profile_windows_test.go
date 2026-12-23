@@ -191,10 +191,12 @@ func TestPeople85ProfileNative(t *testing.T) {
 		t.Fatal("pin or cover", u.albums, u.covers)
 	}
 	setText(u.search, "Birk")
+	send(h, wmTimer, peopleSearchTimer, 0)
 	if !slices.Equal(u.albums, []string{"Birch"}) {
 		t.Fatal("alias search", u.albums)
 	}
 	setText(u.search, "")
+	send(h, wmTimer, peopleSearchTimer, 0)
 	u.jumpTo(0)
 	from, to := u.grid.tile(0), u.grid.tile(1)
 	u.notice = ""

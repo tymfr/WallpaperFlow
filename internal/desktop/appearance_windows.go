@@ -151,6 +151,9 @@ func themedProc(fn func(uintptr, uint32, uintptr, uintptr) uintptr) func(uintptr
 		if (darkUI || appearance.Preset > 0) && nightBrush != 0 {
 			switch msg {
 			case 0x14:
+				if h == peopleWindow() {
+					return fn(h, msg, w, l) // People paints its background in the buffered frame.
+				}
 				var r rect
 				user.NewProc("GetClientRect").Call(h, uintptr(unsafe.Pointer(&r)))
 				user.NewProc("FillRect").Call(w, uintptr(unsafe.Pointer(&r)), nightBrush)

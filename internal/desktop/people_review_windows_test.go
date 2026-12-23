@@ -191,6 +191,7 @@ func TestPeopleReviewControls(t *testing.T) {
 	}
 	u.show(rows)
 	setText(u.search, "aNN")
+	send(h, wmTimer, peopleSearchTimer, 0)
 	if len(u.albums) != 1 || u.albums[0] != "Anna" {
 		t.Fatal("search", u.albums)
 	}

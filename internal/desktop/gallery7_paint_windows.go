@@ -174,21 +174,45 @@ func galleryFrame95(hwnd uintptr, width, height int32, draw func(uintptr)) {
 	if dc == 0 || width <= 0 || height <= 0 {
 		return
 	}
-	w, h := uintptr(width), uintptr(height)
+	bufferedRect(dc, rect{0, 0, width, height}, draw)
+}
+
+// Keep client coordinates even for a small update away from the origin.
+// The destination DC retains the exact update region and child exclusions.
+func bufferedRect(dc uintptr, r rect, draw func(uintptr)) {
+	if dc == 0 || r.Right <= r.Left || r.Bottom <= r.Top {
+		return
+	}
+	x, y := uintptr(r.Left), uintptr(r.Top)
+	w, h := uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top)
 	mem, _, _ := gdi.NewProc("CreateCompatibleDC").Call(dc)
 	if mem == 0 {
+		draw(dc)
 		return
 	}
 	defer gdi.NewProc("DeleteDC").Call(mem)
 	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, w, h)
 	if bmp == 0 {
+		draw(dc)
 		return
 	}
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
+	if old == 0 {
+		draw(dc)
+		return
+	}
 	defer gdi.NewProc("SelectObject").Call(mem, old)
+	if x != 0 || y != 0 {
+		if ok, _, _ := gdi.NewProc("SetWindowOrgEx").Call(mem, x, y, 0); ok == 0 {
+			draw(dc)
+			return
+		}
+	}
 	draw(mem)
-	gdi.NewProc("BitBlt").Call(dc, 0, 0, w, h, mem, 0, 0, 0x00cc0020)
+	if ok, _, _ := gdi.NewProc("BitBlt").Call(dc, x, y, w, h, mem, x, y, 0x00cc0020); ok == 0 {
+		draw(dc)
+	}
 }
 func (v *galleryView) paint95(mem uintptr) {
 	box(mem, rect{0, 0, v.width, v.height}, white, white, 0)

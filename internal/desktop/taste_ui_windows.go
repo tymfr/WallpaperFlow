@@ -85,6 +85,10 @@ func (v *reviewWindow) picture(dc uintptr, path string, b rect) {
 }
 func reviewButton(l uintptr, primary bool) uintptr {
 	d := *(**drawItem)(unsafe.Pointer(&l))
+	drawReviewButton(*d, primary)
+	return 1
+}
+func drawReviewButton(d drawItem, primary bool) {
 	fill, edge, fg := uintptr(white), uintptr(studioLine), uintptr(ink)
 	if primary {
 		fill, edge, fg = 0x087968, 0x087968, white
@@ -104,7 +108,6 @@ func reviewButton(l uintptr, primary bool) uintptr {
 	box(d.DC, d.Bounds, bg, bg, 0)
 	box(d.DC, d.Bounds, fill, edge, 9)
 	label(d.DC, d.Bounds, editText(d.Window), font, fg, 1|0x8000)
-	return 1
 }
 func reviewPaint(h uintptr, fn func(uintptr)) {
 	var ps paintStruct

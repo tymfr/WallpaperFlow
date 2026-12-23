@@ -219,7 +219,7 @@ func (u *peopleUI) profileControls() {
 		deskShow(u.buttons[id], show)
 	}
 	if show {
-		setText(u.buttons[pmHighlights], u.profile.title()+"  ▾")
+		u.caption(pmHighlights, u.profile.title()+"  ▾")
 	}
 }
 

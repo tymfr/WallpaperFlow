@@ -2,9 +2,74 @@ package desktop
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
+	"unsafe"
 )
+
+func TestPeopleToolbarResize(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
+	initStyle()
+	defer freeStyle()
+	if !peopleRegistered {
+		if e := register(peopleClass, peopleProc, whiteBrush); e != nil {
+			t.Fatal(e)
+		}
+		peopleRegistered = true
+	}
+	h, e := createWindow(0x08000080, peopleClass, "", wsPopup|0x02000000, -18000, -18000, 962, 608, 0, 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer peopleStop()
+	setupPeople(h)
+	u := peopleView
+	people.mode = 2
+	u.reset()
+	u.caption(pmReview, "待确认 146789")
+	user.NewProc("ShowWindow").Call(h, 4)
+	redraw := user.NewProc("RedrawWindow")
+	redraw.Call(h, 0, 0, 0x181)
+	for _, width := range []uintptr{2560, 900, 1130, 962, 2560} {
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, width, 1369, 0x16)
+		// Validate the entire shape, not just the bounding box of a region
+		// with holes left by copying a sibling's old pixels during a move.
+		for _, id := range []uintptr{pmAlbumFull, pmManage95, pmScan, pmReview} {
+			b := u.buttons[id]
+			var client, dirty rect
+			user.NewProc("GetClientRect").Call(b, uintptr(unsafe.Pointer(&client)))
+			rgn, _, _ := gdi.NewProc("CreateRectRgn").Call(0, 0, 0, 0)
+			kind, _, _ := user.NewProc("GetUpdateRgn").Call(b, rgn, 0)
+			gdi.NewProc("GetRgnBox").Call(rgn, uintptr(unsafe.Pointer(&dirty)))
+			gdi.NewProc("DeleteObject").Call(rgn)
+			if kind != 2 || dirty != client {
+				t.Errorf("width %d: button %d damage %v (kind %d), want complete %v", width, id, dirty, kind, client)
+			}
+			dc, _, _ := user.NewProc("GetDC").Call(b)
+			old, _, _ := gdi.NewProc("SelectObject").Call(dc, font)
+			var text rect
+			user.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(wide(editText(b)))), 0xffffffff, uintptr(unsafe.Pointer(&text)), 0x420)
+			gdi.NewProc("SelectObject").Call(dc, old)
+			user.NewProc("ReleaseDC").Call(b, dc)
+			if text.Right+8 > client.Right {
+				t.Errorf("width %d: %q needs %d px, available %d", width, editText(b), text.Right+8, client.Right)
+			}
+		}
+		redraw.Call(h, 0, 0, 0x180)
+		if dir := os.Getenv("WF_PEOPLE_TOOLBAR_CAPTURE"); dir != "" {
+			func() {
+				old := mainWindow
+				mainWindow = h
+				defer func() { mainWindow = old }()
+				capturePlayer(t, filepath.Join(dir, fmt.Sprintf("toolbar-%d.png", width)), int(width), 132)
+			}()
+		}
+	}
+}
 
 func TestPeopleGrid(t *testing.T) {
 	for _, tc := range []struct {

@@ -18,7 +18,7 @@ func peopleTitle95(name string) string {
 }
 func (u *peopleUI) pages95(n int) string {
 	page := fmt.Sprintf("%d/%d", min(len(u.indexes), u.pick/n+1), (len(u.indexes)+n-1)/n)
-	if u.grid.width > 1100 {
+	if r := u.grid.pageLabel(); r.Right-r.Left >= 190 {
 		return fmt.Sprintf(iqText("%s · %d 项", "%s · %d"), page, len(u.indexes))
 	}
 	return page
