@@ -369,7 +369,7 @@ func testForms(t *testing.T) {
 		setup func(uintptr)
 	}{
 		{"gallery", galleryWidth, galleryHeight, galleryProc, setupGallery},
-		{"options", 638, 580, optionsProc, setupOptions},
+		{"options", 638, 436, optionsProc, setupOptions},
 	} {
 		class := "PhotoRotatorTest" + spec.name
 		if err := register(class, spec.proc, whiteBrush); err != nil {
@@ -410,9 +410,6 @@ func testForms(t *testing.T) {
 		if os.Getenv("PHOTO_ROTATOR_CAPTURE") == "1" {
 			old := mainWindow
 			mainWindow = h
-			if spec.name == "options" {
-				setText(opts.location, "%LOCALAPPDATA%\\PhotoRotator")
-			}
 			capturePlayer(t, spec.name+".png", spec.w, spec.h)
 			mainWindow = old
 		}

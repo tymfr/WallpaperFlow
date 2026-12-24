@@ -260,6 +260,11 @@ func TestCurationWindowAndGallery(t *testing.T) {
 	plan.Dirs = []string{t.TempDir()}
 	displays.screens = []monitor{{"screen", rect{0, 0, 320, 180}}}
 	setupCuration(h)
+	for _, id := range []uintptr{curateRules, curateReview} {
+		if b, _, _ := user.NewProc("GetDlgItem").Call(h, id); b == 0 {
+			t.Fatal("missing batch action", id)
+		}
+	}
 	user.NewProc("ShowWindow").Call(h, 4)
 	dest := curatedDir(current.Directories)
 	if editText(curateUI.dest) != dest || editText(curateUI.source) != current.Directories[0] {
@@ -321,7 +326,7 @@ func TestCurationWindowAndGallery(t *testing.T) {
 	if visible, _, _ := user.NewProc("IsWindowVisible").Call(h); visible != 0 {
 		t.Fatal("background completion stole focus")
 	}
-	if err := command(idCurate); err != nil || curateUI.window != h || curationLabel() != "图片甄选" || editText(curateUI.source) != src || !strings.Contains(editText(curateUI.summary), "新增 1 张") {
+	if err := command(idCurate); err != nil || curateUI.window != h || curationLabel() != "批量甄选" || editText(curateUI.source) != src || !strings.Contains(editText(curateUI.summary), "新增 1 张") {
 		t.Fatal("reopen lost results", err)
 	}
 	p := filepath.Join(dest, "示例.png")

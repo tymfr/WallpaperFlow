@@ -26,11 +26,11 @@ var offlineGuide = [2][]offlineTopic{
 				"2   Choose an interval (default 5 minutes), then start rotation. Login and display options can wait.",
 				"In WallpaperFlow, press Ctrl+K to find a photo, tag or action. Select a result and press Enter."}},
 		{"5.9 · 从找图到归档", "5.9 · Search and archive",
-			[]string{"在首页输入「近三个月评分超过 90 分」，核对条件，保存为相册或直接轮换。", "桌面 → 播放记录 → 轮换洞察可解释未参与的原因。整组历史可恢复多屏搭配。", "选片 → 摄影学习 → 摄影工作台 → 更多工具 → 调整预览可以对照原片试调。图库 → 清理与归档 → 归档助手按分组复制照片，设置 → 任务与维护 → 扩展与性能可编辑归档规则。"},
+			[]string{"在首页搜索框输入「近三个月评分超过 90 分」，点「一句话找图」，核对条件，保存为相册或直接轮换。", "桌面 → 播放记录 → 轮换洞察可解释未参与的原因。整组历史可恢复多屏搭配。", "选片 → 摄影学习 → 摄影工作台 → 更多工具 → 调整预览可以对照原片试调。图库 → 清理与归档 → 归档助手按分组复制照片，设置 → 任务与维护 → 扩展与性能可编辑归档规则。"},
 			[]string{"Use the home search box, preview the interpreted rules and save a smart album.", "Open Rotation insights to check exclusions. Use Set history to restore a multi-monitor group.", "Compare two photos in Photo review. Archive assistant copies grouped photos. Edit rules under Extensions & performance."}},
 		{"4.x · 从喜好到复拍", "4.x · From taste to practice",
-			[]string{"在「选片 → 个人审美 → 私人审美」查看喜欢的照片与图库的差异。想看到更多风格，可提高探索比例。", "全屏按 T 进入「我也想拍」，按建议调整机位。拍完对照两张照片，把下次要改的地方写入练习笔记。", "「图库 → 文件与版本 → 星级与色标」可按星级和色标选图。RAW、HEIC、AVIF 和 WebP 需要系统支持相应格式。"},
-			[]string{"Compare likes with your library under Picks → Personal taste → My taste. Raise exploration for variety.", "Press T in full screen to plan a shot. Compare the result and save your notes.", "Filter by rating or color in Assets. RAW, HEIC, AVIF and WebP depend on installed codecs."}},
+			[]string{"在「选片 → 个人审美」查看喜欢的照片与图库的差异。想看到更多风格，可提高探索比例。", "全屏按 T 进入「我也想拍」，按建议调整机位。拍完对照两张照片，把下次要改的地方写入练习笔记。", "「图库 → 文件与版本 → 星级与色标」可按星级和色标选图。RAW、HEIC、AVIF 和 WebP 需要系统支持相应格式。"},
+			[]string{"Compare likes with your library under Picks → Personal taste. Raise exploration for variety.", "Press T in full screen to plan a shot. Compare the result and save your notes.", "Filter by rating or color in Assets. RAW, HEIC, AVIF and WebP depend on installed codecs."}},
 		{"4.x · 桌面、离线与恢复", "4.x · Spaces, offline access and restore",
 			[]string{"「桌面 → 多屏与场景 → 桌面空间」可为当前虚拟桌面设置画面偏好和轮换间隔。选跟随全局可撤销本桌面的设置。", "「图库 → 文件与版本 → 离线图库与 NAS」搜索缓存。需要导入时，先在隐私中心选逐次询问，再确认从映射盘复制到本机。", "在「设置 → 任务与维护 → 产品维护」保存索引快照。恢复会先备份当前索引，下次启动生效。快照不包含原片。"},
 			[]string{"Set the mood and interval for this virtual desktop in Spaces. Use default clears the override.", "Browse cached previews under Offline & NAS. Select Ask every time in Privacy and confirm before importing from a mapped drive.", "Save an index snapshot in Maintenance. Restore runs at next launch after a safety backup. Keep separate backups of original files."}},
@@ -43,9 +43,9 @@ var offlineGuide = [2][]offlineTopic{
 				"Go to Desktop → Showcase → My picks for today's recommendations and recent additions.",
 				"Your hall contains photos you rated 95 or above. Review unrated photos to refine recommendations.",
 				"Preview a set for multiple monitors. Unlock the displays and use independent wallpapers before applying a set."}},
-		{"选片 → 个人审美 → 审美档案与推荐解释", "Picks → Personal taste → Profiles and recommendation details",
+		{"选片 → 个人审美 → 档案与报告 → 审美档案与推荐解释", "Picks → Personal taste → Profiles and recommendation details",
 			[]string{
-				"在「选片 → 个人审美 → 审美档案」新建或切换档案。先保存或撤销全屏里的评分，再切换。",
+				"在「选片 → 个人审美 → 档案与报告 → 审美档案」新建或切换档案。先保存或撤销全屏里的评分，再切换。",
 				"双击图片进入全屏，按 E 打开「推荐解释」。选择具体原因并保存，也可查看相似图。按 B 可快速反馈。",
 				"打开「审美报告」回顾偏好变化，用「独立盲测」检验推荐。更换档案后请核对当前档案名。"},
 			[]string{
@@ -91,7 +91,7 @@ var offlineGuide = [2][]offlineTopic{
 		{"轮换快捷键与离线使用", "Rotation shortcuts and offline use",
 			[]string{
 				"轮换图片和阅读本帮助无需联网。照片和偏好在本机处理。使用 AI 模型前需在本机准备对应模型。",
-				"按 Ctrl+K 搜索「快捷键」，可调整上一张和下一张的全局组合键。当前设置如下。"},
+				"从设置中心打开「快捷键」，也可按 Ctrl+K 搜索「快捷键」。当前设置如下。"},
 			[]string{
 				"Rotation and this guide work offline. Photos and preferences are processed locally. AI features need the corresponding model installed on this PC.",
 				"Use Ctrl+K to find Shortcuts and change global previous / next keys. Current settings follow."}},

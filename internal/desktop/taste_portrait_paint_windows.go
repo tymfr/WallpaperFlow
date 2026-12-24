@@ -21,7 +21,7 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 	box(dc, rect{0, 0, portraitW, portraitH}, bg, bg, 0)
 	text := func(x, y, x2 int32, t string, c uintptr) { label(dc, rect{x, y, x2, y + 24}, t, smallFont, c, 0x8000) }
 	title := func(x, y, x2 int32, t string) { label(dc, rect{x, y, x2, y + 29}, tr(t), boldFont, ink, 0x8000) }
-	label(dc, rect{25, 11, 485, 49}, tr("私人审美"), headingFont, ink, 0)
+	label(dc, rect{25, 11, 165, 49}, tr("个人审美"), headingFont, ink, 0)
 	text(26, 52, 498, fmt.Sprintf(tr("喜欢 %d   ·   已分析 %d / 可分析 %d   ·   按内容去重"), u.report.Liked, u.report.Count, u.report.Eligible), muted)
 	p := u.status
 	status := tr("仅本机分析，可关闭窗口继续")

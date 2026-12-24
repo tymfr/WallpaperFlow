@@ -27,6 +27,8 @@ const (
 	tpRatio
 	tpApply
 	tpTimer
+	tpPractice
+	tpReports
 )
 
 type tastePortraitUI struct {
@@ -66,7 +68,7 @@ func openTastePortrait() error {
 			}
 			tastePortraitRegistered = true
 		}
-		h, err := centered(tastePortraitClass, tr("拾景 · 私人审美"), portraitW, portraitH, 0x02c80000)
+		h, err := centered(tastePortraitClass, iqText("拾景 · 个人审美", "WallpaperFlow · Personal taste"), portraitW, portraitH, 0x02c80000)
 		if err != nil {
 			return err
 		}
@@ -84,6 +86,28 @@ func setupTastePortrait(h uintptr) {
 	themeFrame(h)
 	btn := func(id uintptr, t string, x, y, w int32) uintptr {
 		return formControl(h, "BUTTON", tr(t), 0x1000b, x, y, w, 35, id)
+	}
+	for i, group := range []struct {
+		title string
+		links []navItem
+	}{{iqText("训练偏好", "Training"), tastePractice}, {iqText("档案与报告", "Profiles"), tasteReports}} {
+		names := []string{group.title}
+		for _, it := range group.links {
+			label := tr(it.label)
+			switch it.id {
+			case idTrain85:
+				label = iqText("两张对比", "Compare pairs")
+			case idNavTaste:
+				label = iqText("推荐权重", "Weights")
+			case idPersonalLab:
+				label = iqText("行为学习", "Activity")
+			case idSalonTaste:
+				label = iqText("审美画像", "Taste profile")
+			}
+			names = append(names, label)
+		}
+		c := formCombo(h, 170+int32(i)*159, 17, 153, names, tpPractice+uintptr(i))
+		setSelection(c, 0)
 	}
 	btn(tpLiked, "分析喜欢的", 501, 19, 139)
 	btn(tpAll, "分析全库", 650, 19, 125)
@@ -226,7 +250,7 @@ func (u *tastePortraitUI) action(id uintptr) error {
 		if len(paths) == 0 {
 			return fmt.Errorf("%s", tr("样本不足，暂无可浏览的作品。"))
 		}
-		return photoSequence(paths, 0).open(catFullScreen(), nil)
+		return openGalleryPaths95(tr("个人审美")+" · "+a.Entries[i].Name, paths)
 	case tpApply:
 		return u.apply()
 	}
@@ -266,6 +290,20 @@ func tastePortraitProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case wmCommand:
 			id := w & 0xffff
+			if id == tpPractice || id == tpReports {
+				if w>>16 == 1 && l != 0 {
+					items := tastePractice
+					if id == tpReports {
+						items = tasteReports
+					}
+					i := selected(l) - 1
+					setSelection(l, 0)
+					if i >= 0 && i < len(items) {
+						describeError(command(items[i].id))
+					}
+				}
+				return 0
+			}
 			if (id == tpGroup && w>>16 == 1) || (id != tpGroup && id != tpRatio && w>>16 == 0) {
 				if err := u.action(id); err != nil {
 					u.notice = fixedMessage(err.Error())

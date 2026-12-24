@@ -88,7 +88,9 @@ func closeIntelligence() {
 		user.NewProc("DestroyWindow").Call(h)
 	}
 }
-func openIntelligence(tab int) error {
+func openPhraseSearch(query string) error { return openIntelligenceWithText(2, query) }
+func openIntelligence(tab int) error      { return openIntelligenceWithText(tab, "") }
+func openIntelligenceWithText(tab int, query string) error {
 	if privateMode() || vaultLocked() {
 		return nil
 	}
@@ -108,8 +110,15 @@ func openIntelligence(tab int) error {
 		}
 		setupIntelligence(h)
 	}
-	iqView.show(tab)
-	displayForm(iqView.h)
+	u := iqView
+	if query != "" {
+		u.resetSearch()
+		setText(u.controls[iqPhrase], query)
+	}
+	u.show(tab)
+	if iqView == u {
+		displayForm(u.h)
+	}
 	return nil
 }
 func setupIntelligence(h uintptr) {

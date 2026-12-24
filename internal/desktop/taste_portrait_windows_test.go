@@ -121,6 +121,12 @@ func TestTastePortraitNative(t *testing.T) {
 	if u == nil || u.current().Favorite != 0 || u.current().Suggestion != 5 || len(u.report.Signals) != 100 {
 		t.Fatal("profile not available")
 	}
+	for i, items := range [][]navItem{tastePractice, tasteReports} {
+		h, _, _ := user.NewProc("GetDlgItem").Call(u.h, tpPractice+uintptr(i))
+		if h == 0 || int(send(h, 0x146, 0, 0)) != len(items)+1 {
+			t.Fatal("missing taste tools", i)
+		}
+	}
 	if dest := os.Getenv("WF_TASTE40_CAPTURE"); dest != "" {
 		prior := mainWindow
 		mainWindow = u.h

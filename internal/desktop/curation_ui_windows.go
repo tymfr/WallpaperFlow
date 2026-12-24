@@ -24,6 +24,8 @@ const (
 	curateAdvanced
 	curateAI
 	curateStudio
+	curateRules
+	curateReview
 )
 
 type curationJob struct {
@@ -48,7 +50,7 @@ func curationLabel() string {
 	if curateUI.backgroundState != "" && !privateMode() {
 		return tr(curateUI.backgroundState)
 	}
-	return tr("图片甄选")
+	return tr("批量甄选")
 }
 
 func setCurationState(state string) {
@@ -72,7 +74,7 @@ func openCuration() error {
 			}
 			curateUI.registered = true
 		}
-		h, err := centered(curateClass, "拾景 · 图片甄选", curateW, curateH, 0x02c80000)
+		h, err := centered(curateClass, iqText("拾景 · 批量甄选", "WallpaperFlow · Batch selection"), curateW, curateH, 0x02c80000)
 		if err != nil {
 			return err
 		}
@@ -101,8 +103,10 @@ func setupCuration(h uintptr) {
 		initial = current.Directories[0]
 	}
 	srcLabel := label("来源文件夹  ·  包含子文件夹", 20, true)
-	user.NewProc("SetWindowPos").Call(srcLabel, 0, 0, 0, 376, 26, 2|4|swpNoActivate)
-	button(curateStudio, "智能甄选 4.0", 432, 10, 180)
+	user.NewProc("SetWindowPos").Call(srcLabel, 0, 0, 0, 232, 26, 2|4|swpNoActivate)
+	button(curateStudio, iqText("智能甄选", "Smart"), 260, 10, 110)
+	button(curateRules, "甄选规则", 378, 10, 110)
+	button(curateReview, "甄选审核台", 496, 10, 116)
 	curateUI.source = formControl(h, "EDIT", initial, 0x810080, 24, 54, 468, 30, 0)
 	curateUI.browse = button(curateBrowse, "浏览…", 504, 51, 108)
 	label("适配任意一块屏幕", 108, true)
@@ -315,6 +319,17 @@ func curationAction(id uintptr) error {
 			}
 			return jobs.control(j.ID, jobPaused)
 		}
+	case curateRules:
+		fresh := rulesForm == nil
+		if err := command(idPickRules6); err != nil {
+			return err
+		}
+		if fresh && rulesForm != nil && selected(rulesForm.list) == 0 && editText(rulesForm.source) == "" {
+			setText(rulesForm.source, editText(curateUI.source))
+		}
+		return nil
+	case curateReview:
+		return command(idPickReview6)
 	case curateJobs, curateAdvanced, curateAI, curateStudio:
 		if err := openJobs(); err != nil {
 			return err
@@ -365,12 +380,7 @@ func curationAction(id uintptr) error {
 		if !pathUnder(dir, activeDirs()) || dir != curatedDir(current.Directories) {
 			return errors.New("当前图库未包含此目录，请通过“打开甄选目录”查看。")
 		}
-		if err := openGallery(); err != nil {
-			return err
-		}
-		setSelection(gallery.filter, curatedFilter)
-		setText(gallery.query, "")
-		galleryReload(true)
+		return openLibrarySection(curatedFilter)
 	}
 	return nil
 }

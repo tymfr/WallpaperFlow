@@ -29,6 +29,11 @@ const (
 	idDeskScreen
 )
 
+const settingsButton = 30170
+
+var settingsLinks = []navItem{{idOptions, "偏好设置"}, {idAdvanced, "快捷键"}, {idAppearance, "外观与语言"}, {hubSettings, "数据与恢复"}}
+var settingsButtons = append([]navItem{{idRotationHub, "轮换管理"}, {idDisplaySettings, "显示器设置"}}, settingsLinks...)
+
 const idAIStudio = 4750
 const idArtGallery = 4782
 
@@ -47,7 +52,7 @@ var deskLinks = []deskLink{
 	{idPhotoStudio, "摄影", "\ue722"},
 	{idHomeDesktop, "桌面", "\ue7f4"},
 	{idLayout, "设置", "\ue713"},
-	{idCurate, "图片甄选", "\ue71c"},
+	{idCurate, "批量甄选", "\ue71c"},
 	{idJobs, "任务中心", "\ue9d5"},
 	{idProductCenter, "资源中心", "\ue9d9"},
 	{idPrivacyCenter, "隐私中心", "\ue72e"},
@@ -191,7 +196,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	home(idHomeMode, "首页布局", 201, 8, 159, 49)
 	home(idRotationSource, "轮换来源", 201, 59, 601, 37)
 	home(idSourceAction, "管理目录", 812, 59, 127, 37)
-	home(idAskLibrary, "用一句话找图", 415, 14, 226, 38)
+	home(idAskLibrary, "全局搜索    Ctrl+K", 415, 14, 226, 38)
 	home(idFlowAdd, "添加照片", 685, 14, 112, 38)
 	home(idAppearance, "外观与语言", 761, 14, 38, 38)
 	home(idHomeFullscreen, "全屏浏览    F11", 805, 14, 40, 38)
@@ -238,7 +243,14 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	setup(idIndependent, "虚拟桌面独立", 746, 395, 162, 38)
 	setup(idPreview, "预览屏保", 630, 458, 128, 36)
 	setup(idInstall, "安装屏保", 771, 458, 137, 36)
-	setup(idWelcome, "初始向导", 212, 544, 154, 38)
+	setup(idWelcome, "初始向导", 646, 22, 148, 38)
+	for i, item := range settingsButtons {
+		x, y := int32(212+(i-2)*139), int32(544)
+		if i < 2 {
+			x, y = 558, 334+61*int32(i)
+		}
+		setup(settingsButton+uintptr(i), item.label, x, y, 132, 38)
+	}
 	setup(idSave, "保存设置", 774, 544, 158, 38)
 	refillFolders(0)
 	rememberSetupBounds()
@@ -346,12 +358,15 @@ func deskDialog(child uintptr) uintptr {
 }
 
 func deskCommand(id uintptr) (bool, error) {
+	if id >= settingsButton && id < settingsButton+uintptr(len(settingsButtons)) {
+		return true, command(settingsButtons[id-settingsButton].id)
+	}
 	if handled, err := flowCommand(id); handled {
 		return true, err
 	}
 	if privateMode() {
 		switch id {
-		case idFavorites, idHistory, idAlbums, idDedup, idJobs, idPickStar, idDisplaySettings, idWelcome:
+		case idFavorites, idHistory, idAlbums, idDedup, idJobs, idPickStar, idDisplaySettings, idWelcome, hubSettings:
 			return true, nil
 		}
 	}
@@ -370,7 +385,7 @@ func deskCommand(id uintptr) (bool, error) {
 		return true, openAIDesk()
 	case idOverview, idLayout:
 		showDeskPage(id == idLayout)
-	case idHelp, idAppearance, idWelcome, idDisplaySettings:
+	case idHelp, idAppearance, idWelcome, idDisplaySettings, hubSettings:
 		return true, openHub(id)
 	case idAbout:
 		return true, openRelease()
@@ -490,14 +505,14 @@ func paintDashboard(dc uintptr) {
 		saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
 		defer gdi.NewProc("RestoreDC").Call(dc, saved)
 		gdi.NewProc("SetViewportOrgEx").Call(dc, uintptr(sx), uintptr(sy), 0)
-		title := tr("轮换设置")
+		title := tr("设置中心")
 		label(dc, rect{211, 15, 511, 53}, title, desk.title, ink, 0)
 		description := desktopLabel()
 		if !privateMode() && !vaultLocked() {
 			src := currentSource(flowSlot())
 			description += "   ·   " + src.kind + " · " + src.name
 		}
-		label(dc, rect{213, 50, 680, 76}, description, smallFont, glassText(), 0x8000)
+		label(dc, rect{213, 50, 634, 76}, description, smallFont, glassText(), 0x8000)
 		paintRotationSettings(dc)
 	} else {
 		paintOverview(dc)
@@ -519,7 +534,7 @@ func paintDashboard(dc uintptr) {
 			note = "未能设置安全壁纸，请勿共享屏幕，正在重试。"
 		}
 	} else if keysProblem != nil {
-		note = "快捷键未启用，请打开高级设置。"
+		note = "快捷键未启用，请在设置中心打开「快捷键」。"
 	}
 	box(dc, rect{212, 601, 932, 602}, glassLine(), glassLine(), 0)
 	label(dc, rect{214, 604, 698, 646}, note, smallFont, glassText(), 0x8000)

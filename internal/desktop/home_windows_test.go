@@ -31,20 +31,22 @@ func TestHomeMenuRouting(t *testing.T) {
 			}
 		}
 	}
-	for _, item := range studioLinks {
-		if seen[item.id] {
-			t.Fatal("duplicate studio tool", item)
-		}
-		seen[item.id] = true
-		results := quickActions([]string{item.label})
-		if !slices.ContainsFunc(results, func(q quickItem) bool { return q.action == item.id }) {
-			t.Fatal(item)
+	for _, group := range toolGroups {
+		for _, item := range group.items {
+			if seen[item.id] {
+				t.Fatal("duplicate studio tool", item)
+			}
+			seen[item.id] = true
+			results := quickActions([]string{item.label})
+			if !slices.ContainsFunc(results, func(q quickItem) bool { return q.action == item.id }) {
+				t.Fatal(item)
+			}
 		}
 	}
-	if len(seen) != 78 {
+	if len(seen) != 79 {
 		t.Fatal("missing actions", len(seen))
 	}
-	for _, word := range []string{"摄影级选片", "专业选片", "本屏搭配与主体避让"} {
+	for _, word := range []string{"轮换设置", "导入配置", "恢复备份", "便携模式", "摄影级选片", "专业选片", "本屏搭配与主体避让"} {
 		if rows := quickActions([]string{word}); len(rows) != 1 {
 			t.Fatal(word, rows)
 		}
@@ -111,7 +113,11 @@ func TestHomeResizeNative(t *testing.T) {
 			showDeskPage(false)
 			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowExclude, idFlowLock, idFlowDelete, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
 			showDeskPage(true)
-			check(idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide)
+			ids := []uintptr{idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide, idDifferent, idIndependent, idPreview, idInstall}
+			for i := range settingsButtons {
+				ids = append(ids, settingsButton+uintptr(i))
+			}
+			check(ids...)
 			if flowControlRect(folderList).Left <= railWidth() {
 				t.Fatal("settings under rail")
 			}

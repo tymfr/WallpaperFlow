@@ -2,12 +2,10 @@ package desktop
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"photo-rotator/internal/rotation"
 	"slices"
 	"strconv"
-	"unsafe"
 )
 
 const (
@@ -15,15 +13,12 @@ const (
 	optSave  = 830 + iota
 	optPick
 	optDefault
-	optExport
-	optImport
-	optPortable
 )
 
 var opts struct {
-	registered                                                                                                        bool
-	window, fit, brightness, theme, size, opacity, favorites, smart, adapt, fade, summary, location, notice, resource uintptr
-	safeImage                                                                                                         string
+	registered                                                                            bool
+	window, fit, brightness, theme, size, opacity, favorites, smart, adapt, fade, summary uintptr
+	safeImage                                                                             string
 }
 
 func init() { english["AI 主体适配"] = "AI auto-frame" }
@@ -58,8 +53,6 @@ func loadOptions() {
 	setTick(opts.fade, prefs.Fade)
 	opts.safeImage = prefs.SafeImage
 	showSafeChoice()
-	setText(opts.location, appBase)
-	setText(opts.resource, resourceSummary())
 }
 func showSafeChoice() {
 	title := filepath.Base(opts.safeImage)
@@ -79,7 +72,7 @@ func openOptions() error {
 		}
 		opts.registered = true
 	}
-	h, err := centered(optClass, "相片轮换 · 偏好设置", 638, 580, 0x02c80000)
+	h, err := centered(optClass, "拾景 · 偏好设置", 638, 436, 0x02c80000)
 	if err != nil {
 		return err
 	}
@@ -120,26 +113,10 @@ func setupOptions(h uintptr) {
 	opts.summary = txt("", 24, 310, 293)
 	btn(optPick, "选择图片", 326, 300, 134)
 	btn(optDefault, "系统默认", 475, 300, 134)
-	head("数据和运行状态", 359)
-	opts.location = txt("", 24, 396, 586)
-	opts.resource = txt("", 24, 424, 587)
-	btn(optExport, "导出配置", 24, 459, 130)
-	btn(optImport, "导入配置", 166, 459, 130)
-	title := "启用便携模式"
-	if _, err := os.Stat(portablePath()); err == nil {
-		title = "退出便携模式"
-	}
-	btn(optPortable, title, 309, 459, 160)
-	opts.notice = txt("便携模式在下次启动生效。", 24, 530, 338)
-	send(opts.notice, 0x30, smallFont, 1)
-	btn(2, "取消", 379, 522, 100)
-	btn(optSave, "保存设置", 490, 522, 119)
+	btn(hubSettings, "数据与恢复", 24, 373, 160)
+	btn(2, "取消", 379, 373, 100)
+	btn(optSave, "保存设置", 490, 373, 119)
 	loadOptions()
-	user.NewProc("SetTimer").Call(h, 1, 2000, 0)
-}
-func confirmOptions(text string) bool {
-	result, _, _ := user.NewProc("MessageBoxW").Call(opts.window, uintptr(unsafe.Pointer(wide(tr(text)))), uintptr(unsafe.Pointer(wide(title))), 0x124)
-	return result == 6
 }
 func optionsCommand(id uintptr) error {
 	switch id {
@@ -196,36 +173,8 @@ func optionsCommand(id uintptr) error {
 			applyPreferences(reset)
 		}
 		send(opts.window, wmClose, 0, 0)
-	case optExport:
-		target, err := chooseLocalFile(opts.window, "export", "")
-		if err != nil || target == "" {
-			return err
-		}
-		if err = atomicJSON(target, makeBackup()); err != nil {
-			return err
-		}
-		setText(opts.notice, "已导出设置、收藏、排除清单和场景。")
-	case optImport:
-		path, err := chooseLocalFile(opts.window, "import", "")
-		if err != nil || path == "" {
-			return err
-		}
-		if !confirmOptions("应用备份中的设置、收藏和场景？当前设置会保存到 before-import.json。") {
-			return nil
-		}
-		if err := importBackup(path); err != nil {
-			return err
-		}
-		loadOptions()
-		setText(opts.notice, "已恢复配置。")
-	case optPortable:
-		if !confirmOptions("将已保存的配置与播放记录复制到目标目录，并在下次启动改用该目录？已有同名配置会被更新。") {
-			return nil
-		}
-		if err := portableToggle(); err != nil {
-			return err
-		}
-		setText(opts.notice, "已切换数据目录，重启程序后生效。")
+	case hubSettings:
+		return command(hubSettings)
 	}
 	return nil
 }
@@ -242,8 +191,6 @@ func optionsProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				popupText(h, err.Error())
 			}
 		}
-	case wmTimer:
-		setText(opts.resource, resourceSummary())
 	case wmDestroy:
 		opts.window = 0
 	default:

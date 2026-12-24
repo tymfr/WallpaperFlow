@@ -10,6 +10,9 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.3.0", []string{"设置中心集中管理轮换、显示器、偏好、快捷键与外观。", "导出配置、恢复备份和便携模式统一移到数据与恢复。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"19.2.0", []string{"从轮换管理进入显示器设置，集中调整分屏规则和桌面导演。", "切换显示器时保留目录和间隔，一次保存所有屏幕。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"19.1.0", []string{"首页与全局搜索共用输入框，支持把关键词带入两种找图方式。", "个人审美集中管理训练与报告，批量甄选集中管理规则与审核。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.0.0", []string{"主导航合并为桌面、图库、选片、设置。", "图库复用结果页，评分和回收操作统一，摄影工作台集中展示参数与分析。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"18.0.3", []string{"全局快捷键集中设置，支持自定义八项操作并检查冲突。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"18.0.2", []string{"回收前核对 Windows 实际壁纸，换图失败时保留原图。", "左右屏回收显示即时提示，同屏两秒内忽略重复按键。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -127,6 +130,13 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"设置中心": "Settings",
+		"设置中心集中管理轮换、显示器、偏好、快捷键与外观。":          "Manage rotation, displays, preferences, shortcuts and appearance in Settings.",
+		"导出配置、恢复备份和便携模式统一移到数据与恢复。":           "Export settings, restore backups and switch portable mode in Data and recovery.",
+		"从轮换管理进入显示器设置，集中调整分屏规则和桌面导演。":        "Open Display settings from Rotation to access display rules and Desktop Director.",
+		"切换显示器时保留目录和间隔，一次保存所有屏幕。":            "Switch displays without losing folder or interval edits and save all displays together.",
+		"首页与全局搜索共用输入框，支持把关键词带入两种找图方式。":       "Quick search and Home share one query for both photo search modes.",
+		"个人审美集中管理训练与报告，批量甄选集中管理规则与审核。":       "Personal taste groups training and reports. Batch selection groups rules and review.",
 		"主导航合并为桌面、图库、选片、设置。":                 "Navigation now groups Desktop, Library, Picks and Settings.",
 		"图库复用结果页，评分和回收操作统一，摄影工作台集中展示参数与分析。":  "Reuse gallery results, share ratings and recycle actions, and review settings beside photo analysis.",
 		"全局快捷键集中设置，支持自定义八项操作并检查冲突。":          "Configure eight global shortcuts in one place with conflict checks.",

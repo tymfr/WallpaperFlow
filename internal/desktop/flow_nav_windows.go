@@ -62,19 +62,17 @@ type navSection struct {
 
 var navigation = map[int][]navSection{
 	0: {{"", "", []navItem{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idHomeFullscreen, "全屏浏览    F11"}, {idRotationHub, "轮换管理"}}},
-		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idProfiles95, "分屏规则"}, {idDirector105, "桌面导演"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}}},
+		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}}},
 		{"播放记录", "Playback", []navItem{{idHistory, "播放历史"}, {idSceneHistory, "整组历史"}, {idCoverageLab, "轮换洞察"}}},
 		{"作品欣赏", "Showcase", []navItem{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idArtGallery, "艺术画廊"}, {idMemoryRoom, "那年今日"}, {idSalon, "私人策展人"}}}},
 	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idPeople, "人物相册"}, {idRecycle85, "拾景回收站"}}},
-		{"搜索与分类", "Find and organize", []navItem{{idAskLibrary, "用一句话找图"}, {idNavSearch, "智能搜索"}, {idSmartShelf, "智能分类"}, {idOrganizer, "智能整理"}, {idSeries105, "摄影系列"}}},
+		{"搜索与分类", "Find and organize", []navItem{{idSmartShelf, "智能分类"}, {idOrganizer, "智能整理"}, {idSeries105, "摄影系列"}}},
 		{"清理与归档", "Cleanup and archiving", []navItem{{idDedup, "重复管理"}, {idClean85, "智能清理"}, {idArchiveDesk, "归档助手"}}},
 		{"文件与版本", "Files and versions", []navItem{{idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
-	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}},
-		{"批量甄选", "Batch selection", []navItem{{idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}}},
-		{"个人审美", "Personal taste", []navItem{{idMyTaste, "私人审美"}, {idTrain85, "审美对练"}, {idNavTaste, "审美学习"}, {idPersonalLab, "个性化学习"}, {idTaste105, "偏好与推荐依据"}, {idTaste5, "审美档案"}, {idSalonTaste, "审美画像 2.0"}, {idTasteReport, "审美报告"}}},
+	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}}},
 		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}, {idJourney110, "随身摄影档案"}}},
 		{"分析工具", "Analysis", []navItem{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}}}},
-	6: {{"", "", []navItem{{idLayout, "轮换设置"}, {idAdvanced, "快捷键"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
+	6: {{"", "", []navItem{{idLayout, "设置中心"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
 		{"任务与维护", "Tasks and maintenance", []navItem{{idJobs, "任务中心"}, {idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idExtensions, "扩展与性能"}}},
 		{"帮助与更新", "Help and updates", []navItem{{idHelp, "帮助与关于"}, {idAbout, "版本与更新"}}}},
 }
@@ -82,6 +80,20 @@ var navigation = map[int][]navSection{
 func primarySlot(i int) bool { return len(navigation[i]) != 0 }
 func actionAliases(id uintptr) string {
 	switch id {
+	case idLayout:
+		return tr("轮换设置") + " 轮换设置"
+	case hubSettings:
+		return "导入配置 导出配置 恢复备份 便携模式 导出诊断"
+	case idNavTaste:
+		return "推荐权重"
+	case idPersonalLab:
+		return "行为学习"
+	case idTrain85:
+		return "两张对比"
+	case idMyTaste:
+		return tr("私人审美") + " 私人审美"
+	case idCurate:
+		return tr("图片甄选") + " 图片甄选"
 	case idPhotoStudio:
 		return tr("看图") + " 看图"
 	case idAssets95:
@@ -443,6 +455,9 @@ func navCommand(id uintptr) (bool, error) {
 		if e := openAIDesk(); e != nil {
 			return true, e
 		}
+		if studio == nil || studio.editing || studio.ratingDirty {
+			return true, nil
+		}
 		if id == idForYou {
 			studio.setTab(adPicks)
 			return true, studio.action(adLike)
@@ -548,4 +563,8 @@ func init() {
 	english["文件与副本核对"] = "Files and copies"
 	english["星级与色标"] = "Stars and color labels"
 	english["拾景 · 星级与色标"] = "WallpaperFlow · Stars and color labels"
+}
+func init() {
+	english["个人审美"] = "Personal taste"
+	english["批量甄选"] = "Batch selection"
 }

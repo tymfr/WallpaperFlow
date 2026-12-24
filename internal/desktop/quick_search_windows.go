@@ -14,6 +14,8 @@ const (
 	qsInput
 	qsResults
 	qsTimer
+	qsPhrase
+	qsVisual
 	qsClass = "WallpaperFlowQuickSearch"
 )
 
@@ -47,6 +49,17 @@ func quickMatch(text string, words []string) bool {
 // the entire workbench navigation in the main menu.
 var studioLinks = []navItem{{idPhotoMentor, "拍摄"}, {idMasterPhoto, "摄影诊断"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
 
+var searchLinks = []navItem{{idAskLibrary, "用一句话找图"}, {idNavSearch, "智能搜索"}}
+var tastePractice = []navItem{{idTrain85, "审美对练"}, {idNavTaste, "审美学习"}, {idPersonalLab, "个性化学习"}}
+var tasteReports = []navItem{{idTaste5, "审美档案"}, {idTaste105, "偏好与推荐依据"}, {idSalonTaste, "审美画像 2.0"}, {idTasteReport, "审美报告"}}
+var batchLinks = []navItem{{idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}}
+var toolGroups = []struct {
+	name  string
+	items []navItem
+}{
+	{"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
+}
+
 func quickActions(words []string) []quickItem {
 	var rows []quickItem
 	seen := map[uintptr]bool{}
@@ -64,9 +77,11 @@ func quickActions(words []string) []quickItem {
 			}
 		}
 	}
-	for _, a := range studioLinks {
-		if !seen[a.id] && quickMatch(a.label+" "+tr(a.label), words) {
-			rows = append(rows, quickItem{kind: "功能", name: tr("摄影工作台") + " · " + tr(a.label), action: a.id})
+	for _, group := range toolGroups {
+		for _, a := range group.items {
+			if !seen[a.id] && quickMatch(a.label+" "+tr(a.label)+" "+actionAliases(a.id), words) {
+				rows = append(rows, quickItem{kind: "功能", name: tr(group.name) + " · " + tr(a.label), action: a.id})
+			}
 		}
 	}
 	return rows
@@ -128,7 +143,12 @@ func quickSearchMessage(m message) bool {
 	case 27:
 		closeQuickSearch()
 	case 13:
-		u.accept()
+		id, _, _ := user.NewProc("GetDlgCtrlID").Call(m.Window)
+		if id == qsPhrase || id == qsVisual {
+			u.routeSearch(id)
+		} else {
+			u.accept()
+		}
 	case 38, 40:
 		if len(u.items) > 0 {
 			i := int(send(u.list, 0x188, 0, 0))
@@ -174,8 +194,9 @@ func setupQuickSearch(h uintptr) {
 	u := &quickUI{h: h}
 	quick = u
 	setWindowIcons(h)
-	albumText(h, "搜索图片、相册和功能", 22, 13, 445, true)
-	albumText(h, "Ctrl + K", 521, 13, 90, false)
+	albumText(h, "搜索图片、相册和功能", 22, 13, 286, true)
+	formControl(h, "BUTTON", iqText("一句话找图", "By description"), 0x10000, 316, 7, 148, 34, qsPhrase)
+	formControl(h, "BUTTON", iqText("智能搜索", "AI search"), 0x10000, 472, 7, 140, 34, qsVisual)
 	u.input = formControl(h, "EDIT", "", 0x810080, 22, 48, 590, 34, qsInput)
 	send(u.input, 0xc5, 120, 0)
 	u.list = formControl(h, "LISTBOX", "", 0xa10151, 22, 98, 590, 304, qsResults)
@@ -282,6 +303,38 @@ func (u *quickUI) accept() {
 		}
 	}
 }
+func (u *quickUI) routeSearch(id uintptr) {
+	if privateMode() || vaultLocked() {
+		return
+	}
+	if id == qsVisual && studio != nil && (studio.editing || studio.ratingDirty) {
+		setText(u.status, iqText("请先在 AI 工作台保存当前编辑，再搜索。", "Save the current AI workspace edit before searching."))
+		return
+	}
+	query := strings.TrimSpace(editText(u.input))
+	if h := catViewer.window; h != 0 {
+		if !mayExitViewer(h) {
+			return
+		}
+		closePhotoViewer()
+	}
+	if quick != u || privateMode() || vaultLocked() {
+		return
+	}
+	closeQuickSearch()
+	if id == qsPhrase {
+		describeError(openPhraseSearch(query))
+		return
+	}
+	if err := command(idNavSearch); err != nil {
+		describeError(err)
+		return
+	}
+	if query != "" && studio != nil && studio.tab == adSearch && !studio.editing && !studio.ratingDirty && vaultGalleryAllowed() && !privateMode() {
+		setText(studio.controls[adText], query)
+		describeError(studio.action(adFind))
+	}
+}
 func quickProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := quick; u != nil && u.h == h {
 		switch msg {
@@ -295,6 +348,10 @@ func quickProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				u.accept()
 			case 2:
 				closeQuickSearch()
+			case qsPhrase, qsVisual:
+				if w>>16 == 0 {
+					u.routeSearch(w & 0xffff)
+				}
 			case qsResults:
 				if w>>16 == 2 {
 					u.accept()

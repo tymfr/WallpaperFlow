@@ -78,8 +78,15 @@ func TestIntelligenceNative(t *testing.T) {
 	if len(u.items) != 0 {
 		t.Fatal("false matches")
 	}
-	u.show(2)
-	setText(u.controls[iqPhrase], "帮我找出所有穿白色衣服、背景为森林、适合做桌面的横向人像照片")
+	phrase := "帮我找出所有穿白色衣服、背景为森林、适合做桌面的横向人像照片"
+	if err := openQuickSearch(); err != nil {
+		t.Fatal(err)
+	}
+	setText(quick.input, phrase)
+	send(quick.h, wmCommand, qsPhrase, 0)
+	if quick != nil || iqView != u || u.tab != 2 || editText(u.controls[iqPhrase]) != phrase || len(u.items) != 1 {
+		t.Fatal("query handoff", u.status, u.rule)
+	}
 	if e = u.action(iqParse, 0); e != nil || len(u.items) != 1 {
 		t.Fatal(e, u.rule)
 	}

@@ -18,13 +18,14 @@ const (
 	hubFolder
 	hubSettings
 	hubDisplays
-	hubSaveDisplay
+	hubExport
+	hubPortable
 	hubPull
 	hubPush
 )
 
 var hub struct {
-	exposure                                                                                       uintptr
+	resource, exposure                                                                             uintptr
 	exposureFields                                                                                 [4]uintptr
 	presets                                                                                        [len(visualPresets)]uintptr
 	system, minimal                                                                                uintptr
@@ -184,19 +185,32 @@ func hubAction(id uintptr) error {
 		if !privateMode() {
 			return openHub(id)
 		}
-	case hubDay, hubNight:
+	case idProfiles95, idDirector105:
+		if hub.page == idDisplaySettings && !privateMode() {
+			_, err := navCommand(id)
+			return err
+		}
+	case hubBrowse, hubDay, hubNight:
+		screen := editingScreen
+		if id == hubBrowse && hub.page != idDisplaySettings {
+			return nil
+		}
 		path, err := chooseFolder(h, tr("图片文件夹"))
 		if err != nil {
 			return err
 		}
 		if h == hub.window && path != "" {
-			if id == hubDay {
+			if id == hubBrowse {
+				if screen == editingScreen && hub.page == idDisplaySettings {
+					setText(hub.folder, path)
+				}
+			} else if id == hubDay {
 				setText(sunControls.day, path)
 			} else {
 				setText(sunControls.night, path)
 			}
 		}
-	case hubReport, hubFeedback, hubRestore, hubFolder, hubPull, hubPush:
+	case hubExport, hubPortable, hubReport, hubFeedback, hubRestore, hubFolder, hubPull, hubPush:
 		return dataHubAction(id)
 	}
 	return nil
@@ -238,7 +252,15 @@ func hubProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		} else if w&0xffff == hubDisplays && w>>16 == 1 {
 			loadDisplayHub()
 		}
+	case wmTimer:
+		if h == hub.window && hub.page == hubSettings && w == 1 {
+			setText(hub.resource, resourceSummary())
+		}
 	case wmDestroy:
+		if hub.page == idDisplaySettings {
+			displayDrafts = nil
+			editingScreen = -1
+		}
 		hub.window = 0
 	default:
 		v, _, _ := user.NewProc("DefWindowProcW").Call(h, uintptr(msg), w, l)

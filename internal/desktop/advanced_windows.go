@@ -145,7 +145,7 @@ func openAdvanced() error {
 		}
 		advanced.registered = true
 	}
-	wnd, err := createCentered(1, advancedClass, "高级设置 · 全局快捷键", 530, 542, 0x00c80000, mainWindow)
+	wnd, err := createCentered(1, advancedClass, "拾景 · 快捷键", 530, 542, 0x00c80000, mainWindow)
 	if err != nil {
 		return err
 	}

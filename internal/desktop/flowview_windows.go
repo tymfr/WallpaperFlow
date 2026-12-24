@@ -149,6 +149,10 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 		return false
 	}
 	if msg == wmCommand && l != 0 && !vaultLocked() && w>>16 == 0 {
+		if w == idAskLibrary {
+			describeError(openQuickSearch())
+			return true
+		}
 		for i, link := range deskLinks[:len(homeGroups)] {
 			if w == link.id && i == 3 && !appearance.CompactRail {
 				describeError(command(idCullHub))

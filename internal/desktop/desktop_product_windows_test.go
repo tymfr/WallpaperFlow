@@ -487,6 +487,25 @@ func TestDeskNativeIntegration(t *testing.T) {
 	if !visible(folderList) || visible(startBtn) {
 		t.Fatal("settings navigation")
 	}
+	for i, item := range settingsButtons {
+		h := controlID(settingsButton + uintptr(i))
+		if !visible(h) || editText(h) != tr(item.label) {
+			t.Fatal("settings link", item)
+		}
+		if item.id == hubSettings {
+			send(h, 0xf5, 0, 0)
+			if hub.window == 0 || hub.page != hubSettings {
+				t.Fatal("data settings")
+			}
+			for _, id := range []uintptr{hubExport, hubRestore, hubPortable, hubReport} {
+				b, _, _ := user.NewProc("GetDlgItem").Call(hub.window, id)
+				if b == 0 {
+					t.Fatal("data command missing", id)
+				}
+			}
+			send(hub.window, wmClose, 0, 0)
+		}
+	}
 	if os.Getenv("PHOTO_ROTATOR_CAPTURE") == "1" {
 		// Use only public illustrative paths for the documentation.
 		folders = []string{`D:\照片\风光精选`, `D:\照片\自然光影`}

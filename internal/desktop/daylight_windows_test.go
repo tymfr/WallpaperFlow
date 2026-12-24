@@ -143,10 +143,24 @@ func TestDedicatedTimerOnlyUpdatesDueScreen(t *testing.T) {
 		t.Fatal("changed locked screen", err, calls)
 	}
 }
+func TestDisplayDraftValidation(t *testing.T) {
+	for _, v := range []string{"", "-1", "1441", "abc"} {
+		if _, err := (displayDraft{minutes: v}).rule(); err == nil {
+			t.Fatal(v)
+		}
+	}
+	if _, err := (displayDraft{folder: "relative", minutes: "0"}).rule(); err == nil {
+		t.Fatal("relative folder")
+	}
+	if r, err := (displayDraft{minutes: "1440"}).rule(); err != nil || r.Minutes != 1440 {
+		t.Fatal(r, err)
+	}
+}
 func TestHubControls(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	deskSession(t)
+	desk.selected = 0
 	instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
 	initStyle()
 	defer freeStyle()
@@ -183,9 +197,34 @@ func TestHubControls(t *testing.T) {
 				t.Fatal(saved, err)
 			}
 		case idDisplaySettings:
+			switchTo := func(i int) { setSelection(hub.device, i); send(h, wmCommand, hubDisplays|1<<16, hub.device) }
+			switchTo(0)
 			setText(hub.minutes, "9999")
+			switchTo(1)
+			setText(hub.minutes, "17")
 			if saveDisplayHub() == nil {
 				t.Fatal("accepted out of range minutes")
+			}
+			if selected(hub.device) != 0 || editText(hub.minutes) != "9999" || len(displayPolicy.Devices) != 0 {
+				t.Fatal("lost invalid draft or partially applied")
+			}
+			setText(hub.minutes, "9")
+			switchTo(1)
+			if editText(hub.minutes) != "17" {
+				t.Fatal("lost second draft")
+			}
+			displays.screens[0].id = "replacement"
+			if saveDisplayHub() == nil {
+				t.Fatal("accepted stale monitor")
+			}
+			displays.screens[0].id = "screenA"
+			displayPolicy.Devices = map[string]displayRule{"offline": {Minutes: 3}}
+			if err := saveDisplayHub(); err != nil {
+				t.Fatal(err)
+			}
+			var saved displayBook
+			if err := readJSON("displays.json", &saved); err != nil || saved.Devices["screenA"].Minutes != 9 || saved.Devices["screenB"].Minutes != 17 || saved.Devices["offline"].Minutes != 3 {
+				t.Fatal(saved, err)
 			}
 		}
 		user.NewProc("DestroyWindow").Call(h)

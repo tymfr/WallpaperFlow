@@ -183,7 +183,7 @@ var english = map[string]string{
 	"选择共享文件夹，在设备之间手动同步配置，不包含原图。":   "Sync settings in a shared folder. Photos are never included.",
 	"发送配置": "Push settings", "接收配置": "Pull settings", "独立选图": "Independent", "横竖屏匹配": "Match aspect ratio", "主题联动": "Match subject", "色彩联动": "Match color", "全景跨屏": "Panorama",
 	"动态桌面": "Live desktop", "显示器": "Monitor", "独立间隔（分钟）": "Interval (minutes)", "全局选图模式": "Selection mode", "0 表示跟随统一轮换": "0 uses the shared interval", "专属目录，留空时使用共享图库": "Dedicated folder. Leave blank to share the main library.",
-	"每次保存当前显示器的设置。场景目录和镜像模式优先。": "Saves this screen. Scenes and mirroring take precedence.",
+	"切换显示器保留修改，保存时一起生效。场景目录和镜像优先。": "Save all displays together. Scenes and mirroring take priority.",
 	"日出日落与壁纸联动": "Daylight & color", "日间目录": "Day folder", "夜间目录": "Night folder", "按日出日落更换图库": "Follow local sunlight", "纬度": "Lat.", "经度": "Lon.", "切换动画": "Transitions", "沿用偏好设置": "From preferences", "淡入淡出": "Fade", "横向滑动": "Slide", "向上揭开": "Reveal",
 	"北纬、东经为正。离线计算，场景规则优先。": "North and east are positive. Offline. Scenes take priority.",
 	"从壁纸提取强调色":             "Wallpaper accent", "按壁纸亮度联动 Windows 深浅主题": "Match Windows theme to the wallpaper", "关闭系统联动或退出拾景时恢复原系统主题。": "Disable syncing or exit to restore the Windows theme.",

@@ -63,7 +63,7 @@ func openRotationDashboard(owner uintptr) error {
 		return formControl(h, "BUTTON", tr(t), 0x1000b, x, y, w, height, id)
 	}
 	u.source = label("", 22, 15, 510, 29)
-	button(iqText("分屏规则", "Display rules"), 540, 9, 166, 36, 16126)
+	button(tr("显示器设置"), 540, 9, 166, 36, 16126)
 	send(u.source, 0x30, boldFont, 1)
 	for i := range u.numbers {
 		u.numbers[i] = button("", 22+int32(i)*173, 53, 165, 48, 16101+uintptr(i))
@@ -320,7 +320,7 @@ func rotationAction(id uintptr) error {
 		}
 		setText(u.note, tr("已记录反馈。"))
 	case 16126:
-		return openProfiles95()
+		return openHub(idDisplaySettings)
 	case 16125:
 		return showRotationAudit(u.h, max(0, flowSlot()))
 	case 16123:
