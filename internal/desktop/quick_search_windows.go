@@ -43,19 +43,30 @@ func quickMatch(text string, words []string) bool {
 	return true
 }
 
+// Deep links to workbench tabs remain searchable without duplicating
+// the entire workbench navigation in the main menu.
+var studioLinks = []navItem{{idPhotoMentor, "拍摄"}, {idMasterPhoto, "摄影诊断"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
+
 func quickActions(words []string) []quickItem {
 	var rows []quickItem
 	seen := map[uintptr]bool{}
-	for i := range navGroups {
-		for _, a := range homeMenu(i) {
-			if seen[a.id] || a.id == 0 {
-				continue
+	for _, i := range homeGroups {
+		for _, section := range navigation[i] {
+			for _, a := range section.items {
+				if seen[a.id] || a.id == 0 {
+					continue
+				}
+				seen[a.id] = true
+				if a.id == idQuickSearch || !quickMatch(a.label+" "+tr(a.label)+" "+actionAliases(a.id), words) {
+					continue
+				}
+				rows = append(rows, quickItem{kind: "功能", name: tr(a.label), action: a.id})
 			}
-			seen[a.id] = true
-			if a.id == idQuickSearch || !quickMatch(a.label+" "+tr(a.label), words) {
-				continue
-			}
-			rows = append(rows, quickItem{kind: "功能", name: tr(a.label), action: a.id})
+		}
+	}
+	for _, a := range studioLinks {
+		if !seen[a.id] && quickMatch(a.label+" "+tr(a.label), words) {
+			rows = append(rows, quickItem{kind: "功能", name: tr("摄影工作台") + " · " + tr(a.label), action: a.id})
 		}
 	}
 	return rows

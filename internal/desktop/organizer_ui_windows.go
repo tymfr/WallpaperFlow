@@ -97,7 +97,7 @@ func setupOrganizer(h uintptr) {
 	u.stage = formCombo(h, 22, 554, 148, orgStages, 0)
 	u.button(orgApply, "设置阶段", 178, 550, 119, 37)
 	u.button(orgTrash, "移到回收站", 559, 550, 128, 37)
-	u.button(orgRecover, "回收记录", 696, 550, 121, 37)
+	u.button(orgRecover, "拾景回收站", 696, 550, 121, 37)
 	u.button(2, "关闭", 826, 550, 106, 37)
 	user.NewProc("SetTimer").Call(h, 2, 300, 0)
 	u.scan(false)
@@ -317,20 +317,14 @@ func (u *organizerUI) action(id uintptr) error {
 		})
 		if len(moved) > 0 && organizer == u {
 			u.report = orgReport{}
-			u.notice = "已移到回收站，可在回收记录中恢复。索引完成后请刷新。"
+			u.notice = "已移到回收站，可在拾景回收站中恢复。索引完成后请刷新。"
 			u.showFolders(0)
 			rescan()
-			duplicatesRefresh()
+			refreshRecycleViews()
 		}
 		return e
 	case orgRecover:
-		if e := openDuplicates(); e != nil {
-			return e
-		}
-		if duplicatesUI.window != 0 {
-			setSelection(duplicatesUI.mode, 2)
-			duplicatesRefresh()
-		}
+		return openScoreRecycle()
 	}
 	return nil
 }

@@ -148,10 +148,14 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 	if mini.active {
 		return false
 	}
-	if msg == wmCommand && l != 0 && appearance.CompactRail && !vaultLocked() && w>>16 == 0 {
-		for i, link := range deskLinks[:len(navGroups)] {
-			if w == link.id {
-				if picked := navPopup(link.id, homeMenu(homeGroups[i]), nil); picked != 0 {
+	if msg == wmCommand && l != 0 && !vaultLocked() && w>>16 == 0 {
+		for i, link := range deskLinks[:len(homeGroups)] {
+			if w == link.id && i == 3 && !appearance.CompactRail {
+				describeError(command(idCullHub))
+				return true
+			}
+			if w == link.id && primarySlot(i) && appearance.CompactRail {
+				if picked := homePopup(link.id, i); picked != 0 {
 					describeError(command(picked))
 				}
 				return true

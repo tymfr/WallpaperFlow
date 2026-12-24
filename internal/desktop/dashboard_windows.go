@@ -40,10 +40,10 @@ type deskLink struct {
 }
 
 var deskLinks = []deskLink{
-	{idOverview, "首页", "\ue80f"},
+	{idOverview, "桌面", "\ue80f"},
 	{idLibrary, "图库", "\ueb9f"},
 	{idJournal, "发现", "\ue774"},
-	{idAIStudio, "AI 中心", "\ue945"},
+	{idAIStudio, "选片", "\ue945"},
 	{idPhotoStudio, "摄影", "\ue722"},
 	{idHomeDesktop, "桌面", "\ue7f4"},
 	{idLayout, "设置", "\ue713"},
@@ -54,7 +54,7 @@ var deskLinks = []deskLink{
 }
 
 // Map presentation order to stable menu IDs. Tools remain in Home.
-var homeGroups = [...]int{5, 2, 1, 3, 4, 0, 6}
+var homeGroups = [...]int{0, 1, 2, 3, 4, 5, 6}
 
 const idHomeDesktop = 22358
 
@@ -171,7 +171,7 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	button(idRailToggle, tr("折叠导航"), 12, 601, 42, 40)
 	for i, n := range deskLinks {
 		button(n.id, tr(n.name), 12, 80, 160, 40)
-		if i < len(navGroups) {
+		if i < len(homeGroups) {
 			button(idNavGroup+uintptr(homeGroups[i]), tr(n.name)+" ›", 139, 80, 34, 40)
 		}
 	}
@@ -383,15 +383,7 @@ func deskCommand(id uintptr) (bool, error) {
 	case idJobs:
 		return true, openJobs()
 	case idHistory, idFavorites, idLibrary:
-		if !privateMode() {
-			if err := openGallery(); err != nil {
-				return true, err
-			}
-			f := map[uintptr]int{idHistory: 1, idLibrary: 2, idFavorites: 3}
-			setSelection(gallery.filter, f[id])
-			setText(gallery.query, "")
-			galleryReload(true)
-		}
+		return true, openLibrarySection(map[uintptr]int{idHistory: 1, idLibrary: 2, idFavorites: 3}[id])
 	case idDeskScreen, idDeskScreen + 1, idDeskScreen + 2:
 		flow.pair = false
 		desk.selected = desk.offset + int(id-idDeskScreen)

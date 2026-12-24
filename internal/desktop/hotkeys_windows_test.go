@@ -40,7 +40,7 @@ func TestKeyDialog(t *testing.T) {
 		t.Fatal(err)
 	}
 	advanced.registered = true
-	hwnd, err := createWindow(0x80, advancedClass, "", wsPopup, -18000, -18000, 530, 304, 0, 0)
+	hwnd, err := createWindow(0x80, advancedClass, "", wsPopup, -18000, -18000, 530, 542, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,21 @@ func TestKeyDialog(t *testing.T) {
 	initAdvancedControls(hwnd)
 	user.NewProc("ShowWindow").Call(hwnd, 4)
 	defaults := shortcuts{}.effective()
+	customized := defaults.full()
+	customized.Left = shortcut{7, 0x77}
+	customized.Lock = shortcut{7, 0x78}
+	loadKeyChoices(customized)
+	advanced.extra[5].selectKey(shortcut{7, 0x79})
+	if got, p := selectedKeys(); got != customized || p != (shortcut{7, 0x79}) {
+		t.Fatal("round trip", got, p)
+	}
+	for i := range 8 {
+		list := append(customized.list(), shortcut{7, 0x79})
+		list[i] = list[(i+1)%8]
+		if validateBindings(list) == nil {
+			t.Fatal("duplicate", i)
+		}
+	}
 	loadKeyChoices(defaults)
 	if advanced.next.read() != defaults.Next || advanced.prev.read() != defaults.Previous {
 		t.Fatal("incorrect defaults")
@@ -56,7 +71,7 @@ func TestKeyDialog(t *testing.T) {
 		oldWindow := mainWindow
 		mainWindow = hwnd
 		defer func() { mainWindow = oldWindow }()
-		capturePlayer(t, "advanced.png", 530, 304)
+		capturePlayer(t, "advanced.png", 530, 542)
 	}
 	custom := shortcuts{Next: shortcut{3, 'D'}, Previous: shortcut{6, 0x73}, Disabled: true}
 	loadKeyChoices(custom)

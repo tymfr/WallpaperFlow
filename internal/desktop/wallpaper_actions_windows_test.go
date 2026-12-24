@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"errors"
+	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"slices"
@@ -292,5 +293,110 @@ func TestWallpaperReplacementWithRotation(t *testing.T) {
 	wall.dirs = []string{t.TempDir()}
 	if _, err := replacementSet(wall, paths[1]); err == nil {
 		t.Fatal("no alternate wallpaper")
+	}
+}
+func TestWallpaperScreenKeys(t *testing.T) {
+	for _, id := range []uintptr{deleteLeftID, deleteRightID} {
+		t.Run(map[uintptr]string{deleteLeftID: "left", deleteRightID: "right"}[id], func(t *testing.T) {
+			paths, _ := wallpaperFixture(t)
+			displays.screens[1].bounds.Left = -1920
+			displays.screens[0].bounds.Left = 0
+			target := 0
+			if id == deleteLeftID {
+				target = 1
+			}
+			desk.selected = 1 - target
+			mini.active = true
+			applyGroup = func(_ []monitor, set []string) error { return nil }
+			current.Mirror = true
+			if recycleScreen(id) == nil {
+				t.Fatal("mirror")
+			}
+			current.Mirror = false
+			prefs.Favorites = []string{paths[target]}
+			if recycleScreen(id) == nil {
+				t.Fatal("favorite")
+			}
+			prefs.Favorites = nil
+			if err := recycleScreen(id); err != nil {
+				t.Fatal(err)
+			}
+			b, err := readRecycle()
+			if err != nil || len(b.Records) != 1 || b.Records[0].Path != paths[target] || wall.shown[1-target] != paths[1-target] {
+				t.Fatal(err, b, wall.shown)
+			}
+			if _, err := os.Stat(paths[target]); !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// Opt in only on a local two-display desktop. Only temporary fixture files
+// may enter the recycle bin. Restore both real wallpapers before cleanup.
+func TestWallpaperLiveReadback(t *testing.T) {
+	if os.Getenv("WF_TEST_LIVE_WALLPAPER") != "1" {
+		t.Skip("changes desktop temporarily")
+	}
+	paths, _ := wallpaperFixture(t)
+	if err := windows.CoInitializeEx(0, 2); err != nil {
+		t.Fatal(err)
+	}
+	defer windows.CoUninitialize()
+	d, err := connectWallpaper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.close()
+	ms, err := d.monitors()
+	if err != nil || len(ms) != 2 {
+		t.Fatal(err)
+	}
+	displays.screens = ms
+	var original photoSet
+	for _, m := range ms {
+		p, e := d.get(m.id)
+		if e != nil || p == "" {
+			t.Fatal("missing original")
+		}
+		original = append(original, p)
+	}
+	defer func() {
+		if err := writeGroup(ms, original); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := writeGroup(ms, wall.shown); err != nil {
+		t.Fatal(err)
+	}
+	b := recycleBook{}
+	for _, slot := range []int{0, 1} {
+		r, e := recycleCandidate(viewerItem(paths[slot]))
+		if e != nil {
+			t.Fatal(e)
+		}
+		applyGroup = func([]monitor, []string) error { return nil }
+		if recycleWallpaper(&b, r, slot) == nil || len(b.Records) != 0 {
+			t.Fatal("stale display accepted")
+		}
+		if _, e = os.Stat(paths[slot]); e != nil {
+			t.Fatal(e)
+		}
+		applyGroup = writeGroup
+		if e = recycleWallpaper(&b, r, slot); e != nil {
+			t.Fatal(e)
+		}
+		if e = verifyDesktopPhoto(slot, paths[slot]); e != nil {
+			t.Fatal(e)
+		}
+		if e = b.restore(0, activeDirs()); e != nil {
+			t.Fatal(e)
+		}
+		b = recycleBook{}
+		wall.shown = slices.Clone(paths[:2])
+		wall.queue = slices.Clone(paths)
+		if e = writeGroup(ms, wall.shown); e != nil {
+			t.Fatal(e)
+		}
 	}
 }

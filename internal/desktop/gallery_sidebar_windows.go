@@ -70,7 +70,8 @@ func paintGallerySidebar(dc uintptr) {
 	line(287, value("主色", item.Dominant), smallFont, ink)
 	line(322, value("标签", strings.Join(item.Tags, "、")), smallFont, muted)
 	line(352, value("AI", strings.Join(item.AutoTags, "、")), smallFont, muted)
-	line(402, fmt.Sprintf(tr("画质    %s    ·    %d / 100"), qualityGrade(item.Quality), item.Quality), boldFont, teal)
+	line(384, photoReview(item.Path).label(), boldFont, ink)
+	line(415, fmt.Sprintf(tr("画质    %s    ·    %d / 100"), qualityGrade(item.Quality), item.Quality), boldFont, teal)
 	line(445, fmt.Sprintf(tr("推荐    %.0f / 100"), 100*item.Score), boldFont, ink)
 	r := rect{x, 486, right, 608}
 	gdi.NewProc("SetTextColor").Call(dc, rgb(muted))

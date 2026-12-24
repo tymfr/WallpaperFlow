@@ -190,4 +190,67 @@ func TestScoreBrowserNative(t *testing.T) {
 	if e := u.action(sbApply); e == nil {
 		t.Fatal("invalid range")
 	}
+	for _, view := range []scoreView{scoreBinView, viewCleanup, scoreBinView, viewScores} {
+		u.marks = map[int]bool{4: true}
+		u.binMode = 2
+		if err := u.switchView(view, 75); err != nil {
+			t.Fatal(view, err)
+		}
+		if u.bin != (view == scoreBinView) || u.binMode != 0 || (u.clean == cleanNear) != (view == viewCleanup) || u.marks != nil || u.pick != 0 {
+			t.Fatal("stale selection", view)
+		}
+	}
+	if selected(u.mode) != byAI || editText(u.upper) != "74" {
+		t.Fatal("wrong score filter")
+	}
+	if err := u.switchView(scoreBinView, 60); err != nil {
+		t.Fatal(err)
+	}
+	library := scoreLibrary(scoreFilter{mode: allScores})
+	if len(library) < 2 {
+		t.Fatal("fixtures")
+	}
+	var book recycleBook
+	for _, row := range library[:2] {
+		r := row.record
+		if err := book.move(r.Path, r.Digest, r.Size, activeDirs()); err != nil {
+			t.Fatal(err)
+		}
+		refreshRecycleViews()
+		if len(u.rows) != len(book.Records) {
+			t.Fatal("stale bin")
+		}
+		if len(book.Records) == 1 {
+			u.selectAt(0, false, false)
+		}
+	}
+	if len(u.chosen()) != 1 || u.chosen()[0].record != book.Records[0] {
+		t.Fatal("selection drift")
+	}
+	if err := book.restore(0, activeDirs()); err != nil {
+		t.Fatal(err)
+	}
+	refreshRecycleViews()
+	if len(u.rows) != 1 || len(u.chosen()) != 0 {
+		t.Fatal("restored selection reassigned")
+	}
+	a := recycleRecord{Path: "same.jpg", Stored: "old.wfitem"}
+	b := recycleRecord{Path: "same.jpg", Stored: "new.wfitem"}
+	u.rows = []scoreEntry{{record: a}, {record: b}}
+	if err := u.focusRecord(b); err != nil || u.pick != 1 {
+		t.Fatal("wrong transaction", err)
+	}
+	b.Stored = "gone.wfitem"
+	if err := u.focusRecord(b); err == nil || len(u.chosen()) != 0 {
+		t.Fatal("stale selection")
+	}
+
+}
+func TestReviewSources(t *testing.T) {
+	for _, s := range []reviewScore{{90, 0}, {-1, 0}, {90, -1}, {-1, -1}} {
+		text := s.label()
+		if strings.Contains(text, "AI") != (s.ai >= 0) || strings.Contains(text, "0") != (s.mine == 0 || s.ai == 90) || s.mine == 0 && s.effective() != 0 {
+			t.Fatal(s, text)
+		}
+	}
 }

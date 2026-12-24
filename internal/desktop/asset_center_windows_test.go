@@ -59,6 +59,22 @@ func TestAssetNativeIntegration(t *testing.T) {
 	if err = readJSON(assetBookFile, &marks); err != nil || marks[x.digest] != (assets.Mark{Stars: 5, Color: 3}) {
 		t.Fatal(err, marks, u.notice)
 	}
+	// An update from a different window must survive the panel's next save.
+	latest, err := starRatings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Repeat("a", 64)
+	latest[other] = assets.Mark{Stars: 4}
+	if err = atomicJSON(dataPath(assetBookFile), latest); err != nil {
+		t.Fatal(err)
+	}
+	if err = u.action(assetSave); err != nil {
+		t.Fatal(err)
+	}
+	if marks, err = starRatings(); err != nil || marks[other].Stars != 4 {
+		t.Fatal("lost rating", err)
+	}
 	send(h, wmCommand, assetWrite, 0)
 	side := assetSidecarPaths(x.path)[0]
 	b, e := os.ReadFile(side)

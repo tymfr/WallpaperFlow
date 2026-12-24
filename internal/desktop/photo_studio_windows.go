@@ -163,6 +163,10 @@ func openPhotoStudio(path string, action uintptr) error {
 	} else if err := u.flush(); err != nil {
 		return err
 	}
+	// A tool change belongs to the photo already under review.
+	if path == "" && action != idPhotoStudio && u.shot.path != "" && studyAllowed(u.shot.path) {
+		path = u.shot.path
+	}
 	u.choices = studySelections()
 	if path == "" {
 		path = flowPath(flowSlot())
@@ -173,7 +177,11 @@ func openPhotoStudio(path string, action uintptr) error {
 	if path == "" && len(u.choices) > 0 {
 		path = u.book.daily(time.Now(), u.choices, "")
 	}
-	u.selectShot(path)
+	if path != "" && path == u.shot.path && u.shot.valid() {
+		u.chooseList(u.choices, path)
+	} else {
+		u.selectShot(path)
+	}
 	displayForm(u.h)
 	if action == idPhotoDaily || action >= idPhotoGear && action <= idPhotoChat {
 		return u.action(action)

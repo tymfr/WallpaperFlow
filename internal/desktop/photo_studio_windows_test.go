@@ -167,7 +167,7 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		t.Fatal("large preview missing")
 	}
 	user.NewProc("SetWindowPos").Call(h, 0, 0, 0, studyW, studyH, 0x16)
-	if u.layers != 0 || len(navGroups[4]) != 5 {
+	if u.layers != 0 || !slices.ContainsFunc(quickActions([]string{"看图"}), func(a quickItem) bool { return a.action == idPhotoStudio }) {
 		t.Fatal("workbench defaults")
 	}
 	cmd(psInsight)

@@ -82,14 +82,11 @@ func openAssetCenter() error {
 		}
 		assetRegistered = true
 	}
-	marks := map[string]assets.Mark{}
-	if err := readJSON(assetBookFile, &marks); err != nil {
+	marks, err := starRatings()
+	if err != nil {
 		return err
 	}
-	if marks == nil {
-		marks = map[string]assets.Mark{}
-	}
-	h, err := centered(assetClass, tr("拾景 · 影像资产"), assetW, assetH, 0x02c80000)
+	h, err := centered(assetClass, tr("拾景 · 星级与色标"), assetW, assetH, 0x02c80000)
 	if err != nil {
 		return err
 	}
@@ -335,29 +332,26 @@ func (u *assetBoard) action(id uintptr) error {
 			return nil
 		}
 	}
-	old, exists := u.ratings[x.digest]
-	u.ratings[x.digest] = mark
-	if err := atomicJSON(dataPath(assetBookFile), u.ratings); err != nil {
-		if exists {
-			u.ratings[x.digest] = old
-		} else {
-			delete(u.ratings, x.digest)
-		}
+	marks, err := starRatings()
+	if err != nil {
+		return err
+	}
+	if marks[x.digest] != u.ratings[x.digest] {
+		u.ratings = marks
+		u.sync()
+		return changedPhotoError()
+	}
+	marks[x.digest] = mark
+	if err = saveStarRatings(marks, true); err != nil {
 		return err
 	}
 	u.notice = tr("已保存本机标记，原文件不变。")
-	page, pos := u.page, jobSelection(u.rows)
-	if selected(u.filter) != 0 {
-		u.search()
-	} else {
-		u.show(page, pos)
-	}
 	return nil
 }
 
 func (u *assetBoard) paint(dc uintptr) {
 	box(dc, rect{0, 0, assetW, assetH}, bg, bg, 0)
-	label(dc, rect{22, 6, 246, 50}, tr("影像资产"), desk.title, ink, 0)
+	label(dc, rect{22, 6, 246, 50}, tr("星级与色标"), desk.title, ink, 0)
 	label(dc, rect{215, 8, 928, 48}, fmt.Sprintf(tr("%d 张  ·  总计 %s  ·  扩展格式 %s  ·  重复副本 %s"), len(u.entries), assetSize(u.bytes), assetSize(u.extended), assetSize(u.duplicate)), smallFont, teal, 2|0x8000)
 	label(dc, rect{130, 498, 351, 534}, fmt.Sprintf("%d / %d   ·   %d", u.page+1, max(1, (len(u.matches)+assetPage-1)/assetPage), len(u.matches)), font, muted, 1)
 	b := rect{480, 112, 926, 320}

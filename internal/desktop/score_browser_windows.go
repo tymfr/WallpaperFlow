@@ -61,7 +61,17 @@ func closeScoreBrowser() {
 		user.NewProc("DestroyWindow").Call(h)
 	}
 }
-func openScoreBrowser(floor int) error {
+
+type scoreView int
+
+const (
+	viewScores scoreView = iota
+	viewCleanup
+	scoreBinView
+)
+
+func openScoreBrowser(floor int) error { return openScoreView(floor, viewScores) }
+func openScoreView(floor int, view scoreView) error {
 	if privateMode() || vaultLocked() {
 		return nil
 	}
@@ -69,8 +79,13 @@ func openScoreBrowser(floor int) error {
 		return vaultGalleryPrompt()
 	}
 	if scores != nil {
-		displayForm(scores.h)
-		return nil
+		u := scores
+		if u.busy {
+			return nil
+		}
+		err := u.switchView(view, floor)
+		displayForm(u.h)
+		return err
 	}
 	if !scoresRegistered {
 		if e := register(scoreClass, scoreProc, whiteBrush); e != nil {
@@ -82,12 +97,13 @@ func openScoreBrowser(floor int) error {
 	if e != nil {
 		return e
 	}
-	setupScoreBrowser(h, floor)
+	setupScoreView(h, floor, view)
 	displayForm(h)
 	return nil
 }
 
-func setupScoreBrowser(h uintptr, floor int) {
+func setupScoreBrowser(h uintptr, floor int) { setupScoreView(h, floor, viewScores) }
+func setupScoreView(h uintptr, floor int, view scoreView) {
 	if floor <= 0 || floor > 100 {
 		floor = 60
 	}
@@ -117,14 +133,59 @@ func setupScoreBrowser(h uintptr, floor int) {
 		u.button(b.id, iqText(b.zh, b.en), 0, 0, 1, 1)
 	}
 	u.setupTools()
-	u.layout()
-	if e := u.reload(false); e != nil {
+	if e := u.switchView(view, floor); e != nil {
 		u.notice = e.Error()
 	}
 	user.NewProc("SetTimer").Call(h, 2, 500, 0)
 }
 
+// Explicit menu destinations must not inherit a destructive selection or
+// a hidden filter from the previously displayed page.
+func (u *scoreBrowser) switchView(view scoreView, floor int) error {
+	if floor < 1 || floor > 100 {
+		floor = 60
+	}
+	if view == viewScores && !u.bin && u.clean == cleanOff && u.low == floor && u.applied.mode == selected(u.mode) && u.cols > 0 && u.rows != nil {
+		return nil
+	}
+	u.low = floor
+	u.clean = cleanOff
+	u.facets = 0
+	if view == viewCleanup {
+		u.clean = cleanNear
+		setSelection(u.mode, allScores)
+	} else if view == viewScores {
+		setSelection(u.mode, byAI)
+		setText(u.lower, "0")
+		setText(u.upper, strconv.Itoa(floor-1))
+	}
+	return u.changePage(view == scoreBinView)
+}
+
+func (u *scoreBrowser) changePage(bin bool) error {
+	u.bin = bin
+	u.binMode = 0
+	u.groups = nil
+	u.rows = nil
+	u.marks = nil
+	u.pick, u.anchor = 0, 0
+	u.layout()
+	err := u.reload(false)
+	user.NewProc("InvalidateRect").Call(u.h, 0, 0, 0)
+	return err
+}
+func (u *scoreBrowser) pageName() string {
+	if u.bin {
+		return iqText("拾景回收站", "Recycle bin")
+	}
+	if u.clean != cleanOff {
+		return iqText("智能清理", "Smart cleanup")
+	}
+	return iqText("AI 评分浏览器", "AI score browser")
+}
+
 func (u *scoreBrowser) layout() {
+	setText(u.h, iqText("拾景 · ", "WallpaperFlow · ")+u.pageName())
 	var r rect
 	user.NewProc("GetClientRect").Call(u.h, uintptr(unsafe.Pointer(&r)))
 	w, h := r.Right, r.Bottom
@@ -160,7 +221,11 @@ func (u *scoreBrowser) layout() {
 	deskShow(u.buttons[sbRestore], u.bin)
 	deskShow(u.buttons[sbPurge], u.bin)
 	if u.bin {
-		setText(u.buttons[sbTrash], iqText("返回图库", "Back"))
+		back := iqText("返回评分", "Scores")
+		if u.clean != cleanOff {
+			back = iqText("返回清理", "Cleanup")
+		}
+		setText(u.buttons[sbTrash], back)
 		setText(u.buttons[sbApply], iqText("刷新", "Refresh"))
 	} else {
 		setText(u.buttons[sbTrash], iqText("回收站", "Recycle bin"))
@@ -207,6 +272,13 @@ func (u *scoreBrowser) loadPage() {
 // Stop and join the single preview worker before a confirmed file operation.
 func releaseScorePreviews() {
 	if u := scores; u != nil && u.thumbs != nil {
+		// Once a batch has drained the decoder, subsequent restores need no restart.
+		u.thumbs.mu.Lock()
+		pending := u.thumbs.loading != "" || len(u.thumbs.queue) > 0
+		u.thumbs.mu.Unlock()
+		if !pending {
+			return
+		}
 		close(u.thumbs.stop)
 		<-u.thumbs.done
 		u.thumbs = newGalleryThumbs()
@@ -362,14 +434,7 @@ func (u *scoreBrowser) action(id uintptr) error {
 		closeScoreBrowser()
 		return nil
 	case sbTrash:
-		u.bin = !u.bin
-		u.binMode = 0
-		u.groups = nil
-		u.rows = nil
-		u.marks = nil
-		u.pick = 0
-		u.layout()
-		return u.reload(false)
+		return u.changePage(!u.bin)
 	case sbMode, sbApply:
 		return u.reload(false)
 	case sbAnalyze:
@@ -519,9 +584,9 @@ func (u *scoreBrowser) paint(dc uintptr) {
 	if privateMode() || !vaultGalleryAllowed() || u.cols < 1 {
 		return
 	}
-	title := iqText("AI 评分浏览器", "AI score browser")
+	title := u.pageName()
 	if u.bin {
-		title = iqText("拾景回收站", "Recycle bin")
+
 		label(dc, rect{20, 62, 326, 95}, iqText("仅显示当前目录内尚未恢复的文件", "Unrestored files in active folders"), smallFont, muted, 0x8000)
 	} else {
 		label(dc, rect{248, 65, 271, 94}, "–", font, ink, 1)
@@ -571,14 +636,9 @@ func (u *scoreBrowser) paint(dc uintptr) {
 			chip = time.Unix(row.record.At, 0).Format("01-02") + fmt.Sprintf(" · %.1f MB", float64(row.item.Size)/(1<<20))
 		} else {
 			s := row.score
-			if s.ai >= 0 {
-				chip = fmt.Sprintf("AI %d", s.ai)
-				if s.ai < u.low {
-					tint = 0xffbe82
-				}
-			}
-			if s.mine >= 0 {
-				chip += fmt.Sprintf(iqText("  ·  我 %d", "  ·  Me %d"), s.mine)
+			chip = s.label()
+			if s.effective() >= 0 && s.effective() < u.low {
+				tint = 0xffbe82
 			}
 			if u.applied.mode == byQuality85 || u.applied.mode == byPreference85 {
 				key := iqText("画质", "Quality")

@@ -34,21 +34,59 @@ func (k shortcut) reservedDefault() bool {
 	return k.Modifiers == modCtrl|modWin && (k.Key == 'N' || k.Key == 'P')
 }
 
+const (
+	deleteLeftID  = safeKeyID + 3
+	deleteRightID = safeKeyID + 4
+)
+
+func (k shortcut) screenDelete() bool {
+	return k.Modifiers == modCtrl|modWin && (k.Key == 'L' || k.Key == 'R')
+}
+
+func (k shortcuts) full() shortcuts {
+	k = k.effective()
+	if k.Left == (shortcut{}) {
+		k.Left = shortcut{10, 'L'}
+	}
+	if k.Right == (shortcut{}) {
+		k.Right = shortcut{10, 'R'}
+	}
+	if k.Safe == (shortcut{}) {
+		k.Safe = shortcut{10, 'B'}
+	}
+	if k.Restore == (shortcut{}) {
+		k.Restore = shortcut{14, 'R'}
+	}
+	if k.Lock == (shortcut{}) {
+		k.Lock = shortcut{3, 'L'}
+	}
+	return k
+}
+func (k shortcuts) list() []shortcut {
+	k = k.full()
+	return []shortcut{k.Next, k.Previous, k.Left, k.Right, k.Safe, k.Restore, k.Lock}
+}
 func validateKeys(keys shortcuts) error {
 	if keys.Disabled {
 		return nil
 	}
-	if !keys.Next.supported() || !keys.Previous.supported() {
-		return errors.New("请选择有效的组合键。")
-	}
-	if keys.Next == keys.Previous {
-		return errors.New("上一张和下一张不能使用相同的快捷键。")
+	return validateBindings(keys.list())
+}
+func validateBindings(list []shortcut) error {
+	seen := map[shortcut]int{}
+	for i, k := range list {
+		if !k.supported() {
+			return errors.New(tr("请选择有效的组合键。"))
+		}
+		if j, ok := seen[k]; ok {
+			return fmt.Errorf(iqText("「%s」和「%s」不能使用同一快捷键。", "%s and %s need different shortcuts."), keyTitles()[j], keyTitles()[i])
+		}
+		seen[k] = i
 	}
 	return nil
 }
-
 func startKeys(config shortcuts) error {
-	keys := config.effective()
+	keys := config.full()
 	if err := validateKeys(keys); err != nil {
 		return err
 	}
@@ -71,6 +109,8 @@ func startKeys(config shortcuts) error {
 			id    uintptr
 			label string
 		}{
+			{keys.Left, deleteLeftID, "左屏回收"},
+			{keys.Right, deleteRightID, "右屏回收"},
 			{keys.Next, idNext, "下一张"}, {keys.Previous, idPrev, "上一张"},
 		} {
 			k := binding.key
@@ -79,13 +119,13 @@ func startKeys(config shortcuts) error {
 				defer user.NewProc("UnregisterHotKey").Call(0, binding.id)
 				continue
 			}
-			// Only the two requested Windows-reserved chords may use the fallback.
-			if !k.reservedDefault() || !errors.Is(err, syscall.Errno(1409)) {
+			// Only the requested Windows-reserved chords may use the fallback.
+			if (!k.reservedDefault() && !k.screenDelete()) || !errors.Is(err, syscall.Errno(1409)) {
 				ready <- fmt.Errorf("“%s”的组合键不可用，请更换。%v", binding.label, err)
 				return
 			}
 			service.compat = true
-			fallback.ids[k.Key-'N'] = binding.id
+			fallback.ids[k.Key-'L'] = binding.id
 		}
 		if service.compat {
 			hook, _, err := user.NewProc("SetWindowsHookExW").Call(13, reservedCallback, instance, 0)
@@ -101,7 +141,7 @@ func startKeys(config shortcuts) error {
 			if int32(ok) <= 0 {
 				return
 			}
-			if msg.ID == 0x312 && (msg.WParam == idNext || msg.WParam == idPrev) {
+			if msg.ID == 0x312 && (msg.WParam == idNext || msg.WParam == idPrev || msg.WParam == deleteLeftID || msg.WParam == deleteRightID) {
 				postShortcut.Call(target, wmShortcut, msg.WParam, service.thread)
 			} else {
 				user.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
@@ -126,12 +166,17 @@ func stopKeys() {
 }
 
 func saveKeys(keys shortcuts) error {
+	return saveBindings(keys, vaultState.cfg.Key)
+}
+func saveBindings(keys shortcuts, protect shortcut) error {
 	keys = keys.effective()
 	if err := validateKeys(keys); err != nil {
 		return err
 	}
-	if !keys.Disabled && vaultState.base != "" && (keys.Next == vaultState.cfg.Key || keys.Previous == vaultState.cfg.Key) {
-		return errors.New(tr("该组合已用于快捷保护，请选择其他按键。"))
+	if !keys.Disabled && vaultState.base != "" {
+		if err := validateBindings(append(keys.list(), protect)); err != nil {
+			return err
+		}
 	}
 	old := current
 	if services {
@@ -143,9 +188,34 @@ func saveKeys(keys shortcuts) error {
 	stopKeys()
 	err := startKeys(keys)
 	if err == nil {
+		if services && !keys.Disabled {
+			list := append(keys.list(), protect)
+			if vaultState.base == "" {
+				list = list[:7]
+			}
+			for i := 4; i < len(list); i++ {
+				k := list[i]
+				ok, _, _ := user.NewProc("RegisterHotKey").Call(mainWindow, 0x5360, uintptr(k.Modifiers)|0x4000, uintptr(k.Key))
+				if ok == 0 {
+					err = fmt.Errorf(iqText("「%s」的组合键已被占用。", "Shortcut in use for %s."), keyTitles()[i])
+					break
+				}
+				user.NewProc("UnregisterHotKey").Call(mainWindow, 0x5360)
+			}
+		}
 		next := current
 		next.Hotkeys = keys
-		if err = next.save(); err == nil {
+		if err == nil {
+			err = next.save()
+		}
+		if err == nil && vaultState.base != "" && protect != vaultState.cfg.Key {
+			cfg := vaultState.cfg
+			cfg.Key = protect
+			if err = vaultSave(cfg); err != nil {
+				err = errors.Join(err, old.save())
+			}
+		}
+		if err == nil {
 			current = next
 			keysProblem = nil
 			return nil
@@ -156,12 +226,12 @@ func saveKeys(keys shortcuts) error {
 	return errors.Join(err, keysProblem)
 }
 
-// Accessed exclusively by the shortcut thread. Only N / P paired with
+// Accessed exclusively by the shortcut thread. Only L / R / N / P paired with
 // exactly Ctrl + Win are eligible. No key sequence or text is collected.
 type keyFallback struct {
 	target uintptr
-	ids    [3]uintptr
-	held   [3]bool
+	ids    [7]uintptr
+	held   [7]bool
 }
 
 var (
@@ -178,8 +248,8 @@ func keyPressed(vk uintptr) bool {
 }
 
 func reservedKey(code int32, msg uintptr, event *uint32) uintptr {
-	if code == 0 && event != nil && (*event == 'N' || *event == 'P') {
-		i := *event - 'N'
+	if code == 0 && event != nil && (*event == 'L' || *event == 'R' || *event == 'N' || *event == 'P') {
+		i := *event - 'L'
 		id := fallback.ids[i]
 		if id != 0 {
 			if msg == 0x101 || msg == 0x105 {

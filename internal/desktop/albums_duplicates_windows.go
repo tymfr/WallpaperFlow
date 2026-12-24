@@ -72,7 +72,7 @@ func duplicateGroups(items []CatalogItem, mode int) []dupeGroup {
 func setupDuplicates(h uintptr) {
 	u := &duplicatesUI
 	u.window = h
-	u.mode = formCombo(h, 20, 20, 166, []string{"完全相同", "相似及不同尺寸", "回收记录"}, dupKind)
+	u.mode = formCombo(h, 20, 20, 166, []string{"完全相同", "相似及不同尺寸", iqText("操作历史", "History")}, dupKind)
 	u.groups = formCombo(h, 196, 20, 504, nil, dupGroup)
 	albumButton(h, dupRefresh, "刷新", 712, 16, 108)
 	u.summary = albumText(h, "", 20, 64, 800, true)
@@ -84,7 +84,7 @@ func setupDuplicates(h uintptr) {
 	albumButton(h, dupKeep, "保留选中", 150, 564, 110)
 	albumButton(h, dupOne, "回收选中…", 270, 564, 122)
 	albumButton(h, dupMove, "回收本组其余…", 402, 564, 156)
-	albumButton(h, dupRestore, "恢复原位置", 688, 564, 132)
+	albumButton(h, dupRestore, "拾景回收站", 688, 564, 132)
 	duplicatesRefresh()
 }
 func (u dupeGroup) size(keep int) int64 {
@@ -115,7 +115,7 @@ func duplicatesRefresh() {
 		}
 		u.history = b
 		choices = []string{tr("回收及恢复历史")}
-		setText(u.summary, fmt.Sprintf(tr("共 %d 条操作记录   ·   选择一条仍在回收站的记录恢复"), len(b.Records)))
+		setText(u.summary, fmt.Sprintf(iqText("共 %d 条操作记录   ·   可在拾景回收站恢复或永久删除", "%d records · Restore or permanently delete in the recycle bin"), len(b.Records)))
 	} else {
 		u.data = duplicateGroups(catalogItems(), mode)
 		var n int64
@@ -204,7 +204,7 @@ func duplicateDetails() {
 	dupEnable(dupPreview, chosen != nil)
 	dupEnable(dupOne, chosen != nil && u.keep != u.pick)
 	dupEnable(dupMove, chosen != nil)
-	dupEnable(dupRestore, restore)
+	dupEnable(dupRestore, selected(u.mode) != 2 || restore)
 	user.NewProc("InvalidateRect").Call(u.window, 0, 0)
 }
 func duplicateAction(id uintptr) error {
@@ -240,26 +240,21 @@ func duplicateAction(id uintptr) error {
 			return confirmRecycle(u.window, slices.Delete(slices.Clone(group), u.keep, u.keep+1), keep)
 		}
 	case dupRestore:
-		idx := len(u.history.Records) - 1 - u.pick
-		if idx < 0 || idx >= len(u.history.Records) || u.history.Records[idx].Restored != 0 {
-			return nil
+		if selected(u.mode) != 2 {
+			return openScoreRecycle()
 		}
-		r := u.history.Records[idx]
-		if !albumConfirm(u.window, tr("恢复到原位置？\n")+r.Path) {
-			return nil
+		i := len(u.history.Records) - 1 - u.pick
+		if i < 0 || i >= len(u.history.Records) {
+			return changedPhotoError()
 		}
-		b, err := readRecycle()
-		if err != nil {
+		record := u.history.Records[i]
+		if err := openScoreRecycle(); err != nil {
 			return err
 		}
-		if idx >= len(b.Records) || b.Records[idx] != r {
-			return fmt.Errorf("记录已变化，请刷新。")
+		if scores == nil || scores.busy || !scores.bin || privateMode() || !vaultGalleryAllowed() {
+			return nil
 		}
-		if err = b.restore(idx, activeDirs()); err != nil {
-			return err
-		}
-		rescan()
-		duplicatesRefresh()
+		return scores.focusRecord(record)
 	}
 	return nil
 }

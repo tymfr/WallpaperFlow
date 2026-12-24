@@ -26,30 +26,30 @@ var offlineGuide = [2][]offlineTopic{
 				"2   Choose an interval (default 5 minutes), then start rotation. Login and display options can wait.",
 				"In WallpaperFlow, press Ctrl+K to find a photo, tag or action. Select a result and press Enter."}},
 		{"5.9 · 从找图到归档", "5.9 · Search and archive",
-			[]string{"在首页输入「近三个月评分超过 90 分」，核对条件，保存为相册或直接轮换。", "桌面 → 轮换洞察可解释未参与的原因。整组历史可恢复多屏搭配。", "摄影 → 摄影诊断可以对照原片试调。图库 → 归档助手按分组复制照片，设置 → 扩展与性能可编辑归档规则。"},
+			[]string{"在首页输入「近三个月评分超过 90 分」，核对条件，保存为相册或直接轮换。", "桌面 → 播放记录 → 轮换洞察可解释未参与的原因。整组历史可恢复多屏搭配。", "选片 → 摄影学习 → 摄影工作台 → 更多工具 → 调整预览可以对照原片试调。图库 → 清理与归档 → 归档助手按分组复制照片，设置 → 任务与维护 → 扩展与性能可编辑归档规则。"},
 			[]string{"Use the home search box, preview the interpreted rules and save a smart album.", "Open Rotation insights to check exclusions. Use Set history to restore a multi-monitor group.", "Compare two photos in Photo review. Archive assistant copies grouped photos. Edit rules under Extensions & performance."}},
 		{"4.x · 从喜好到复拍", "4.x · From taste to practice",
-			[]string{"在「发现 → 私人审美」查看喜欢的照片与图库的差异。想看到更多风格，可提高探索比例。", "全屏按 T 进入「我也想拍」，按建议调整机位。拍完对照两张照片，把下次要改的地方写入练习笔记。", "「图库 → 影像资产」可按星级和色标选图。RAW、HEIC、AVIF 和 WebP 需要系统支持相应格式。"},
-			[]string{"Compare likes with your library under Discover → My taste. Raise exploration for variety.", "Press T in full screen to plan a shot. Compare the result and save your notes.", "Filter by rating or color in Assets. RAW, HEIC, AVIF and WebP depend on installed codecs."}},
+			[]string{"在「选片 → 个人审美 → 私人审美」查看喜欢的照片与图库的差异。想看到更多风格，可提高探索比例。", "全屏按 T 进入「我也想拍」，按建议调整机位。拍完对照两张照片，把下次要改的地方写入练习笔记。", "「图库 → 文件与版本 → 星级与色标」可按星级和色标选图。RAW、HEIC、AVIF 和 WebP 需要系统支持相应格式。"},
+			[]string{"Compare likes with your library under Picks → Personal taste → My taste. Raise exploration for variety.", "Press T in full screen to plan a shot. Compare the result and save your notes.", "Filter by rating or color in Assets. RAW, HEIC, AVIF and WebP depend on installed codecs."}},
 		{"4.x · 桌面、离线与恢复", "4.x · Spaces, offline access and restore",
-			[]string{"「桌面 → 桌面空间」可为当前虚拟桌面设置画面偏好和轮换间隔。选跟随全局可撤销本桌面的设置。", "「图库 → 离线图库与 NAS」搜索缓存。需要导入时，先在隐私中心选逐次询问，再确认从映射盘复制到本机。", "在「工具 → 产品维护」保存索引快照。恢复会先备份当前索引，下次启动生效。快照不包含原片。"},
+			[]string{"「桌面 → 多屏与场景 → 桌面空间」可为当前虚拟桌面设置画面偏好和轮换间隔。选跟随全局可撤销本桌面的设置。", "「图库 → 文件与版本 → 离线图库与 NAS」搜索缓存。需要导入时，先在隐私中心选逐次询问，再确认从映射盘复制到本机。", "在「设置 → 任务与维护 → 产品维护」保存索引快照。恢复会先备份当前索引，下次启动生效。快照不包含原片。"},
 			[]string{"Set the mood and interval for this virtual desktop in Spaces. Use default clears the override.", "Browse cached previews under Offline & NAS. Select Ask every time in Privacy and confirm before importing from a mapped drive.", "Save an index snapshot in Maintenance. Restore runs at next launch after a safety backup. Keep separate backups of original files."}},
-		{"发现 → 私人精选", "Discover → My picks",
+		{"桌面 → 作品欣赏 → 私人精选", "Desktop → Showcase → My picks",
 			[]string{
-				"打开「发现 → 私人精选」。在「今日必看」浏览今日推荐，或到「新图速递」查看近期新图。",
+				"打开「桌面 → 作品欣赏 → 私人精选」。在「今日必看」浏览今日推荐，或到「新图速递」查看近期新图。",
 				"「我的殿堂」展示你打过 95 分及以上的作品。「待我评审」适合补充个人评分。",
 				"多屏可打开「今日搭配」预览组合。确认显示器已解锁并使用独立壁纸后，再点「应用整组」。"},
 			[]string{
-				"Go to Discover → My picks for today's recommendations and recent additions.",
+				"Go to Desktop → Showcase → My picks for today's recommendations and recent additions.",
 				"Your hall contains photos you rated 95 or above. Review unrated photos to refine recommendations.",
 				"Preview a set for multiple monitors. Unlock the displays and use independent wallpapers before applying a set."}},
-		{"AI → 审美档案与推荐解释", "AI → Profiles and recommendation details",
+		{"选片 → 个人审美 → 审美档案与推荐解释", "Picks → Personal taste → Profiles and recommendation details",
 			[]string{
-				"在「AI → 审美档案」新建或切换档案。先保存或撤销全屏里的评分，再切换。",
+				"在「选片 → 个人审美 → 审美档案」新建或切换档案。先保存或撤销全屏里的评分，再切换。",
 				"双击图片进入全屏，按 E 打开「推荐解释」。选择具体原因并保存，也可查看相似图。按 B 可快速反馈。",
 				"打开「审美报告」回顾偏好变化，用「独立盲测」检验推荐。更换档案后请核对当前档案名。"},
 			[]string{
-				"Create or switch a profile under AI → Profiles. Save or discard pending ratings before switching.",
+				"Create or switch a profile under Picks → Personal taste → Profiles. Save or discard pending ratings before switching.",
 				"Double-click a photo and press E for an explanation. Save a reason or inspect similar photos. Press B for quick feedback.",
 				"Review your taste report or try a blind test. Check the active profile after switching."}},
 		{"全屏看图 · 评分与对比", "Fullscreen · Ratings and comparison",
@@ -61,16 +61,16 @@ var offlineGuide = [2][]offlineTopic{
 				"F11 full screen. Scroll to browse, Ctrl + scroll to zoom. L filmstrip, I info, F5 play, N display, O options.",
 				"Space favorites, J inspects faces, W sets wallpaper. C compares two, Q compares four. Click a photo to inspect it. Esc returns.",
 				"Type 0–100 or use V. Press Enter or Save to commit. Ctrl+Z undoes the last rating in this session."}},
-		{"图库 → 智能整理与批量操作", "Library → Organize and batch actions",
+		{"图库 → 搜索与分类 → 智能整理与批量操作", "Library → Find and organize → Organize and batch actions",
 			[]string{
 				"在「图库 → 我的图库」切换瀑布流。1 / 2 / 3 调整缩略图，按 T 按添加月份跳转。悬停后点击分数可快评。",
 				"拖动框选或按住 Ctrl 多选，右键复制、移动或回收。收藏、正在使用的壁纸会受到保护。",
-				"打开「图库 → 智能整理」，选择目录并用「组合搜索」筛选。可设置整理阶段、对比参考图，或另存为虚拟相册。"},
+				"打开「图库 → 搜索与分类 → 智能整理」，选择目录并用「组合搜索」筛选。可设置整理阶段、对比参考图，或另存为虚拟相册。"},
 			[]string{
 				"In My library, switch to waterfall. Use 1 / 2 / 3 for size and T to jump by month added. Hover and click a score to rate.",
 				"Drag to select or Ctrl-click, then right-click to copy, move or recycle. Favorites and active wallpapers are protected.",
-				"Go to Library → Organize to filter a folder, change stages, compare references or save a virtual album."}},
-		{"工具 → 任务中心 · 每日甄选", "Tools → Tasks · Daily picks",
+				"Go to Library → Find and organize → Organize to filter a folder, change stages, compare references or save a virtual album."}},
+		{"设置 → 任务与维护 → 任务中心 · 每日甄选", "Settings → Tasks and maintenance → Tasks · Daily picks",
 			[]string{
 				"新建图片甄选任务，选择本机来源，按需要设置每个系列保留的张数和个人审美模式。",
 				"在「每日计划」输入本机时间，例如 08:30。默认只建虚拟相册，保存计划后按增量方式运行。",
@@ -110,8 +110,8 @@ var offlineGuide = [2][]offlineTopic{
 			[]string{"计划按本机时间并在拾景运行时执行。错过多天后只补最近一次。请确认来源目录可用，隐私锁已解除。", "同一来源不可同时监听和定时甄选。检查任务是否暂停或仍在运行，使用 AI 甄选还需要本机模型。"},
 			[]string{"The app must be running. The schedule uses local time and catches up once. Unlock the app and check that the source is available.", "A source cannot be watched and scheduled simultaneously. Check unfinished tasks and local AI models."}},
 		{"回收的图片在哪里？", "Where are recycled photos?",
-			[]string{"打开「工具 → 重复管理 → 回收记录」，或在「图库 → 智能整理」打开回收记录。", "恢复前请确认原目录可用，且原位置没有同名文件。回收站内的图片仍占用原磁盘空间。"},
-			[]string{"Open recycle history under Tools → Duplicates or Library → Organize.", "The original folder must be available and the filename free. Recycled photos still occupy space on their original drive."}},
+			[]string{"打开「图库 → 拾景回收站」，或在「图库 → 搜索与分类 → 智能整理」打开拾景回收站。", "恢复前请确认原目录可用，且原位置没有同名文件。回收站内的图片仍占用原磁盘空间。"},
+			[]string{"Open recycle history under Library → Recycle bin or Library → Find and organize → Organize.", "The original folder must be available and the filename free. Recycled photos still occupy space on their original drive."}},
 		{"密码备份包含照片吗？", "Does a backup include photos?",
 			[]string{"密码备份不含照片。请单独保管原图和备份密码，忘记密码无法恢复。", "仅需在另一台电脑继承偏好时，请使用「仅迁移审美」。该选项会替换目标电脑的审美数据，保留本机设置。"},
 			[]string{"Password backups exclude photos. Keep originals separately. A forgotten password cannot be recovered.", "Use Transfer taste only to replace preferences on the new PC without changing that PC's settings."}},
@@ -186,5 +186,5 @@ func init() {
 	english["本机处理 · 离线可用"] = "Local · Offline"
 	english["首次使用可先试用示例，随时能添加自己的图片。"] = "Try the samples first. Add your own photos at any time."
 	english["首次使用可先用默认值，开始后按 Ctrl+K 查找功能。"] = "Try the defaults. Press Ctrl+K to find tools later."
-	english["在「设置 → 帮助与关于」查看离线说明。"] = "Offline guide in Settings → Help."
+	english["在「设置 → 帮助与更新 → 帮助与关于」查看离线说明。"] = "Offline guide in Settings → Help and updates → Help."
 }

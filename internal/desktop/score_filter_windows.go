@@ -40,6 +40,29 @@ func (s reviewScore) effective() int {
 	}
 	return s.ai
 }
+
+// A saved zero is a real rating. Missing ratings alone fall back to AI.
+func (s reviewScore) label() string {
+	if s.mine >= 0 {
+		text := iqText("我评 ", "Mine ") + strconv.Itoa(s.mine)
+		if s.ai >= 0 {
+			text += " · AI " + strconv.Itoa(s.ai)
+		}
+		return text
+	}
+	if s.ai >= 0 {
+		return "AI " + strconv.Itoa(s.ai)
+	}
+	return iqText("未评分", "Unrated")
+}
+func photoReview(path string) reviewScore {
+	if !privateMode() && vaultGalleryAllowed() && !vaultHidden(path) {
+		if r, ok := scoreRow(path); ok && !r.Broken && !sensitivePending(r.Digest) {
+			return rowScore(&r)
+		}
+	}
+	return reviewScore{-1, -1}
+}
 func originalAI(r *catalogRow) int {
 	if r == nil || r.AI == nil || r.AI.Version != aiVersion {
 		return -1

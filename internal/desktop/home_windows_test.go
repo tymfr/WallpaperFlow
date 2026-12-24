@@ -13,21 +13,41 @@ import (
 
 func TestHomeMenuRouting(t *testing.T) {
 	deskSession(t)
-	groups := map[int]bool{}
-	for row, g := range homeGroups {
-		if groups[g] || g < 0 || g >= len(navGroups) {
-			t.Fatal(row, g)
+	seen := map[uintptr]bool{}
+	if len(navigation) != 4 {
+		t.Fatal("primary navigation")
+	}
+	for _, g := range []int{0, 1, 3, 6} {
+		sections := navigation[g]
+		if len(sections) == 0 || sections[0].title != "" {
+			t.Fatal(g)
 		}
-		groups[g] = true
-		items := homeMenu(g)
-		for _, item := range v5NavItems(g) {
-			if !slices.Contains(items, item) {
-				t.Fatal(row, item)
+		for _, section := range sections {
+			for _, item := range section.items {
+				if item.id == 0 || seen[item.id] || item.label == "" {
+					t.Fatal(g, item)
+				}
+				seen[item.id] = true
 			}
 		}
 	}
-	if len(groups) != 7 || deskLinks[0].id != idOverview || deskLinks[1].id != idLibrary || deskLinks[5].id != idHomeDesktop {
-		t.Fatal(deskLinks)
+	for _, item := range studioLinks {
+		if seen[item.id] {
+			t.Fatal("duplicate studio tool", item)
+		}
+		seen[item.id] = true
+		results := quickActions([]string{item.label})
+		if !slices.ContainsFunc(results, func(q quickItem) bool { return q.action == item.id }) {
+			t.Fatal(item)
+		}
+	}
+	if len(seen) != 78 {
+		t.Fatal("missing actions", len(seen))
+	}
+	for _, word := range []string{"摄影级选片", "专业选片", "本屏搭配与主体避让"} {
+		if rows := quickActions([]string{word}); len(rows) != 1 {
+			t.Fatal(word, rows)
+		}
 	}
 	for hour, expect := range map[int]string{0: "晚上好", 5: "早上好", 11: "早上好", 12: "下午好", 17: "下午好", 18: "晚上好"} {
 		if homeGreeting(time.Date(2026, 1, 1, hour, 0, 0, 0, time.UTC)) != expect {

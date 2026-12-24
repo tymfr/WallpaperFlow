@@ -218,8 +218,18 @@ func TestJournalNative(t *testing.T) {
 	buildControls()
 	user.NewProc("ShowWindow").Call(mainWindow, 4)
 	last := int32(0)
-	for _, link := range deskLinks {
+	for i, link := range deskLinks {
 		h := controlID(link.id)
+		visible, _, _ := user.NewProc("IsWindowVisible").Call(h)
+		if i < len(homeGroups) && !primarySlot(i) {
+			if visible != 0 {
+				t.Fatal("retired entry still visible", link)
+			}
+			continue
+		}
+		if visible == 0 {
+			t.Fatal("missing visible entry", link)
+		}
 		b := flowControlRect(h)
 		if h == 0 || b.Top < last || b.Bottom > 596 || b.Bottom-b.Top < 30 || editText(h) == "" {
 			t.Fatal("unreachable navigation", link, b)

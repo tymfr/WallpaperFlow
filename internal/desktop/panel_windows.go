@@ -462,8 +462,6 @@ func command(id uintptr) error {
 		return toggleSafety()
 	case idRules:
 		return openSmartScenes()
-	case idLibrary:
-		return openGallery()
 	case idCurate:
 		return openCuration()
 	case idOptions:
@@ -612,6 +610,10 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x312:
 		describeError(safetyCommand(w))
 	case wmShortcut:
+		if advanced.window == 0 && l != 0 && l == keysRunning.thread && (w == deleteLeftID || w == deleteRightID) {
+			handleScreenRecycle(w)
+			return 0
+		}
 		if l != 0 && l == keysRunning.thread && (w == idPrev || w == idNext) && !displays.busy && advanced.window == 0 {
 			checkDisplays()
 			if wall == nil || (w == idPrev && !canGoBack()) {
@@ -666,6 +668,10 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 			alert(err.Error())
 		}
 	case wmTimer:
+		if w == screenNoticeTimer {
+			dismissScreenNotice()
+			return 0
+		}
 		if w == serviceTimer {
 			serviceTick()
 			return 0
@@ -723,6 +729,7 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		checkpoint()
 		return 1
 	case wmDestroy:
+		dismissScreenNotice()
 		checkpoint()
 		unregisterSafetyKeys()
 		stopKeys()
@@ -738,4 +745,72 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return v
 	}
 	return 0
+}
+
+const screenNoticeTimer = 0x5372
+
+var screenNotice uintptr
+var recycleAfter [2]time.Time
+
+func dismissScreenNotice() {
+	user.NewProc("KillTimer").Call(mainWindow, screenNoticeTimer)
+	if screenNotice != 0 {
+		user.NewProc("DestroyWindow").Call(screenNotice)
+		screenNotice = 0
+	}
+}
+
+func showScreenNotice(slot int, text string) {
+	dismissScreenNotice()
+	if len(displays.screens) == 0 {
+		return
+	}
+	area := displays.screens[max(0, min(slot, len(displays.screens)-1))].bounds
+	width := min(int32(490), area.Right-area.Left)
+	// Non-activating, topmost STATIC, with centered text and no taskbar button.
+	h, err := createWindow(0x08000088, "STATIC", text, wsPopup|0x201, (area.Left+area.Right-width)/2, area.Bottom-160, width, 56, 0, 0)
+	if err != nil {
+		return
+	}
+	screenNotice = h
+	send(h, 0x30, font, 1)
+	user.NewProc("ShowWindow").Call(h, 4)
+	user.NewProc("UpdateWindow").Call(h)
+	user.NewProc("SetTimer").Call(mainWindow, screenNoticeTimer, 2200, 0)
+}
+
+func handleScreenRecycle(id uintptr) {
+	side := iqText("左屏", "Left")
+	if id == deleteRightID {
+		side = iqText("右屏", "Right")
+	}
+	index := id - deleteLeftID
+	// Discard queued presses from before the last replacement completed.
+	tick, _, _ := kernel.NewProc("GetTickCount").Call()
+	stamp, _, _ := user.NewProc("GetMessageTime").Call()
+	age := time.Duration(uint32(tick-stamp)) * time.Millisecond
+	if age > 2*time.Second || time.Now().Add(-age).Before(recycleAfter[index]) {
+		return
+	}
+	if !displays.busy {
+		checkDisplays()
+	}
+	slot, _ := screenTarget(id)
+	if slot < 0 || displays.busy || privateMode() || vaultLocked() {
+		showScreenNotice(slot, side+iqText(" · 当前无法回收，请检查屏幕或保护状态", " · Recycling unavailable"))
+		return
+	}
+	showScreenNotice(slot, side+iqText(" · 正在换图…", " · Changing wallpaper…"))
+	err := recycleScreen(id)
+	if err != nil {
+		describeError(err)
+		showScreenNotice(slot, side+iqText(" · 未回收，请查看拾景状态", " · Not recycled. See status."))
+		return
+	}
+	recycleAfter[index] = time.Now().Add(2 * time.Second)
+	shellWindow, _, _ := user.NewProc("GetShellWindow").Call()
+	if shellWindow != 0 {
+		user.NewProc("RedrawWindow").Call(shellWindow, 0, 0, 0x85)
+	}
+	showScreenNotice(slot, side+iqText(" · 已换图，原图已移入拾景回收站", " · Changed. Previous photo recycled."))
 }

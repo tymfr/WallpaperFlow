@@ -96,6 +96,9 @@ func TestGallery95NativeTabsCompareAndPrivacy(t *testing.T) {
 	if len(v.sel.paths) > 0 || len(gallery.tiles) != 2 || v.browser.active != 1 || v.grid.zoom != 0 {
 		t.Fatal("cross-tab state leak")
 	}
+	if err := v.openResults95(" 收件箱 ", galleryRefs95(paths[:2])); err != nil || len(v.browser.tabs) != 2 {
+		t.Fatal("duplicate result tab", err)
+	}
 	setText(gallery.tags, "draft")
 	send(h, wmCommand, gPin95, 0)
 	if err := v.openResults95("相册", galleryRefs95(paths[2:])); err != nil {

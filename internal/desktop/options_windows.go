@@ -111,9 +111,9 @@ func setupOptions(h uintptr) {
 	opts.opacity = formCombo(h, 497, 212, 112, []string{"100%", "90%", "80%", "70%", "60%", "50%"}, 0)
 	label := tr("一键安全壁纸")
 	if safeKeyAvailable {
-		label += "   ·   Ctrl + Win + B"
+		label += "   ·   " + keyDesc(current.Hotkeys.full().Safe)
 		if restoreKeyAvailable {
-			label += tr(" 开启，Ctrl + Win + R 恢复")
+			label += "   ·   " + tr("恢复壁纸") + " " + keyDesc(current.Hotkeys.full().Restore)
 		}
 	}
 	head(label, 264)

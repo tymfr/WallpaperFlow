@@ -51,7 +51,7 @@ func init() {
 		"保留   ":                            "Keep   ", "选中   ": "Selected   ", "读取记录失败 · ": "Cannot read records · ", "恢复于 ": "Restored ",
 		"本组其余文件 %.2f MB。移入拾景回收站后仍占用磁盘空间。": "Other files total %.2f MB. Files in the bin still use disk space.",
 		"恢复到原位置？\n": "Restore to original location?\n", "记录已变化，请刷新。": "Records changed. Refresh to continue.",
-		"确认移到拾景回收站？\n可在「重复管理 → 回收记录」恢复。保留副本仍占用原盘空间。\n": "Move to the WallpaperFlow bin?\nRestore under Duplicates → Bin history. Files will still use disk space.\n",
+		"确认移到拾景回收站？\n可在「图库 → 拾景回收站」恢复。保留副本仍占用原盘空间。\n": "Move to the WallpaperFlow bin?\nRestore under Library → Recycle bin. Files will still use disk space.\n",
 		"\n保留   ": "\nKeep   ", "\n移入   ": "\nMove   ", "\n请逐张核对，同组近似图片可能是不同作品。\n": "\nCheck each photo. Similar images may be different works.\n",
 		"不能回收保留项、正在显示的图片、安全壁纸或收藏图片。\n%s":     "Cannot move an item marked to keep, active wallpaper, privacy image or favorite.\n%s",
 		"单次最多回收 50 张，请分批选择。":                 "Move up to 50 images at once.",

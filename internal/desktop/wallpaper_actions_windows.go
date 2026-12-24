@@ -35,9 +35,48 @@ func homePhotoAction(id uintptr, confirm func(uintptr, string) bool) error {
 
 // slot == -1 is the viewer: browsing may have moved beyond the current desktop.
 func manageWallpaper(h uintptr, path string, slot int, remove bool, confirm func(uintptr, string) bool) error {
+	return manageWallpaperFor(h, path, slot, remove, confirm, 0)
+}
+
+func screenTarget(id uintptr) (int, string) {
+	if (id != deleteLeftID && id != deleteRightID) || mirrorMode() || len(displays.screens) < 2 || wall == nil || !displays.detectAt.IsZero() {
+		return -1, ""
+	}
+	slot := 0
+	for i, m := range displays.screens {
+		x := displays.screens[slot].bounds.Left
+		if id == deleteLeftID && m.bounds.Left < x || id == deleteRightID && m.bounds.Left > x {
+			slot = i
+		}
+	}
+	path := playlistPhoto(slot)
+	if path == "" || systemPhoto(slot) != "" {
+		return -1, ""
+	}
+	for i, m := range displays.screens {
+		if i != slot && (m.bounds.Left == displays.screens[slot].bounds.Left || strings.EqualFold(path, flowPath(i))) {
+			return -1, ""
+		}
+	}
+	return slot, path
+}
+
+func recycleScreen(id uintptr) error {
+	slot, path := screenTarget(id)
+	if slot < 0 {
+		return changedPhotoError()
+	}
+	return manageWallpaperFor(mainWindow, path, slot, true, nil, id)
+}
+
+func manageWallpaperFor(h uintptr, path string, slot int, remove bool, confirm func(uintptr, string) bool, hotkey uintptr) error {
 	valid := func() bool {
 		if privateMode() || vaultLocked() || displays.busy || path == "" || vaultHidden(path) || !privacyLocalPath(path) {
 			return false
+		}
+		if hotkey != 0 {
+			i, p := screenTarget(hotkey)
+			return remove && i >= 0 && slot == i && path == p
 		}
 		if slot >= 0 {
 			return h == mainWindow && slot == desk.selected && path == flowPath(slot) && !mini.active && !desk.settings
@@ -94,8 +133,8 @@ func manageWallpaper(h uintptr, path string, slot int, remove bool, confirm func
 	if slot >= 0 {
 		prompt += fmt.Sprintf(iqText("\n显示器 %d", "\nDisplay %d"), slot+1)
 	}
-	prompt += "\n\n" + path + "\n\n" + iqText("正在使用时会先更换壁纸。可在「重复管理 → 回收记录」恢复。", "If in use, the wallpaper will be replaced first. Restore from Duplicates → Recycle history.")
-	if !confirm(h, prompt) {
+	prompt += "\n\n" + path + "\n\n" + iqText("正在使用时会先更换壁纸。可在「图库 → 拾景回收站」恢复。", "If in use, the wallpaper will be replaced first. Restore from Library → Recycle bin.")
+	if hotkey == 0 && !confirm(h, prompt) {
 		return nil
 	}
 	// Modal dialogs pump messages, including timers, navigation and privacy locks.
@@ -119,7 +158,11 @@ func manageWallpaper(h uintptr, path string, slot int, remove bool, confirm func
 		// GDI+ holds an open file handle. Release it only after confirmation.
 		detachViewerOriginal()
 	}
-	err = recycleWallpaper(&book, record)
+	verifySlot := -1
+	if hotkey != 0 && services {
+		verifySlot = slot
+	}
+	err = recycleWallpaper(&book, record, verifySlot)
 	if slot < 0 && catViewer.window == h && catViewer.rating.path == path {
 		if err != nil {
 			return errors.Join(err, startViewerLoad(path, item, nil))
@@ -132,7 +175,7 @@ func manageWallpaper(h uintptr, path string, slot int, remove bool, confirm func
 		}
 	}
 	if err == nil {
-		status = iqText("已移入拾景回收站。可在「重复管理 → 回收记录」恢复。", "Moved to the recycle bin. Restore from Duplicates → Recycle history.")
+		status = iqText("已移入拾景回收站。可在「图库 → 拾景回收站」恢复。", "Moved to the recycle bin. Restore from Library → Recycle bin.")
 		refreshPanel()
 	}
 	return err
@@ -204,12 +247,44 @@ func replacementSet(p *playlist, path string) (photoSet, error) {
 	return set, nil
 }
 
-func recycleWallpaper(book *recycleBook, r recycleRecord) error {
+func verifyDesktopPhoto(slot int, previous string) error {
+	if slot < 0 || slot >= len(displays.screens) {
+		return changedPhotoError()
+	}
+	expected := renderedWallpaper(slot)
+	if expected == "" || strings.EqualFold(previous, expected) {
+		return changedPhotoError()
+	}
+	d, err := connectWallpaper()
+	if err != nil {
+		return err
+	}
+	defer d.close()
+	actual, err := d.get(displays.screens[slot].id)
+	if err != nil || !strings.EqualFold(actual, expected) {
+		return errors.New(iqText("Windows 壁纸与拾景不同步，已停止回收。", "Windows wallpaper is out of sync. Recycling stopped."))
+	}
+	return nil
+}
+
+func recycleWallpaper(book *recycleBook, r recycleRecord, verifySlot int) error {
+	previous := ""
+	if verifySlot >= 0 {
+		if playlistPhoto(verifySlot) != r.Path {
+			return changedPhotoError()
+		}
+		previous = renderedWallpaper(verifySlot)
+	}
 	var old photoSet
 	if wall != nil && pathIndex(wall.shown, r.Path) >= 0 {
 		set, err := replacementSet(wall, r.Path)
 		if err != nil {
 			return err
+		}
+		if verifySlot >= 0 {
+			if err = verifyDesktopPhoto(verifySlot, ""); err != nil {
+				return err
+			}
 		}
 		if err = applyCurrentGroup(set); err != nil {
 			return err
@@ -218,10 +293,15 @@ func recycleWallpaper(book *recycleBook, r recycleRecord) error {
 		wall.shown, wall.last = set, set[0]
 	}
 	var err error
-	if albumProtected(r.Path) || privateMode() || vaultLocked() {
-		err = changedPhotoError()
-	} else {
-		err = book.move(r.Path, r.Digest, r.Size, activeDirs())
+	if verifySlot >= 0 {
+		err = verifyDesktopPhoto(verifySlot, previous)
+	}
+	if err == nil {
+		if albumProtected(r.Path) || privateMode() || vaultLocked() {
+			err = changedPhotoError()
+		} else {
+			err = book.move(r.Path, r.Digest, r.Size, activeDirs())
+		}
 	}
 	if err != nil {
 		if old != nil && !privateMode() && !vaultLocked() {
@@ -253,6 +333,6 @@ func recycleWallpaper(book *recycleBook, r recycleRecord) error {
 	updateNavigation()
 	checkpoint()
 	rescan()
-	duplicatesRefresh()
+	refreshRecycleViews()
 	return nil
 }

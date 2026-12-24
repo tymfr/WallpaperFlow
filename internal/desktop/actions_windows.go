@@ -37,13 +37,14 @@ func registerSafetyKey() {
 	if mainWindow == 0 || current.Hotkeys.Disabled {
 		return
 	}
-	register := func(id, mods, key uintptr) bool {
-		ok, _, _ := user.NewProc("RegisterHotKey").Call(mainWindow, id, mods|0x4000, key)
+	register := func(id uintptr, k shortcut) bool {
+		ok, _, _ := user.NewProc("RegisterHotKey").Call(mainWindow, id, uintptr(k.Modifiers)|0x4000, uintptr(k.Key))
 		return ok != 0
 	}
-	safeKeyAvailable = register(safeKeyID, modCtrl|modWin, 'B')
-	restoreKeyAvailable = register(restoreKeyID, modCtrl|modWin, 'R')
-	lockKeyAvailable = register(lockKeyID, modCtrl|modAlt, 'L')
+	k := current.Hotkeys.full()
+	safeKeyAvailable = register(safeKeyID, k.Safe)
+	restoreKeyAvailable = register(restoreKeyID, k.Restore)
+	lockKeyAvailable = register(lockKeyID, k.Lock)
 }
 func safetyCommand(id uintptr) error {
 	switch id {

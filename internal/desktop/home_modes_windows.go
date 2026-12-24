@@ -49,7 +49,7 @@ func homeModeLabel() string {
 }
 func homeModeMenu() error {
 	h := appearance.Home
-	list := []navItem{{idDeskSet105, iqText("工作空间与布局…", "Workspaces and layouts…")}, {1, iqText("专业视图", "Pro view")}, {2, iqText("极简视图", "Minimal view")}, {idHomeFullscreen, iqText("沉浸全屏    F11", "Immersive    F11")}, {0, ""}, {idSalon, "私人策展人"}, {idSalonTaste, "审美画像 2.0"}, {0, ""}}
+	list := []navItem{{idDeskSet105, iqText("工作空间与布局…", "Workspaces and layouts…")}, {1, iqText("专业视图", "Pro view")}, {2, iqText("极简视图", "Minimal view")}, {idHomeFullscreen, iqText("沉浸全屏    F11", "Immersive    F11")}, {0, ""}}
 	if !h.Simple {
 		list = append(list, navItem{3, iqText("左侧导航", "Sidebar")}, navItem{4, iqText("接下来 · 缩略图", "Up next · thumbnails")}, navItem{5, iqText("底部快捷栏", "Shortcut bar")}, navItem{8, iqText("自定义侧栏…", "Customize sidebar…")}, navItem{6, iqText("调整快捷栏顺序…", "Reorder shortcuts…")}, navItem{0, ""})
 	}
@@ -65,7 +65,7 @@ func homeModeMenu() error {
 	switch selected {
 	case 0:
 		return nil
-	case idSalon, idSalonTaste, idHomeFullscreen, idAppearance:
+	case idHomeFullscreen, idAppearance:
 		return command(selected)
 	case idDeskSet105:
 		return workspaceMenu105()

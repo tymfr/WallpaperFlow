@@ -16,6 +16,7 @@ var advanced struct {
 	registered           bool
 	window, enable, note uintptr
 	next, prev           keyRow
+	extra                [6]keyRow
 }
 
 type keyRow struct{ mod, key uintptr }
@@ -87,8 +88,22 @@ func (row keyRow) read() shortcut {
 	return shortcut{modifiers[m].value, primaryKeys[k].value}
 }
 
+func keyTitles() []string {
+	return []string{tr("下一张"), tr("上一张"), iqText("回收左屏", "Bin left"), iqText("回收右屏", "Bin right"), iqText("安全壁纸", "Safe"), iqText("恢复壁纸", "Restore"), iqText("锁定屏幕", "Lock photo"), iqText("快捷保护", "Protect")}
+}
+func selectedKeys() (shortcuts, shortcut) {
+	e := advanced.extra
+	return shortcuts{Next: advanced.next.read(), Previous: advanced.prev.read(), Left: e[0].read(), Right: e[1].read(), Safe: e[2].read(), Restore: e[3].read(), Lock: e[4].read(), Disabled: send(advanced.enable, 0xf0, 0, 0) == 0}, e[5].read()
+}
 func loadKeyChoices(keys shortcuts) {
-	keys = keys.effective()
+	keys = keys.full()
+	protect := vaultState.cfg.Key
+	if !protect.supported() {
+		protect = shortcut{3, 'H'}
+	}
+	for i, k := range append(keys.list()[2:], protect) {
+		advanced.extra[i].selectKey(k)
+	}
 	advanced.next.selectKey(keys.Next)
 	advanced.prev.selectKey(keys.Previous)
 	state := uintptr(1)
@@ -104,11 +119,17 @@ func explainChoices() {
 	for _, h := range []uintptr{advanced.next.key, advanced.next.mod, advanced.prev.key, advanced.prev.mod} {
 		user.NewProc("EnableWindow").Call(h, enabled)
 	}
-	text := "保存后立即生效。退出拾景时释放快捷键。"
+	for _, row := range advanced.extra {
+		for _, h := range []uintptr{row.key, row.mod} {
+			user.NewProc("EnableWindow").Call(h, enabled)
+		}
+	}
+	keys, p := selectedKeys()
+	text := iqText("回收操作无需确认。锁定屏幕会固定鼠标所在屏幕的照片。", "Recycling skips confirmation. Lock pins the photo under the pointer.")
 	if enabled == 0 {
-		text = "保存后停用全局快捷键。仍可使用窗口和托盘按钮。"
-	} else if advanced.next.read().reservedDefault() || advanced.prev.read().reservedDefault() {
-		text = "Ctrl + Win + N / P 可能已被系统占用。程序运行时，选中的组合优先用于换图，退出后恢复原用途。"
+		text = tr("保存后停用全局快捷键。仍可使用窗口和托盘按钮。")
+	} else if err := validateBindings(append(keys.list(), p)); err != nil {
+		text = err.Error()
 	}
 	setText(advanced.note, text)
 }
@@ -124,7 +145,7 @@ func openAdvanced() error {
 		}
 		advanced.registered = true
 	}
-	wnd, err := createCentered(1, advancedClass, "高级设置 · 全局快捷键", 530, 304, 0x00c80000, mainWindow)
+	wnd, err := createCentered(1, advancedClass, "高级设置 · 全局快捷键", 530, 542, 0x00c80000, mainWindow)
 	if err != nil {
 		return err
 	}
@@ -140,12 +161,15 @@ func initAdvancedControls(wnd uintptr) {
 	advanced.enable = advControl("BUTTON", "启用全局快捷键", 0x10003, 24, 16, 240, 30, advEnable)
 	send(advanced.enable, 0x30, boldFont, 1)
 	advanced.next = keyChoice("下一张", 65)
-	advanced.prev = keyChoice("上一张", 113)
-	advanced.note = advControl("STATIC", "", 0, 26, 161, 478, 72, 0)
+	advanced.prev = keyChoice("上一张", 107)
+	for i, title := range keyTitles()[2:] {
+		advanced.extra[i] = keyChoice(title, 149+int32(i)*42)
+	}
+	advanced.note = advControl("STATIC", "", 0, 26, 405, 478, 63, 0)
 	send(advanced.note, 0x30, smallFont, 1)
-	advControl("BUTTON", "恢复默认", 0x1000b, 24, 244, 118, 38, advDefault)
-	advControl("BUTTON", "取消", 0x1000b, 288, 244, 100, 38, 2)
-	advControl("BUTTON", "保存", 0x1000b, 400, 244, 104, 38, 1)
+	advControl("BUTTON", "恢复默认", 0x1000b, 24, 470, 118, 38, advDefault)
+	advControl("BUTTON", "取消", 0x1000b, 288, 470, 100, 38, 2)
+	advControl("BUTTON", "保存", 0x1000b, 400, 470, 104, 38, 1)
 	loadKeyChoices(current.Hotkeys)
 	if keysProblem != nil {
 		setText(advanced.note, keysProblem.Error())
@@ -164,6 +188,8 @@ func advancedProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		switch w & 0xffff {
 		case advDefault:
 			loadKeyChoices(shortcuts{})
+			advanced.extra[5].selectKey(shortcut{3, 'H'})
+			explainChoices()
 		case advEnable:
 			explainChoices()
 		case 0:
@@ -171,8 +197,8 @@ func advancedProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				explainChoices()
 			}
 		case 1:
-			keys := shortcuts{Next: advanced.next.read(), Previous: advanced.prev.read(), Disabled: send(advanced.enable, 0xf0, 0, 0) == 0}
-			if err := saveKeys(keys); err != nil {
+			keys, p := selectedKeys()
+			if err := saveBindings(keys, p); err != nil {
 				setText(advanced.note, fmt.Sprintf(tr("保存失败。%v"), fixedMessage(err.Error())))
 				return 0
 			}

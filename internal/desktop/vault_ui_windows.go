@@ -324,7 +324,7 @@ func (d *vaultDialog) saveSettings() error {
 		return errors.New("请选择有效的组合键。")
 	}
 	keys := current.Hotkeys.effective()
-	if k == keys.Next || k == keys.Previous || k == (shortcut{modCtrl | modAlt, 'L'}) || k == (shortcut{modCtrl | modWin, 'B'}) || k == (shortcut{modCtrl | modWin, 'R'}) {
+	if validateBindings(append(keys.list(), k)) != nil {
 		return errors.New("组合键已被占用，请更换。")
 	}
 	cfg.Hello = ticked(d.hello)

@@ -26,7 +26,7 @@ func TestOfflineGuideCoverage(t *testing.T) {
 			t.Fatal("search shortcut")
 		}
 		if language == 0 {
-			for _, key := range []string{"发现 → 私人精选", "图库 → 智能整理", "隐私中心 → 本机数据 → 密码备份与恢复 → 仅迁移审美", "重启拾景生效", "跨设备迁移仅替换审美，保留本机设置", "Ctrl+Z", "每日计划", "审美档案"} {
+			for _, key := range []string{"桌面 → 作品欣赏 → 私人精选", "图库 → 搜索与分类 → 智能整理", "隐私中心 → 本机数据 → 密码备份与恢复 → 仅迁移审美", "重启拾景生效", "跨设备迁移仅替换审美，保留本机设置", "Ctrl+Z", "每日计划", "审美档案"} {
 				if !strings.Contains(all.String(), key) {
 					t.Fatal(key)
 				}

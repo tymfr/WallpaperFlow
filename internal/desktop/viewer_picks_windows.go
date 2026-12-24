@@ -32,13 +32,21 @@ func starRatings() (map[string]assets.Mark, error) {
 	}
 	return marks, nil
 }
-func commitStars(marks map[string]assets.Mark) error {
+func commitStars(marks map[string]assets.Mark) error { return saveStarRatings(marks, false) }
+func saveStarRatings(marks map[string]assets.Mark, keepPage bool) error {
+	if !localProtection.Load() || privateMode() || vaultLocked() {
+		return errLocalOnly
+	}
 	if err := atomicJSON(dataPath(assetBookFile), marks); err != nil {
 		return err
 	}
 	if u := assetUI; u != nil {
 		u.ratings = marks
-		u.search()
+		if keepPage && selected(u.filter) == 0 {
+			u.show(u.page, jobSelection(u.rows))
+		} else {
+			u.search()
+		}
 	}
 	return nil
 }
@@ -121,7 +129,7 @@ func (u *quickUndo) restore() error {
 			return e
 		}
 		rescan()
-		duplicatesRefresh()
+		refreshRecycleViews()
 		return nil
 	}
 	if err := checkAlbumFile(r.Path, r.Digest, r.Size); err != nil {

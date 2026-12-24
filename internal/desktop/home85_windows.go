@@ -85,6 +85,9 @@ func customizeRail() {
 	labels := []navItem{}
 	checks := map[uintptr]bool{}
 	for _, i := range r.primary() {
+		if !primarySlot(int(i)) {
+			continue
+		}
 		id := uintptr(i) + 1
 		labels = append(labels, navItem{id, tr(deskLinks[i].name) + "   ›"})
 		checks[id] = r.visible(int(i))
@@ -139,7 +142,7 @@ func (r railLayout) place(show bool) {
 	pos := int32(78)
 	for _, key := range r.primary() {
 		i := int(key)
-		on := show && r.visible(i)
+		on := show && primarySlot(i) && r.visible(i)
 		link := deskLinks[i]
 		width := w
 		if !appearance.CompactRail {
@@ -150,15 +153,11 @@ func (r railLayout) place(show bool) {
 		arrow := idNavGroup + uintptr(homeGroups[i])
 		moveHome(arrow, 138, pos, 34, 37)
 		deskShow(controlID(arrow), on && !appearance.CompactRail)
-		if r.visible(i) {
-			pos += 39
-		}
-		if i == 1 {
-			moveHome(idPeopleTop105, x, pos, w, 37)
-			deskShow(controlID(idPeopleTop105), show)
+		if primarySlot(i) && r.visible(i) {
 			pos += 39
 		}
 	}
+	deskShow(controlID(idPeopleTop105), false)
 	order := r.tools()
 	for i := 0; i < 4+len(extraTools); i++ {
 		id := toolAt(uint8(i)).id
@@ -173,9 +172,9 @@ func (r railLayout) place(show bool) {
 	}
 }
 func (r railLayout) divider() int32 {
-	y := int32(391)
+	y := int32(352)
 	for i := range r.primary() {
-		if !r.visible(i) {
+		if !primarySlot(i) || !r.visible(i) {
 			y -= 39
 		}
 	}

@@ -106,7 +106,7 @@ func setupHealth(h uintptr) {
 	u.root = formCombo(h, 24, 553, 292, nil, 0)
 	u.refreshRoots()
 	u.button(checkRebind, "迁移目录", 323, 548, 127, 38)
-	u.button(checkHistory, "回收记录", 468, 548, 126, 38)
+	u.button(checkHistory, "拾景回收站", 468, 548, 126, 38)
 	u.button(checkUndo, "撤销上次", 602, 548, 126, 38)
 	u.button(checkMove, "回收勾选项", 736, 548, 190, 38)
 	u.notice = tr("检查下方目录或开始扫描，回收前请核对原图。")
@@ -338,19 +338,13 @@ func (u *healthUI) action(id uintptr) error {
 		u.invalidateReport()
 		return err
 	case id == checkHistory:
-		if err := openDuplicates(); err != nil {
-			return err
-		}
-		if duplicatesUI.window != 0 {
-			setSelection(duplicatesUI.mode, 2)
-			duplicatesRefresh()
-		}
+		return openScoreRecycle()
 	}
 	return nil
 }
 func (u *healthUI) invalidateReport() {
 	rescan()
-	duplicatesRefresh()
+	refreshRecycleViews()
 	u.marked = map[int]bool{}
 	u.report = healthReport{}
 	u.refresh()

@@ -103,21 +103,21 @@ func shortcutHelp() string {
 		return tr("全局快捷键已关闭")
 	}
 	keys := current.Hotkeys.effective()
-	desc := func(key shortcut) string {
-		var mod, name string
-		for _, v := range modifiers {
-			if v.value == key.Modifiers {
-				mod = v.text
-			}
+	return tr("上一张") + "  " + keyDesc(keys.Previous) + "     " + tr("下一张") + "  " + keyDesc(keys.Next)
+}
+func keyDesc(key shortcut) string {
+	var mod, name string
+	for _, v := range modifiers {
+		if v.value == key.Modifiers {
+			mod = v.text
 		}
-		for _, v := range primaryKeys {
-			if v.value == key.Key {
-				name = v.text
-			}
-		}
-		return strings.ReplaceAll(mod, " ", "") + "+" + name
 	}
-	return tr("上一张") + "  " + desc(keys.Previous) + "     " + tr("下一张") + "  " + desc(keys.Next)
+	for _, v := range primaryKeys {
+		if v.value == key.Key {
+			name = v.text
+		}
+	}
+	return strings.ReplaceAll(mod, " ", "") + "+" + name
 }
 func hubSave() error {
 	switch hub.page {

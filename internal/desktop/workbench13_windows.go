@@ -63,15 +63,21 @@ func (u *studyUI) paintReview13(dc uintptr) {
 		studioWrap(dc, rect{709, 185, 922, 407}, "选择照片查看构图、明暗和裁剪建议。也可以进入选片，逐组比较连拍。", studyDim)
 		return
 	}
+	meta := u.shot.rec.EXIF.Summary()
+	if meta == "" {
+		meta = iqText("未记录曝光参数", "No exposure data")
+	}
+	studyLineText(dc, 709, 117, 928, photoReview(u.shot.path).label(), studyGold)
+	studioWrap(dc, rect{709, 141, 925, 184}, meta, studyText)
 	v := u.shot.rec.Vision
 	lines := review13(v)
 	if u.layout.spot != 0 {
 		lines[1] = spotNotes18[u.layout.spot]
 	}
 	for i, line := range lines {
-		y := int32(124 + i*92)
+		y := int32(185 + i*70)
 		studyLineText(dc, 709, y, 928, []string{"视线落在哪里", "检查明暗", "试试不同画幅"}[i], studyMint)
-		studioWrap(dc, rect{709, y + 26, 925, y + 92}, line, studyText)
+		studioWrap(dc, rect{709, y + 23, 925, y + 69}, line, studyText)
 	}
 
 	origin15(dc, 0, 0)

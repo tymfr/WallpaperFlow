@@ -12,27 +12,50 @@ import (
 	"unsafe"
 )
 
-func openScoreCleanup() error {
-	if e := openScoreBrowser(prefs.ScoreGate.Minimum); e != nil || scores == nil || scores.busy {
-		return e
-	}
+// Other windows can move or restore files while the bin is visible.
+// Rebuild selection by transaction, never by the previous row number.
+func refreshRecycleViews() {
+	duplicatesRefresh()
 	u := scores
-	if u.bin {
-		if e := u.action(sbTrash); e != nil {
-			return e
+	if u == nil || u.busy || !u.bin || privateMode() || !vaultGalleryAllowed() {
+		return
+	}
+	keep := map[recycleRecord]bool{}
+	for _, item := range u.chosen() {
+		keep[item.record] = true
+	}
+	if err := u.reload(true); err != nil {
+		u.notice = err.Error()
+	}
+	u.marks = map[int]bool{}
+	for i, row := range u.rows {
+		if keep[row.record] {
+			if len(u.marks) == 0 {
+				u.pick = i
+				u.anchor = i
+			}
+			u.marks[i] = true
 		}
 	}
-	return u.useCleanup(cleanNear)
+	u.loadPage()
 }
-func openScoreRecycle() error {
-	if e := openScoreBrowser(prefs.ScoreGate.Minimum); e != nil || scores == nil {
-		return e
+
+// Match the exact transaction, since a filename can be reused.
+func (u *scoreBrowser) focusRecord(record recycleRecord) error {
+	for i, row := range u.rows {
+		if row.record == record && record.Stored != "" && record.Restored == 0 {
+			u.selectAt(i, false, false)
+			return nil
+		}
 	}
-	if !scores.bin {
-		return scores.action(sbTrash)
-	}
-	return nil
+	u.marks = map[int]bool{}
+	u.notice = iqText("这条记录已变化或不在当前图库，请刷新后再选择。", "Record changed or outside this library. Refresh and select again.")
+	u.redraw()
+	return errPrivateData
 }
+
+func openScoreCleanup() error { return openScoreView(prefs.ScoreGate.Minimum, viewCleanup) }
+func openScoreRecycle() error { return openScoreView(prefs.ScoreGate.Minimum, scoreBinView) }
 
 const (
 	sbExplain = 17301 + iota

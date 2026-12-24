@@ -12,25 +12,6 @@ const (
 	idExtensions
 )
 
-func v5NavItems(group int) []navItem {
-	switch group {
-	case 0:
-		return []navItem{{idCoverageLab, "轮换洞察"}, {idSceneHistory, "整组历史"}}
-	case 1:
-		return []navItem{{idSalon, "私人策展人"}, {idMemoryRoom, "那年今日"}, {idSalonTaste, "审美画像 2.0"}, {idPersonalLab, "个性化学习"}}
-	case 2:
-		return []navItem{{idSmartShelf, "智能分类"}, {idArchiveDesk, "归档助手"}}
-	case 3:
-		return []navItem{{idAskLibrary, "用一句话找图"}, {idSalonTaste, "审美画像 2.0"}, {idPersonalLab, "个性化学习"}}
-	case 4:
-		return []navItem{{idMasterPhoto, "摄影诊断"}}
-	case 5:
-		return []navItem{{idAskLibrary, "用一句话找图"}, {idMemoryRoom, "那年今日"}}
-	case 6:
-		return []navItem{{idExtensions, "扩展与性能"}}
-	}
-	return nil
-}
 func v5Windows() []uintptr {
 	return []uintptr{salonWindow(), intelligenceWindow(), wallLabWindow(), craftWindow()}
 }

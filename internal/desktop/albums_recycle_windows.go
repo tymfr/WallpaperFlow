@@ -95,6 +95,7 @@ func (b *recycleBook) moveMarked(path, digest string, size int64, dirs []string,
 	if err := checkAlbumFile(path, digest, size); err != nil {
 		return err
 	}
+	releaseScorePreviews()
 	folder := filepath.Join(filepath.Dir(path), recycleDir)
 	if err := os.Mkdir(folder, 0700); err != nil && !os.IsExist(err) {
 		return err
@@ -127,21 +128,16 @@ func (b *recycleBook) restore(index int, dirs []string) error {
 	if r.Restored != 0 {
 		return fmt.Errorf("图片已恢复。")
 	}
-	if err := validateAlbumPath(r.Path, dirs); err != nil {
-		return err
+	if privateMode() || !vaultGalleryAllowed() {
+		return errLocalOnly
 	}
-	folder := filepath.Join(filepath.Dir(r.Path), recycleDir)
-	name := filepath.Base(r.Stored)
-	token, err := hex.DecodeString(strings.TrimSuffix(name, ".wfitem"))
-	if err != nil || len(token) != 16 || !strings.HasSuffix(name, ".wfitem") || filepath.Join(folder, name) != r.Stored {
-		return fmt.Errorf("回收记录中的路径无效。")
-	}
-	if err := checkRecycleFolder(folder); err != nil {
+	if err := recycleTarget(r, dirs); err != nil {
 		return err
 	}
 	if err := checkAlbumFile(r.Stored, r.Digest, r.Size); err != nil {
 		return err
 	}
+	releaseScorePreviews()
 	if err := windows.MoveFile(wide(r.Stored), wide(r.Path)); err != nil {
 		return fmt.Errorf(tr("原位置不可用或已存在同名文件，未覆盖：%w"), err)
 	}
@@ -190,7 +186,7 @@ func confirmRecycle(h uintptr, items []CatalogItem, keep *CatalogItem) error {
 	}
 	var survivor recycleRecord
 	var err error
-	msg := tr("确认移到拾景回收站？\n可在「重复管理 → 回收记录」恢复。保留副本仍占用原盘空间。\n")
+	msg := tr("确认移到拾景回收站？\n可在「图库 → 拾景回收站」恢复。保留副本仍占用原盘空间。\n")
 	if keep != nil {
 		survivor, err = recycleCandidate(*keep)
 		if err != nil {
@@ -228,7 +224,7 @@ func confirmRecycle(h uintptr, items []CatalogItem, keep *CatalogItem) error {
 			return fmt.Errorf(tr("保留图片不可用：%w"), err)
 		}
 	}
-	defer func() { rescan(); duplicatesRefresh() }()
+	defer func() { rescan(); refreshRecycleViews() }()
 	for i, r := range batch {
 		if albumProtected(r.Path) {
 			return fmt.Errorf(tr("已移入 %d 张。正在使用的图片已跳过。"), i)

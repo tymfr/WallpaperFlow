@@ -63,7 +63,7 @@ func openAssets95() error {
 			}
 			inventoryRegistered95 = true
 		}
-		h, e := centered(assetsClass95, iqText("拾景 · 数字资产中心", "WallpaperFlow · Digital assets"), 938, 588, 0x02c80000)
+		h, e := centered(assetsClass95, iqText("拾景 · 文件与副本核对", "WallpaperFlow · Files and copies"), 938, 588, 0x02c80000)
 		if e != nil {
 			return e
 		}
@@ -212,7 +212,7 @@ func (u *inventoryWindow95) action(id uintptr) error {
 				paths = append(paths, r.path)
 			}
 		}
-		return openGalleryPaths95(iqText("数字资产", "Digital assets"), paths)
+		return openGalleryPaths95(iqText("数字资产", "Files and copies"), paths)
 	case inventoryMarks:
 		return openAssetCenter()
 	case inventoryOrganize:
@@ -299,7 +299,7 @@ func (u *inventoryWindow95) historyMenu95(lines []string) int {
 }
 func (u *inventoryWindow95) paint(dc uintptr) {
 	box(dc, rect{0, 0, 938, 588}, bg, bg, 0)
-	label(dc, rect{22, 4, 478, 54}, iqText("数字资产中心", "Digital assets"), desk.title, ink, 0)
+	label(dc, rect{22, 4, 478, 54}, iqText("文件与副本核对", "Files and copies"), desk.title, ink, 0)
 	label(dc, rect{146, 414, 327, 449}, fmt.Sprintf("%d / %d   ·   %d", u.page+1, max(1, (len(u.matches)+assetPage95-1)/assetPage95), len(u.matches)), font, muted, 1)
 	if d := u.directory(); d != nil {
 		label(dc, rect{390, 4, 914, 54}, fmt.Sprintf(iqText("目录占用   %s    ·    共 %d 条记录", "Folder size   %s    ·    %d records"), assetSize(d.bytes), len(d.rows)), font, teal, 2)

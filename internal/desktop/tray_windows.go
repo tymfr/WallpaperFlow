@@ -206,33 +206,23 @@ func trayMenu() {
 		label = tr(label)
 		user.NewProc("AppendMenuW").Call(menu, flags, id, uintptr(unsafe.Pointer(wide(label))))
 	}
-	add(idShow, "打开设置", 0)
+	add(idShow, iqText("打开拾景", "Open WallpaperFlow"), 0)
 	if !privateMode() {
-		add(vaultMenuID, "应用锁与私密相册", 0)
+		add(idLibrary, "我的图库", 0)
+		add(idCullHub, "选片", 0)
+		add(idRecycle85, "拾景回收站", 0)
+		add(idAdvanced, "快捷键", 0)
 	}
+	add(0, "", 0x800)
 	add(vaultLockID, "立即保护", 0)
-	add(idAdvanced, "高级设置", 0)
-	if !privateMode() {
-		add(idLibrary, "图片库与历史", 0)
-		add(idQuickSearch, "全局搜索    Ctrl+K", 0)
-		label := tr("图片甄选")
-		if curateUI.backgroundState != "" {
-			label += " · " + tr(curationLabel())
-		}
-		add(idCurate, label, 0)
-		add(idJobs, "任务中心", 0)
-		add(idAlbums, "相册", 0)
-		add(idOptions, "偏好设置", 0)
-	}
-	add(idRules, "场景规则", 0)
 	safeText := tr("一键安全壁纸")
 	if privateMode() {
 		safeText = tr("恢复壁纸")
 	}
 	if safeKeyAvailable && !privateMode() {
-		safeText += "\tCtrl + Win + B"
+		safeText += "\t" + keyDesc(current.Hotkeys.full().Safe)
 	} else if restoreKeyAvailable && privateMode() {
-		safeText += "\tCtrl + Win + R"
+		safeText += "\t" + keyDesc(current.Hotkeys.full().Restore)
 	}
 	add(idSafe, safeText, 0)
 	screenMenus(menu)

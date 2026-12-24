@@ -2,7 +2,6 @@ package desktop
 
 import (
 	"fmt"
-	"slices"
 	"time"
 )
 
@@ -37,7 +36,7 @@ const (
 )
 
 var homeShortcuts = [...]deskLink{
-	{idRotationHub, "轮换管理", "\ue895"}, {idVisionHub, "视觉中心", "\ue721"}, {idCullHub, "专业选片", "\ue8b3"},
+	{idRotationHub, "轮换管理", "\ue895"}, {idVisionHub, "视觉中心", "\ue721"}, {idCullHub, "选片", "\ue8b3"},
 	{idDisplaySettings, "显示器设置", ""}, {idSpaces, "桌面空间", ""}, {idSafe, "安全壁纸", ""},
 }
 
@@ -54,14 +53,55 @@ const (
 	idAssets95
 )
 
-var navGroups = [][]navItem{
-	{{idOverview, "桌面总览"}, {idDirector105, "桌面导演"}, {idProfiles95, "分屏规则"}, {idDesktop85, "本屏搭配与主体避让"}, {idHomeFullscreen, "全屏浏览    F11"}, {idSpaces, "桌面空间"}, {idRotationHub, "轮换管理"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idDisplaySettings, "显示器设置"}, {idMedia, "动态桌面"}},
-	{{idSpot, "私人精选"}, {idMyTaste, "私人审美"}, {idJournal, "今日画报"}, {idForYou, "猜你喜欢"}, {idArtGallery, "艺术画廊"}},
-	{{idLibrary, "我的图库"}, {idInbox95, "新片收件箱"}, {idSeries105, "摄影系列"}, {idAssets95, "数字资产中心"}, {idAsset105, "版本比较与关键词"}, {idRecycle85, "拾景回收站"}, {idAssets, "影像资产"}, {idOffline, "离线图库与 NAS"}, {idCullHub, "专业选片"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idHistory, "播放历史"}},
-	{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idTaste105, "偏好与推荐依据"}, {idCullHub, "摄影级选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idClean85, "智能清理"}, {idTrain85, "审美对练"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}, {idNavSearch, "智能搜索"}, {idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}, {idNavTaste, "审美学习"}, {idTaste5, "审美档案"}, {idTasteReport, "审美报告"}},
-	{{idPhotoStudio, "看图"}, {psInspire, "灵感"}, {idCullHub, "选片"}, {idPhotoMentor, "拍摄"}, {psGrowth, "我的"}},
-	{{idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idDedup, "重复管理"}, {idJobs, "任务中心"}, {idRules, "智能场景"}},
-	{{idLayout, "轮换设置"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idJourney110, "随身摄影档案"}, {idMatch111, "照片匹配中心"}, {idPrivacyCenter, "隐私中心"}, {idAdvanced, "快捷键"}, {idAbout, "版本与更新"}, {idHelp, "帮助与关于"}},
+// Keep persisted rail slot numbers. Each action belongs to one section.
+// An empty title places everyday actions directly in the popup.
+type navSection struct {
+	title, en string
+	items     []navItem
+}
+
+var navigation = map[int][]navSection{
+	0: {{"", "", []navItem{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idHomeFullscreen, "全屏浏览    F11"}, {idRotationHub, "轮换管理"}}},
+		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idProfiles95, "分屏规则"}, {idDirector105, "桌面导演"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}}},
+		{"播放记录", "Playback", []navItem{{idHistory, "播放历史"}, {idSceneHistory, "整组历史"}, {idCoverageLab, "轮换洞察"}}},
+		{"作品欣赏", "Showcase", []navItem{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idArtGallery, "艺术画廊"}, {idMemoryRoom, "那年今日"}, {idSalon, "私人策展人"}}}},
+	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idPeople, "人物相册"}, {idRecycle85, "拾景回收站"}}},
+		{"搜索与分类", "Find and organize", []navItem{{idAskLibrary, "用一句话找图"}, {idNavSearch, "智能搜索"}, {idSmartShelf, "智能分类"}, {idOrganizer, "智能整理"}, {idSeries105, "摄影系列"}}},
+		{"清理与归档", "Cleanup and archiving", []navItem{{idDedup, "重复管理"}, {idClean85, "智能清理"}, {idArchiveDesk, "归档助手"}}},
+		{"文件与版本", "Files and versions", []navItem{{idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
+	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}},
+		{"批量甄选", "Batch selection", []navItem{{idCurate, "图片甄选"}, {idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}}},
+		{"个人审美", "Personal taste", []navItem{{idMyTaste, "私人审美"}, {idTrain85, "审美对练"}, {idNavTaste, "审美学习"}, {idPersonalLab, "个性化学习"}, {idTaste105, "偏好与推荐依据"}, {idTaste5, "审美档案"}, {idSalonTaste, "审美画像 2.0"}, {idTasteReport, "审美报告"}}},
+		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}, {idJourney110, "随身摄影档案"}}},
+		{"分析工具", "Analysis", []navItem{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}}}},
+	6: {{"", "", []navItem{{idLayout, "轮换设置"}, {idAdvanced, "快捷键"}, {idAppearance, "外观与语言"}, {idOptions, "偏好设置"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
+		{"任务与维护", "Tasks and maintenance", []navItem{{idJobs, "任务中心"}, {idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idExtensions, "扩展与性能"}}},
+		{"帮助与更新", "Help and updates", []navItem{{idHelp, "帮助与关于"}, {idAbout, "版本与更新"}}}},
+}
+
+func primarySlot(i int) bool { return len(navigation[i]) != 0 }
+func actionAliases(id uintptr) string {
+	switch id {
+	case idPhotoStudio:
+		return tr("看图") + " 看图"
+	case idAssets95:
+		return tr("数字资产中心") + " 数字资产中心"
+	case idAssets:
+		return tr("影像资产") + " 影像资产 XMP"
+	case idCullHub:
+		return "专业选片 摄影级选片"
+	case idAIStudio:
+		return "AI 中心"
+	case idSceneHistory:
+		return "本屏搭配与主体避让"
+	case idOverview:
+		return "首页"
+	case idQuickSearch:
+		return "搜索"
+	case idPeople:
+		return "人物"
+	}
+	return ""
 }
 
 func railWidth() int32 {
@@ -195,7 +235,7 @@ func paintRail(dc uintptr) {
 }
 func drawNavButton(d drawItem) bool {
 	id := uintptr(d.ID)
-	if id != idRailToggle && (id < idNavGroup || id >= idNavGroup+uintptr(len(navGroups))) {
+	if id != idRailToggle && (id < idNavGroup || id >= idNavGroup+uintptr(len(homeGroups))) {
 		return false
 	}
 	glyph := "\ue76c"
@@ -212,17 +252,31 @@ func drawNavButton(d drawItem) bool {
 	return true
 }
 
-func homeMenu(group int) []navItem {
-	items := slices.Clone(navGroups[group])
-	if group == 5 {
-		items = append([]navItem{{idOverview, "首页"}, {idHelp, "帮助与关于"}, {0, ""}}, items...)
+func homePopup(button uintptr, slot int) uintptr {
+	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
+	if menu == 0 {
+		return 0
 	}
-	if extra := v5NavItems(group); len(extra) > 0 {
-		items = append(items, navItem{})
-		items = append(items, extra...)
+	defer user.NewProc("DestroyMenu").Call(menu)
+	for i, section := range navigation[slot] {
+		target := menu
+		if section.title != "" {
+			if i == 1 {
+				menuItem(menu, 0, "", 0x800)
+			}
+			target, _, _ = user.NewProc("CreatePopupMenu").Call()
+			if target == 0 {
+				continue
+			}
+			menuItem(menu, target, iqText(section.title, section.en), 0x10)
+		}
+		for _, item := range section.items {
+			menuItem(target, item.id, item.label, 0)
+		}
 	}
-	return items
+	return trackNavMenu(button, menu)
 }
+
 func navPopup(button uintptr, items []navItem, checked map[uintptr]bool) uintptr {
 	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
@@ -242,6 +296,9 @@ func navPopup(button uintptr, items []navItem, checked map[uintptr]bool) uintptr
 		}
 		menuItem(menu, item.id, item.label, flags)
 	}
+	return trackNavMenu(button, menu)
+}
+func trackNavMenu(button, menu uintptr) uintptr {
 	bounds := windowBounds(controlID(button))
 	id, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(bounds.Left), uintptr(bounds.Bottom), 0, mainWindow, 0)
 	return id
@@ -329,7 +386,7 @@ func navCommand(id uintptr) (bool, error) {
 	case psInspire, psGrowth, idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
 		return true, openPhotoStudio("", id)
 	case idDesktop85:
-		return true, openWallLab(1)
+		return true, experienceCommand(idSceneHistory)
 	case idClean85:
 		return true, openScoreCleanup()
 	case idRecycle85:
@@ -361,8 +418,8 @@ func navCommand(id uintptr) (bool, error) {
 	if id == idQuickSearch {
 		return true, openQuickSearch()
 	}
-	if id >= idNavGroup && id < idNavGroup+uintptr(len(navGroups)) {
-		if picked := navPopup(id, homeMenu(int(id-idNavGroup)), nil); picked != 0 {
+	if id >= idNavGroup && id < idNavGroup+uintptr(len(homeGroups)) {
+		if picked := homePopup(id, int(id-idNavGroup)); picked != 0 {
 			return true, command(picked)
 		}
 		return true, nil
@@ -485,4 +542,10 @@ func init() {
 	for zh, en := range map[string]string{"首页": "Home", "摄影": "Photography", "AI 中心": "AI center", "早上好": "Morning", "下午好": "Afternoon", "晚上好": "Evening", "搜索照片或描述画面": "Find by description", "沉浸 · 跟随壁纸": "Immersive · wallpaper", "极简": "Minimal", "常用工具": "Quick access", "折叠导航": "Collapse sidebar", "展开导航": "Expand sidebar", "桌面": "Desktop", "发现": "Discover", "图库": "Library", "工具": "Tools", "设置": "Settings", "播放或暂停": "Play or pause", "审美学习": "Taste learning"} {
 		english[zh] = en
 	}
+}
+
+func init() {
+	english["文件与副本核对"] = "Files and copies"
+	english["星级与色标"] = "Stars and color labels"
+	english["拾景 · 星级与色标"] = "WallpaperFlow · Stars and color labels"
 }

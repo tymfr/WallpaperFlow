@@ -22,8 +22,9 @@ type shortcut struct {
 	Key       uint32
 }
 type shortcuts struct {
-	Next, Previous shortcut
-	Disabled       bool
+	Next, Previous                   shortcut
+	Left, Right, Safe, Restore, Lock shortcut
+	Disabled                         bool
 }
 
 func (keys shortcuts) effective() shortcuts {

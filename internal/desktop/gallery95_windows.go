@@ -314,7 +314,14 @@ func openGalleryPaths95(title string, paths []string) error {
 	return gallery.view.openResults95(title, refs)
 }
 func (v *galleryView) openResults95(title string, refs []galleryRef95) error {
-	return v.newTab95(tab95{page: galleryPosition{filter: resultsFilter95, folded: v.folded}, source: &gallerySource95{strings.Join(strings.Fields(title), " "), refs}})
+	title = strings.Join(strings.Fields(title), " ")
+	for i, t := range v.browser.tabs {
+		if t.source != nil && t.source.title == title && t.page.filter == resultsFilter95 && t.page.query == "" && t.page.scope == (galleryScope{}) && slices.Equal(t.source.refs, refs) {
+			v.switchTab95(i)
+			return nil
+		}
+	}
+	return v.newTab95(tab95{page: galleryPosition{filter: resultsFilter95, folded: v.folded}, source: &gallerySource95{title, slices.Clone(refs)}})
 }
 
 func clearGallery95() {
@@ -423,4 +430,26 @@ func (v *galleryView) drawTab95(id, l uintptr) uintptr {
 	}
 	label(d.DC, flowInset(d.Bounds, 4), text, typeface, readable95(fg, fill), 1|0x8000|0x800)
 	return 1
+}
+
+// Reuse clean library tabs without overwriting a search, saved album or result set.
+func openLibrarySection(filter int) error {
+	if err := openGallery(); err != nil {
+		return err
+	}
+	v := gallery.view
+	if v == nil || privateMode() || !vaultGalleryAllowed() {
+		return nil
+	}
+	for i, t := range v.browser.tabs {
+		if t.source == nil && t.page.filter == filter && t.page.query == "" && t.page.scope == (galleryScope{}) {
+			if i == v.browser.active {
+				galleryReload(false)
+			} else {
+				v.switchTab95(i)
+			}
+			return nil
+		}
+	}
+	return v.newTab95(tab95{page: galleryPosition{filter: filter, folded: v.folded, sort: selected(gallery.sort), zoom: v.grid.zoom, list: v.grid.list, waterfall: v.grid.waterfall}})
 }

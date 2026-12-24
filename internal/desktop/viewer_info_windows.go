@@ -167,14 +167,9 @@ func (i *viewerInfo) paint(dc uintptr) {
 	if item.LastPlayed > 0 {
 		last = time.Unix(item.LastPlayed, 0).Format("2006-01-02 15:04")
 	}
-	score, mine := "", ""
-	if r.ready {
-		if r.source.AI {
-			score = fmt.Sprint(r.source.Original)
-		}
-		if saved, ok := personalRating(r.source.Digest); ok {
-			mine = fmt.Sprint(saved.Score)
-		}
+	rating := photoReview(r.path)
+	if r.ready && r.source.AI && rating.ai < 0 {
+		rating.ai = r.source.Original
 	}
 	size := ""
 	v := catViewer.canvas
@@ -198,7 +193,7 @@ func (i *viewerInfo) paint(dc uintptr) {
 		{iqText("文件", "File"), name},
 		{iqText("来源目录", "Folder"), origin},
 		{iqText("尺寸", "Size"), size},
-		{iqText("AI / 我的", "AI / Me"), text(score) + "    /    " + text(mine)},
+		{iqText("评分", "Rating"), rating.label()},
 		{iqText("器材", "Gear"), cam},
 		{iqText("拍摄参数", "EXIF"), r.caption.settings},
 		{iqText("拍摄日期", "Captured"), captured},

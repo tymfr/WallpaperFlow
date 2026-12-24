@@ -70,7 +70,7 @@ func workspaceMenu105() error {
 func workspaceLinks105(space int) []navItem {
 	switch space {
 	case 1:
-		return []navItem{{idInbox95, "新片收件箱"}, {idCullHub, "专业选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {idAssets95, "数字资产中心"}}
+		return []navItem{{idInbox95, "新片收件箱"}, {idCullHub, "选片"}, {idScoreBrowser, "AI 评分浏览器"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {idAssets95, "文件与副本核对"}}
 	case 2:
 		return []navItem{{idPeople, "人物相册"}, {idLibrary, "我的图库"}, {idAssistant95, "本地影像助理"}, {idAlbums, "智能相册"}, {idProfiles95, "分屏规则"}, {idPrivacyCenter, "隐私中心"}}
 	case 3:
