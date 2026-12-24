@@ -10,6 +10,8 @@ import (
 var inspectNames = [...]string{"三分线", "黄金分割", "重心热图", "主体轮廓", "色彩区域", "明暗分布", "空间层次", "引导线", "亮区方向", "留白估计", "明暗警示", "直方图", "清空", "退出  Esc"}
 
 type studyInspection struct {
+	clean         bool
+	strip         [5]stripItem18
 	prior         uintptr
 	style         uintptr
 	normal        rect
@@ -58,6 +60,9 @@ func (u *studyUI) inspectStop() {
 }
 func (u *studyUI) inspectPoll() bool {
 	v := u.inspect
+	if v != nil && v.image != nil && !v.clean {
+		return u.pollStrip18()
+	}
 	if v == nil || v.image != nil || !u.shot.valid() {
 		return false
 	}
@@ -78,6 +83,14 @@ func (v *studyInspection) button(i int) rect {
 	return rect{x, y, x + 137, y + 35}
 }
 func (u *studyUI) inspectClick(p point) {
+	if u.inspect.clean {
+		u.inspect.clean = false
+		u.refresh()
+		return
+	}
+	if u.clickStrip18(p) {
+		return
+	}
 	for i := range inspectNames {
 		if u.inspect.button(i).contains(p) {
 			switch i {
@@ -101,6 +114,11 @@ func (u *studyUI) paintInspection(dc uintptr) {
 	v := u.inspect
 	x := v.width - 302
 	b := rect{12, 12, x - 18, v.height - 12}
+	if v.clean {
+		b = rect{0, 0, v.width, v.height}
+	} else if len(u.list) > 1 && v.height >= 440 {
+		b.Bottom -= 90
+	}
 	img := v.image
 	if img == nil || len(img.px) == 0 {
 		img = u.shot.preview
@@ -116,11 +134,18 @@ func (u *studyUI) paintInspection(dc uintptr) {
 		}
 		label(dc, b, t, font, studyDim, 1)
 	} else {
-		px := slices.Clone(img.px)
-		photolab.Overlay(px, img.size.w, img.size.h, u.shot.rec.Vision, u.layers, float64(u.opacity)/100)
+		px := img.px
+		if !v.clean && u.layers != 0 {
+			px = slices.Clone(px)
+			photolab.Overlay(px, img.size.w, img.size.h, u.shot.rec.Vision, u.layers, float64(u.opacity)/100)
+		}
 		drawViewerFit(dc, b, img.size, px)
 	}
-	studyHdr(dc, x, 16, v.width-12, "摄影解析   /   图层叠加")
+	if v.clean {
+		return
+	}
+	u.paintStrip18(dc)
+	studyHdr(dc, x, 16, v.width-12, "图层   ·   空格隐藏面板")
 	for i, name := range inspectNames {
 		r := v.button(i)
 		fg, bg := uintptr(studyText), uintptr(studyRaised)

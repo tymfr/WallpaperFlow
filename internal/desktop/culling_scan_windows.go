@@ -80,6 +80,8 @@ func (b cullBook) mark(s culling.Shot, n int) error {
 }
 
 type cullInfo struct {
+	slow18             bool
+	ref18              inspirationShot
 	external15         int
 	raw13, focal13     string
 	evidence           cullEvidence
@@ -130,6 +132,8 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 	}
 	if f, err := os.Open(path); err == nil {
 		ex, _ := photolab.ReadEXIF(f)
+		info.slow18 = slowShutter18(ex.Shutter, ex.Equivalent, ex.Focal)
+		info.ref18 = inspirationShot{Own: true, Path: path, Digest: s.Digest, Focal: ex.Focal, Aperture: ex.Aperture, Captured: ex.Captured, Lens18: ex.Lens}
 		f.Close()
 		if ex.Focal > 0 {
 			info.focal13 = fmt.Sprintf("%.0f mm", ex.Focal)
@@ -146,6 +150,9 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 	}
 	q := qualityAnalyze(thumb, renderSize{w, h}, nil, qualityDefaults)
 	v := photolab.Analyze(thumb)
+	info.ref18.Light = v.Light
+	info.ref18.Tone = v.Tone
+	info.ref18.Composition = v.Composition
 	info.evidence = inspectCull(thumb, v, w, h)
 	info.notes = strings.ReplaceAll(q.Notes, "左侧纹理密集", "")
 	info.notes = strings.Trim(strings.ReplaceAll(info.notes, "、、", "、"), "、")
@@ -178,6 +185,9 @@ func cullAnalyze(ctx context.Context, path string) (s culling.Shot, info cullInf
 			s.Parts[6] = aiBound(personalizedAlbumRank(&row, .5) * 100)
 			info.source += " · 色彩偏好"
 		}
+	}
+	if info.slow18 {
+		info.notes = "慢快门 · 放大检查拖影"
 	}
 	s.Veto = skipRecommendation(s.Digest)
 	return s, info, nil
@@ -393,4 +403,10 @@ func cullExport(ctx context.Context, dest string, kept []culling.Shot) (out cull
 		}
 	}
 	return
+}
+func slowShutter18(seconds, equiv, focal float64) bool {
+	if equiv <= 0 {
+		equiv = focal
+	}
+	return seconds > 0 && equiv > 0 && seconds*equiv > 1
 }

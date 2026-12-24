@@ -18,6 +18,7 @@ const (
 var modes15 = []string{"原片", "曝光警示", "明暗平衡", "增强对比"}
 
 type layout15 struct {
+	spot     int
 	base     map[uintptr]point
 	dx, dy   int32
 	mode     int
@@ -107,6 +108,15 @@ func (u *studyUI) reviewShot15() studyShot {
 	if a.hi != nil && len(a.hi.px) > 0 {
 		s.preview = a.hi
 	}
+	if s.preview != nil && a.spot != 0 {
+		if a.adjusted == nil || a.source != s.preview {
+			im := *s.preview
+			im.px = localMap18(im.px, im.size.w, im.size.h, a.spot)
+			a.source = s.preview
+			a.adjusted = &im
+		}
+		s.preview = a.adjusted
+	}
 	if s.preview != nil && a.mode != 0 {
 		if a.adjusted == nil || a.source != s.preview {
 			im := *s.preview
@@ -177,6 +187,13 @@ func boardMatches15(q string, p inspirationProject, s inspirationShot) bool {
 		return true
 	}
 	text := strings.ToLower(strings.Join(p.Fields[:], " ") + " " + s.Tone + " " + s.Composition + " " + s.Light)
+	if c := catalogLive.Load(); c != nil && s.Digest != "" {
+		c.mu.RLock()
+		if r := c.rows[catKey(s.Path)]; r != nil && r.Digest == s.Digest && !r.Broken {
+			text += " " + strings.ToLower(strings.Join(r.Tags, " ")+" "+strings.Join(r.AutoTags, " "))
+		}
+		c.mu.RUnlock()
+	}
 	if s.Focal > 0 {
 		text += fmt.Sprintf(" %.0fmm", s.Focal)
 		if s.Focal >= 70 {

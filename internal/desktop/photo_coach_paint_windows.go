@@ -69,7 +69,7 @@ func (u *coachUI) paintGear(dc uintptr) {
 }
 func (u *coachUI) paintModels(dc uintptr) {
 	studioCard(dc, rect{23, 73, 919, 535}, "专业模式   ·   本机多模态模型")
-	label(dc, rect{65, 114, 888, 147}, "选用可信的 llama.cpp 实验版多模态工具。无需安装服务，拾景不会下载模型。", font, muted, 0)
+	label(dc, rect{65, 114, 888, 147}, gpu18()+"   ·   仅使用可信的本机组件", font, muted, 0x8000)
 	for i, path := range []string{u.model.exe, u.model.weights, u.model.projector} {
 		y := int32(153 + 72*i)
 		box(dc, rect{65, y, 703, y + 53}, pale, pale, 10)
@@ -81,7 +81,7 @@ func (u *coachUI) paintModels(dc uintptr) {
 		label(dc, rect{223, y, 676, y + 53}, text, font, ink, 0x8000)
 	}
 	studioWrap(dc, rect{67, 375, 878, 463}, modelStatus15(u.model)+"\n离线运行，最多 512 个生成词元，3 分钟后自动取消。仅传入预览、测量结果、拍摄参数与问题。", muted)
-	label(dc, rect{226, 473, 881, 509}, "选择完成后回到「摄影问答」，输入问题并点击「本机模型问答」。", font, teal, 2)
+	label(dc, rect{405, 473, 881, 509}, "确认后回到「摄影问答」使用本机模型。", font, teal, 2)
 }
 func (u *coachUI) paintSim(dc uintptr) {
 	studioCard(dc, rect{22, 73, 482, 536}, "复拍参数")

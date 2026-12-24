@@ -48,6 +48,7 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
+	cache18                   framePool18
 	first15                   chan cullSet
 	advanced                  bool
 	xmpDone                   chan string
@@ -121,7 +122,7 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 	}
 	btn(cuOpen, "选择目录", 18, 15, 108)
 	btn(cuCancel, "停止", 132, 15, 64)
-	u.controls[cuFilter] = formCombo(h, 203, 19, 143, []string{"全部作品", "每组推荐", "未标记", "保留", "淘汰", "待定", "重复副本", "需复核"}, cuFilter)
+	u.controls[cuFilter] = formCombo(h, 203, 19, 143, []string{"全部作品", "每组推荐", "未标记", "保留", "淘汰", "待定", "重复副本", "需复核", "细节偏少", "慢快门风险", "亮暗占比高"}, cuFilter)
 	btn(cuPeople, "按人物", 354, 15, 96)
 	btn(cuColumns, "双图对比", 458, 15, 101)
 	btn(cuFit, "全图", 567, 15, 72)

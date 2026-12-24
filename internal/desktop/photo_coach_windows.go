@@ -39,6 +39,7 @@ const (
 	coProjector
 	coModelClear
 	coPortrait13
+	coBundle18
 	coFields
 )
 
@@ -189,6 +190,7 @@ func (u *coachUI) setup(h uintptr, page int) {
 	for i, name := range []string{"选择工具", "选择主模型", "选择投影"} {
 		button(3, coTool+uintptr(i), name, 723, int32(161+i*72), 150)
 	}
+	button(3, coBundle18, "导入模型目录", 217, 473, 170)
 	button(3, coModelClear, "清空路径", 67, 473, 132)
 	u.resetLight()
 	u.reload(photolab.Recommend(u.gear.Kits, u.ex))
@@ -394,6 +396,17 @@ func (u *coachUI) action(id uintptr) error {
 	case coModelAsk:
 		u.portrait13 = nil
 		return u.askModel(editText(u.question))
+	case coBundle18:
+		dir, e := chooseFolder(u.h, "选择含推理工具、主模型和投影的本地目录")
+		if e != nil || dir == "" || coachView != u || !u.permitted() {
+			return e
+		}
+		m, e := bundle18(dir)
+		if e != nil {
+			return e
+		}
+		u.model = m
+		u.notice = "已选本机组件，问答时会再次确认。"
 	case coModelClear:
 		u.model = coachModel{}
 		u.notice = "已清空本机模型路径"

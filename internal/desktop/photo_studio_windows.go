@@ -79,6 +79,7 @@ type studyShot struct {
 	pending <-chan *studyImage
 }
 type studyUI struct {
+	delivery18              *proofJob18
 	layout                  layout15
 	board                   board13
 	shoot                   shootPanel110
@@ -204,7 +205,7 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(psNext, 0, "›", 611, 16, 38)
 	btn(psOpen, 0, "选择照片", 659, 16, 112)
 	btn(psOriginal, 0, "全屏", 787, 16, 73)
-	btn(psInspect, 0, "大图", 867, 16, 73)
+	btn(psInspect, 0, "沉浸", 867, 16, 73)
 	for i, t := range []struct {
 		id    uintptr
 		title string
@@ -219,9 +220,12 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(idPhotoData, 0, "拍摄参数", 276, 523, 120)
 	btn(idPhotoDiff, 0, "对比照片", 404, 523, 120)
 	btn(idPhotoNotes, 0, "写笔记", 532, 523, 120)
-	btn(psLearn, 0, "加入学习清单", 660, 523, 128)
+	btn(hub18, 0, "项目交付", 660, 523, 128)
+	btn(psLearn, idPhotoPlan, "加入学习清单", 630, 453, 131)
+	u.setup18(btn, combo)
 	btn(psWallpaper, 0, "设为壁纸", 796, 523, 144)
-	btn(mode15, idPhotoStudio, "原片  ›", 704, 399, 216)
+	btn(mode15, idPhotoStudio, "原片  ›", 704, 399, 106)
+	btn(spot18, idPhotoStudio, "局部检查", 815, 399, 106)
 	btn(prep15, psInspire, "拍摄清单", 596, 115, 205)
 	for i, t := range checklist15 {
 		btn(task15+uintptr(i), prep15, t, 556, 166+int32(i)*56, 369)
@@ -278,7 +282,7 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	for i := range studyTasks {
 		btn(psPlanStart+uintptr(i), idPhotoPlan, "练习", 503, 196+int32(i)*42, 74)
 	}
-	btn(psDailyToggle, idPhotoPlan, lessonWall.caption(), 630, 453, 290)
+	btn(psDailyToggle, idPhotoPlan, lessonWall.caption(), 770, 453, 150)
 	setSelection(u.controls[workTools], 0)
 	u.page(idPhotoStudio)
 	photoLibraryResume()
@@ -359,10 +363,12 @@ func (u *studyUI) load(path string) {
 		u.page(idPhotoStudio)
 	}
 	u.layout = layout15{base: u.layout.base, dx: u.layout.dx, dy: u.layout.dy}
+	setText(u.controls[spot18], "局部检查")
 	setText(u.controls[mode15], "原片  ›")
 	u.shot = studyShot{path: path}
 	u.resetShoot110()
 	if u.inspect != nil {
+		u.inspect.strip = [5]stripItem18{}
 		u.inspect.pending = nil
 		u.inspect.image = nil
 	}
@@ -392,7 +398,7 @@ func (u *studyUI) bindState() {
 		}
 		user.NewProc("EnableWindow").Call(u.controls[id], f)
 	}
-	for _, id := range []uintptr{psLearn, psDone, psSave, psEdit, psPortrait, psOriginal, psWallpaper, psTask, psCompare, workGrid, psInsight, mode15} {
+	for _, id := range []uintptr{psLearn, psDone, psSave, psEdit, psPortrait, psOriginal, psWallpaper, psTask, psCompare, workGrid, psInsight, mode15, spot18} {
 		en(id, ok)
 	}
 	for _, id := range []uintptr{psPrev, psNext} {
@@ -461,6 +467,9 @@ func (u *studyUI) tick() {
 		u.portrait = nil
 		u.refresh()
 	default:
+	}
+	if u.delivery18 != nil {
+		u.advance18()
 	}
 	was := u.shot.ready
 	changed := u.shot.poll()
@@ -583,7 +592,18 @@ func (u *studyUI) action(id uintptr) error {
 		u.waiting = 0
 	}
 	switch {
+	case id >= hub18 && id <= year18:
+		return u.action18(id)
+	case id == spot18:
+		u.layout.spot = (u.layout.spot + 1) % 4
+		u.layout.adjusted = nil
+		u.layout.mode = 0
+		setText(u.controls[mode15], "原片  ›")
+		setText(u.controls[spot18], spotNames18[u.layout.spot])
+		u.notice = spotNotes18[u.layout.spot]
 	case id == mode15:
+		u.layout.spot = 0
+		setText(u.controls[spot18], "局部检查")
 		u.mode15()
 	case id == prep15 || id >= task15 && id < task15+uintptr(len(checklist15)):
 		return u.prepare15(id)
@@ -841,6 +861,13 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x14:
 			return 1
 		case 0x133, 0x138:
+			if u.tab != psShoot110 {
+				gdi.NewProc("SetTextColor").Call(w, rgb(studyText))
+				gdi.NewProc("SetBkColor").Call(w, rgb(studyRaised))
+				gdi.NewProc("SetDCBrushColor").Call(w, rgb(studyRaised))
+				brush, _, _ := gdi.NewProc("GetStockObject").Call(18)
+				return brush
+			}
 			if u.tab == psShoot110 {
 				for id := uintptr(shootField110); id <= shootText110; id++ {
 					if u.controls[id] != l {
@@ -888,6 +915,9 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				}
 				return 0
 			}
+			if id == feedback18 {
+				return 0
+			}
 			if id == psEdit {
 				if code == 0x300 {
 					u.edited = time.Now()
@@ -909,8 +939,8 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			if u.tab != idPhotoStudio && msg != 0x215 {
 				l = uintptr(uint16(int32(int16(l))-u.layout.dx/2)) | uintptr(uint16(int32(int16(l>>16))-u.layout.dy/2))<<16
 			}
-			if msg == 0x201 && u.tab == workBoard {
-				u.boardClick13(int32(int16(l)), int32(int16(l>>16)))
+			if u.tab == workBoard {
+				u.boardDrag18(msg, point{int32(int16(l)), int32(int16(l >> 16))})
 				return 0
 			}
 			if msg == 0x201 && u.tab == psShoot110 {
@@ -923,6 +953,9 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x100:
 			if u.inspect != nil {
 				switch w {
+				case 32, 9:
+					u.inspect.clean = !u.inspect.clean
+					u.refresh()
 				case 27, vkFullscreen:
 					u.page(u.inspect.prior)
 				case 0xbb, 0x6b:

@@ -69,7 +69,7 @@ func (b renderBitmap) orientation() uint16 {
 }
 
 func renderOpen(path string, orient bool) (renderBitmap, error) {
-	if assetFormat(path) {
+	if assetFormat(path) || rawFile13(path) {
 		return wicOpen(path, orient)
 	}
 	if localProtection.Load() && protectedThumbPath(path) {

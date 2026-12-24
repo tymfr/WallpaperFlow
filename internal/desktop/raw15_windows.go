@@ -81,6 +81,9 @@ func thumb15(ctx context.Context, path string, row *catalogRow) (*image.RGBA, in
 	if !rawFile13(path) {
 		return catThumbnail(path, row)
 	}
+	if thumb, w, h, err := catThumbnail(path, row); err == nil {
+		return thumb, w, h, nil
+	}
 	im, err := readRaw15(ctx, path)
 	if err != nil {
 		return nil, 0, 0, err

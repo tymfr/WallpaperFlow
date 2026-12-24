@@ -6,9 +6,46 @@ import (
 	"fmt"
 	"math"
 	"runtime"
+	"sync"
 
 	"photo-rotator/internal/culling"
 )
+
+type frameKey18 struct {
+	path, digest string
+	size         renderSize
+}
+type framePool18 struct {
+	mu     sync.Mutex
+	frames map[frameKey18]cullFrame
+	queue  []frameKey18
+}
+
+func (p *framePool18) get(k frameKey18) (cullFrame, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	f, ok := p.frames[k]
+	return f, ok
+}
+func (p *framePool18) put(k frameKey18, f cullFrame) {
+	if len(f.pixels) == 0 {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.frames == nil {
+		p.frames = map[frameKey18]cullFrame{}
+	}
+	if _, ok := p.frames[k]; ok {
+		return
+	}
+	if len(p.queue) >= 20 {
+		delete(p.frames, p.queue[0])
+		p.queue = p.queue[1:]
+	}
+	p.frames[k] = f
+	p.queue = append(p.queue, k)
+}
 
 type cullFrame struct {
 	pixels []byte
@@ -28,7 +65,7 @@ func cullViewport(src, dst renderSize, x, y float64) renderBox {
 	return renderBox{max(0, min(src.w-w, int(x*float64(src.w))-w/2)), max(0, min(src.h-h, int(y*float64(src.h))-h/2)), w, h}
 }
 
-func cullFrameFor(ctx context.Context, s culling.Shot, dst renderSize, zoom int, x, y float64) (out cullFrame) {
+func cullFrameFor(ctx context.Context, s culling.Shot, dst renderSize, zoom int, x, y float64, pools ...*framePool18) (out cullFrame) {
 	out.note = "文件已变化或不可用"
 	if !cullAllowed(s.Path) || sensitivePending(s.Digest) {
 		return
@@ -37,15 +74,25 @@ func cullFrameFor(ctx context.Context, s culling.Shot, dst renderSize, zoom int,
 	if e != nil || hex.EncodeToString([]byte(raw)) != s.Digest {
 		return
 	}
-	if rawFile13(s.Path) {
-		return rawFrame15(ctx, s.Path, dst, zoom, x, y)
+	if zoom == 0 && len(pools) > 0 {
+		k := frameKey18{s.Path, s.Digest, dst}
+		if f, ok := pools[0].get(k); ok {
+			return f
+		}
+		defer func() { pools[0].put(k, out) }()
 	}
 	im, e := renderOpen(s.Path, true)
+	if e != nil && rawFile13(s.Path) {
+		return rawFrame15(ctx, s.Path, dst, zoom, x, y)
+	}
 	if e != nil {
 		return
 	}
 	defer im.close()
 	out.note = ""
+	if rawFile13(s.Path) {
+		out.note = "系统 RAW"
+	}
 	out.crop = im.size.box()
 	if zoom == 0 {
 		_, fit := renderLayout(im.size, dst, "fit")
@@ -134,6 +181,14 @@ func (u *cullStudio) preview() {
 			shots = append(shots, u.set.shots[idx])
 		}
 	}
+	var adjacent []culling.Shot
+	if u.zoom == 0 {
+		for _, j := range []int{u.first + u.cols, u.first - 1} {
+			if j >= 0 && j < len(u.order) {
+				adjacent = append(adjacent, u.set.shots[u.order[j]])
+			}
+		}
+	}
 	b := u.tile(0)
 	size := renderSize{int(b.Right-b.Left) - 8, int(b.Bottom-b.Top) - 65}
 	x, y, zoom := u.x, u.y, u.zoom
@@ -151,7 +206,12 @@ func (u *cullStudio) preview() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 
-		defer func() { ch <- frames }()
+		sent := false
+		defer func() {
+			if !sent {
+				ch <- frames
+			}
+		}()
 		token, e := initGraphics()
 		if e != nil {
 			return
@@ -161,7 +221,17 @@ func (u *cullStudio) preview() {
 			if ctx.Err() != nil {
 				return
 			}
-			frames[i] = cullFrameFor(ctx, s, size, zoom, x, y)
+			frames[i] = cullFrameFor(ctx, s, size, zoom, x, y, &u.cache18)
+		}
+		ch <- frames
+		sent = true
+		for _, s := range adjacent {
+			if ctx.Err() != nil {
+				return
+			}
+			if _, ok := u.cache18.get(frameKey18{s.Path, s.Digest, size}); !ok {
+				cullFrameFor(ctx, s, size, 0, x, y, &u.cache18)
+			}
 		}
 	}()
 }

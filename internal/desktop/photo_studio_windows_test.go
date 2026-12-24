@@ -145,6 +145,11 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		}
 	}
 	capture("01-analysis")
+	cmd(spot18)
+	capture("26-spot")
+	cmd(spot18)
+	cmd(spot18)
+	cmd(spot18)
 	cmd(mode15)
 	if u.layout.mode != 1 {
 		t.Fatal("warning mode")
@@ -184,6 +189,37 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	wait(&u.shot)
 	cmd(psProjectMy)
 	capture("17-inspiration")
+	cmd(hub18)
+	if u.tab != hub18 || selected(u.controls[item18]) != 0 {
+		t.Fatal("project entry", u.notice)
+	}
+	setSelection(u.controls[stage18], 2)
+	cmd(stage18 | 1<<16)
+	list := own18(u.book.Projects[0])
+	if len(list) != 1 || list[0].Stage18 != 2 {
+		t.Fatal("proof stage", list)
+	}
+	dir18 := t.TempDir()
+	u.delivery18 = &proofJob18{list: list, dir: dir18}
+	waitPhotoLibrary(t, func() bool { u.tick(); return u.delivery18 == nil })
+	pages, _ := filepath.Glob(filepath.Join(dir18, "*.html"))
+	if len(pages) != 1 {
+		t.Fatal("no proof", u.notice)
+	}
+	markup, e18 := os.ReadFile(pages[0])
+	if e18 != nil || bytes.Contains(markup, []byte(filepath.Base(list[0].Path))) || bytes.Contains(markup, []byte("动作示例")) || !bytes.Contains(markup, []byte("data:image/jpeg;base64,")) || !bytes.Contains(markup, []byte(proofID18(list[0]))) {
+		t.Fatal("invalid proof", e18)
+	}
+	setText(u.controls[feedback18], "WF18 "+proofID18(list[0]))
+	cmd(apply18)
+	book18, e18 := readStudies()
+	if e18 != nil || !book18.Projects[0].Shots[1].Pick18 || book18.Projects[0].Shots[0].Pick18 {
+		t.Fatal("feedback", e18)
+	}
+	capture("24-delivery")
+	cmd(year18)
+	capture("25-year")
+	cmd(psInspire)
 	cmd(prep15)
 	cmd(task15)
 	if u.tab != prep15 || u.book.Projects[0].Ready15 != 1 {
@@ -248,16 +284,33 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		t.Fatal("unlink failed")
 	}
 	// Exercise the real compositor and hit targets without switching the user's screen.
+	for _, control := range u.controls {
+		deskShow(control, false)
+	}
 	u.inspect = &studyInspection{width: studyW, height: studyH, prior: psInspire, image: u.shot.preview}
 	oldLayers := u.layers
 	oldPreview := bytes.Clone(u.shot.preview.px)
 	rLayer := u.inspect.button(9)
 	u.inspectClick(point{rLayer.Left + 4, rLayer.Top + 4})
+	waitPhotoLibrary(t, func() bool {
+		u.tick()
+		return u.inspect.strip[0].im != nil && u.inspect.strip[1].im != nil && u.inspect.strip[2].im != nil
+	})
 	capture("19-inspect")
+	send(h, 0x100, 32, 0)
+	if !u.inspect.clean {
+		t.Fatal("clean view")
+	}
+	send(h, 0x100, 32, 0)
 	if u.layers&photolab.LayerSpace == 0 || !bytes.Equal(oldPreview, u.shot.preview.px) {
 		t.Fatal("destructive layer")
 	}
 	u.inspect = nil
+	for id, p := range u.pages {
+		if p == 0 {
+			deskShow(u.controls[id], true)
+		}
+	}
 	u.layers = oldLayers
 	cmd(idPhotoGrid)
 	cmd(psLayers + 2)

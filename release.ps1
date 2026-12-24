@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='RAW 内嵌预览、XMP 星级导入、曝光预览、拍摄清单和本机摄影问答。'
+ [string]$Notes='新增离线校样册、客户选择码、项目阶段、作品年鉴、沉浸胶片条、局部检查与系统 RAW 解码。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

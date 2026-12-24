@@ -33,7 +33,7 @@ func (u *cullStudio) filtered() {
 				u.suggested[idx] = true
 			}
 			s := u.set.shots[idx]
-			if filter == 0 || filter == 1 && u.suggested[idx] || filter >= 2 && filter <= 5 && mark == filter-2 || filter == 6 && info.duplicate || filter == 7 && (s.Parts[0] < 43 || s.Parts[2] < 55) {
+			if filter == 0 || filter == 1 && u.suggested[idx] || filter >= 2 && filter <= 5 && mark == filter-2 || filter == 6 && info.duplicate || filter == 7 && (s.Parts[0] < 43 || s.Parts[2] < 55) || filter == 8 && s.Parts[0] < 43 || filter == 9 && info.slow18 || filter == 10 && (info.evidence.bright >= 12 || info.evidence.dark >= 30) {
 				u.order = append(u.order, idx)
 				u.groupIDs = append(u.groupIDs, g)
 			}
@@ -231,6 +231,7 @@ func (u *cullStudio) action(id uintptr) {
 			ch <- cullSet{groups: groups, err: e}
 		}()
 	case cuFilter:
+		u.notice = map[int]string{8: "缩略图纹理偏少，可能由虚化、平滑背景或失焦引起，请查看 100%。", 9: "曝光时间长于焦距倒数（优先等效焦距），未考虑防抖或三脚架，请核实。", 10: "预览高光占比约 12% 以上或暗部约 30% 以上，不能据此判断原片过曝。"}[selected(u.controls[cuFilter])]
 		u.pos = 0
 		u.filtered()
 	case cuApply:

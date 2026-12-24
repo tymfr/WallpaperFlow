@@ -39,6 +39,9 @@ type inspirationProject struct {
 	Shots   []inspirationShot
 }
 type inspirationShot struct {
+	Stage18                                                  uint8  `json:",omitempty"`
+	Pick18                                                   bool   `json:",omitempty"`
+	Lens18                                                   string `json:",omitempty"`
 	Path, Digest, Composition, Tone, Light, Captured, Linked string
 	Focal, Aperture                                          float64
 	Own                                                      bool
@@ -161,7 +164,7 @@ func (p *inspirationProject) link(r photoRecord, own bool, now time.Time) error 
 	p.Shots = append(p.Shots, inspirationShot{
 		Path: r.Path, Digest: r.Digest, Own: own, Linked: now.Format(time.DateOnly),
 		Composition: r.Vision.Composition, Light: r.Vision.Light, Tone: r.Vision.Tone,
-		Focal: r.EXIF.Focal, Aperture: r.EXIF.Aperture, Captured: r.EXIF.Captured})
+		Lens18: r.EXIF.Lens, Focal: r.EXIF.Focal, Aperture: r.EXIF.Aperture, Captured: r.EXIF.Captured})
 	return nil
 }
 func (u *studyUI) flushProject() error {

@@ -64,7 +64,11 @@ func (u *studyUI) paintReview13(dc uintptr) {
 		return
 	}
 	v := u.shot.rec.Vision
-	for i, line := range review13(v) {
+	lines := review13(v)
+	if u.layout.spot != 0 {
+		lines[1] = spotNotes18[u.layout.spot]
+	}
+	for i, line := range lines {
 		y := int32(124 + i*92)
 		studyLineText(dc, 709, y, 928, []string{"视线落在哪里", "检查明暗", "试试不同画幅"}[i], studyMint)
 		studioWrap(dc, rect{709, y + 26, 925, y + 92}, line, studyText)
@@ -79,11 +83,13 @@ func (u *studyUI) paintReview13(dc uintptr) {
 }
 
 type board13 struct {
-	shots   []inspirationShot
-	start   int
-	images  [6]*studyImage
-	loading [6]<-chan *studyImage
-	similar bool
+	drag     int
+	filtered bool
+	shots    []inspirationShot
+	start    int
+	images   [6]*studyImage
+	loading  [6]<-chan *studyImage
+	similar  bool
 }
 
 func match13(s inspirationShot, v photolab.Vision) int {
@@ -114,7 +120,7 @@ func (u *studyUI) boardAction13(id uintptr) {
 			u.notice = "请先打开一张照片。"
 			return
 		}
-		*b = board13{similar: similar}
+		*b = board13{similar: similar, filtered: id == search15 || similar}
 		for i, p := range u.book.Projects {
 			if id != search15 && !similar && i != u.inspiration.index {
 				continue
@@ -145,6 +151,9 @@ func (u *studyUI) boardAction13(id uintptr) {
 	b.loading = [6]<-chan *studyImage{}
 	setText(u.controls[workSimilar], map[bool]string{true: "返回当前计划", false: "跨计划找相似"}[b.similar])
 	u.page(workBoard)
+	if !b.filtered {
+		u.notice = "拖动两张参考图可交换顺序。点击照片查看。"
+	}
 	u.pollBoard13()
 }
 func (u *studyUI) pollBoard13() bool {
