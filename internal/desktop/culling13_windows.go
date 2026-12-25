@@ -38,7 +38,7 @@ func (u *cullStudio) showWeights13(on bool) {
 	}
 	deskShow(u.controls[cuApply], on)
 	deskShow(u.controls[cuImport15], !on)
-	setText(u.controls[cuAdvanced], map[bool]string{true: "收起评分", false: "评分设置"}[on])
+	setText(u.controls[cuAdvanced], map[bool]string{true: "收起权重", false: "选片权重"}[on])
 }
 func keeperSummary13(info []cullInfo, marks map[string]int) []string {
 	type tally struct{ all, kept int }

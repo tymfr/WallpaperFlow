@@ -790,7 +790,7 @@ func galleryAction(id uintptr) error {
 	path := t.item.Path
 	switch id {
 	case gPhotoStudy:
-		return openPhotoStudio(path, idPhotoStudio)
+		return openStudioSequence(path, idPhotoStudio, gallerySequence())
 	case gVaultHide:
 		paths := []string{path}
 		if p := gallery.view.sel.paths; len(p) > 1 && p[path] {

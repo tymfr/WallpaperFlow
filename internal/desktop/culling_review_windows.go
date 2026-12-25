@@ -198,7 +198,7 @@ func (u *cullStudio) action(id uintptr) {
 		u.choosePurpose()
 	case cuBatch:
 		u.keepGroup95()
-	case cuInspect, cuResearch:
+	case cuInspect, cuResearch, cuRate:
 		u.inspect95(id)
 	case cuOpen:
 		path, e := chooseFolder(u.h, "选择本地照片目录，包含子目录")

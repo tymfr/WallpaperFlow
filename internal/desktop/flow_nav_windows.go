@@ -70,7 +70,7 @@ var navigation = map[int][]navSection{
 		{"清理与归档", "Cleanup and archiving", []navItem{{idDedup, "重复管理"}, {idClean85, "智能清理"}, {idArchiveDesk, "归档助手"}}},
 		{"文件与版本", "Files and versions", []navItem{{idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
 	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}}},
-		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}, {idJourney110, "随身摄影档案"}}},
+		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}}},
 		{"分析工具", "Analysis", []navItem{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}}}},
 	6: {{"", "", []navItem{{idLayout, "设置中心"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
 		{"任务与维护", "Tasks and maintenance", []navItem{{idJobs, "任务中心"}, {idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idExtensions, "扩展与性能"}}},

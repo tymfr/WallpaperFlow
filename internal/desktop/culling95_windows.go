@@ -286,8 +286,32 @@ func (u *cullStudio) inspect95(id uintptr) {
 		u.notice = "此照片暂不可用。"
 		return
 	}
-	if id == cuResearch {
-		if err := openPhotoStudio(s.Path, psResearch95); err != nil {
+	if id == cuResearch || id == cuRate {
+		lo, hi := studySequenceBounds(len(u.order), u.pos)
+		var paths []string
+		selectedIndex := -1
+		for i, n := range u.order[lo:hi] {
+			shot := u.set.shots[n]
+			if !cullAllowed(shot.Path) || sensitivePending(shot.Digest) || !studyAllowed(shot.Path) {
+				continue
+			}
+			if lo+i == u.pos {
+				selectedIndex = len(paths)
+			}
+			paths = append(paths, shot.Path)
+		}
+		if selectedIndex < 0 {
+			u.notice = "当前照片无法预览，请选择可读取的本地照片。"
+			return
+		}
+		source := photoSequence(paths, selectedIndex)
+		if id == cuRate {
+			if err := source.open(catFullScreen(), nil); err != nil {
+				u.notice = "无法打开全屏评分。"
+			}
+			return
+		}
+		if err := openStudioSequence(s.Path, psResearch95, source); err != nil {
 			u.notice = "无法打开摄影作品研究室。"
 		}
 		return

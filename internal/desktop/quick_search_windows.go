@@ -47,7 +47,7 @@ func quickMatch(text string, words []string) bool {
 
 // Deep links to workbench tabs remain searchable without duplicating
 // the entire workbench navigation in the main menu.
-var studioLinks = []navItem{{idPhotoMentor, "拍摄"}, {idMasterPhoto, "摄影诊断"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
+var studioLinks = []navItem{{idJourney110, "随身摄影档案"}, {idPhotoMentor, "拍摄"}, {idMasterPhoto, "摄影诊断"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
 
 var searchLinks = []navItem{{idAskLibrary, "用一句话找图"}, {idNavSearch, "智能搜索"}}
 var tastePractice = []navItem{{idTrain85, "审美对练"}, {idNavTaste, "审美学习"}, {idPersonalLab, "个性化学习"}}

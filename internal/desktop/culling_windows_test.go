@@ -86,6 +86,11 @@ func TestCullNativeIntegration(t *testing.T) {
 		capturePlayer(t, filepath.Join(dest, "culling.png"), cullW, cullH)
 	}
 	cmd := func(id uintptr) { send(h, wmCommand, id, 0) }
+	cmd(cuRate)
+	if catViewer.window == 0 || catViewer.rating.path != u.set.shots[u.order[u.pos]].Path || len(catViewer.sequence.paths) < 2 {
+		t.Fatal("rating selection", u.notice)
+	}
+	closePhotoViewer()
 	if u.advanced {
 		t.Fatal("weights visible by default")
 	}

@@ -163,7 +163,7 @@ func viewerAction(h, action uintptr) {
 			page = psMentor
 		}
 		if mayExitViewer(h) && catViewer.window == h && path == catViewer.rating.path {
-			if err = openPhotoStudio(path, page); err == nil && photoStudioWindow() != 0 {
+			if err = openStudioSequence(path, page, catViewer.sequence); err == nil && photoStudioWindow() != 0 {
 				closePhotoViewer()
 				return
 			}

@@ -134,6 +134,9 @@ func photoStudioPrivate() {
 	photoLibraryClose()
 }
 func openPhotoStudio(path string, action uintptr) error {
+	return openStudioSequence(path, action, viewerSequence{})
+}
+func openStudioSequence(path string, action uintptr, source viewerSequence) error {
 	if privateMode() {
 		return nil
 	}
@@ -163,9 +166,11 @@ func openPhotoStudio(path string, action uintptr) error {
 	} else if err := u.flush(); err != nil {
 		return err
 	}
+	paths := source.studyContext(path)
 	// A tool change belongs to the photo already under review.
 	if path == "" && action != idPhotoStudio && u.shot.path != "" && studyAllowed(u.shot.path) {
 		path = u.shot.path
+		paths = u.list
 	}
 	u.choices = studySelections()
 	if path == "" {
@@ -177,10 +182,14 @@ func openPhotoStudio(path string, action uintptr) error {
 	if path == "" && len(u.choices) > 0 {
 		path = u.book.daily(time.Now(), u.choices, "")
 	}
-	if path != "" && path == u.shot.path && u.shot.valid() {
-		u.chooseList(u.choices, path)
+	if len(paths) == 0 {
+		paths = u.choices
+	}
+	u.chooseList(paths, path)
+	if path == "" || path != u.shot.path || !u.shot.valid() {
+		u.load(path)
 	} else {
-		u.selectShot(path)
+		u.bindState()
 	}
 	displayForm(u.h)
 	if action == idPhotoDaily || action >= idPhotoGear && action <= idPhotoChat {
@@ -211,8 +220,8 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	combo(psGenre, psMentor, 713, 119, 211, []string{"人像与主体", "风光与静物"})
 	btn(psPrev, 0, "‹", 569, 16, 38)
 	btn(psNext, 0, "›", 611, 16, 38)
-	btn(psOpen, 0, "选择照片", 659, 16, 112)
-	btn(psOriginal, 0, "全屏", 787, 16, 73)
+	btn(psOpen, 0, "选择照片", 657, 16, 92)
+	btn(psOriginal, 0, "全屏评分", 756, 16, 104)
 	btn(psInspect, 0, "沉浸", 867, 16, 73)
 	for i, t := range []struct {
 		id    uintptr
@@ -623,6 +632,8 @@ func (u *studyUI) action(id uintptr) error {
 		if i > 0 && i <= len(tools13) {
 			return u.action(tools13[i-1].id)
 		}
+	case id == idJourney110:
+		return openJourney110()
 	case id == idMentor105:
 		return openMentor105()
 	case id == workCull:
@@ -829,6 +840,14 @@ func (u *studyUI) action(id uintptr) error {
 		}
 		u.bindState()
 	case id == psOriginal:
+		source := viewerSequence{paths: u.list, index: pathIndex(u.list, path)}
+		paths := source.studyContext(path)
+		if i := pathIndex(paths, path); i >= 0 {
+			return photoSequence(paths, i).open(catFullScreen(), nil)
+		}
+		if !studyAllowed(path) {
+			return errLocalOnly
+		}
 		return viewPhoto(path)
 	case id == psWallpaper:
 		if plan.Paused || len(plan.Dirs) > 0 || displays.busy {

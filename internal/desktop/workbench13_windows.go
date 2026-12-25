@@ -23,7 +23,7 @@ var tools13 = []struct {
 	id   uintptr
 	name string
 }{
-	{idMentor105, "摄影导师报告"}, {psResearch95, "作品与月度复盘"}, {idPhotoProfile, "风格与器材统计"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "模拟曝光与布光"}, {psShoot110, "机位与拍摄卡"}, {psCritique85, "双图点评"}, {idMasterPhoto, "调整预览"}, {psList, "学习清单"}, {idPhotoPlan, "学习计划"}, {idPhotoDaily, "每日一课"},
+	{idMentor105, "摄影导师报告"}, {psResearch95, "作品与月度复盘"}, {idPhotoProfile, "风格与器材统计"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "模拟曝光与布光"}, {psShoot110, "机位与拍摄卡"}, {psCritique85, "双图点评"}, {idMasterPhoto, "调整预览"}, {psList, "学习清单"}, {idPhotoPlan, "学习计划"}, {idPhotoDaily, "每日一课"}, {idJourney110, "随身摄影档案"},
 }
 
 func toolNames13() []string {

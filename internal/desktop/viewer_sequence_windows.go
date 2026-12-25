@@ -38,10 +38,15 @@ func pageSequence(count, index int, pathAt func(int) string) viewerSequence {
 }
 
 func galleryViewer(bounds rect) error {
-	v := gallery.view
 	var thumbs *galleryThumbs
+	if gallery.view != nil {
+		thumbs = gallery.view.thumbs
+	}
+	return gallerySequence().open(bounds, thumbs)
+}
+func gallerySequence() viewerSequence {
+	v := gallery.view
 	if v != nil {
-		thumbs = v.thumbs
 		if len(v.compare) > 0 {
 			s := pageSequence(len(v.compare), slices.Index(v.compare, gallery.pick), func(i int) string {
 				index := v.compare[i]
@@ -50,10 +55,32 @@ func galleryViewer(bounds rect) error {
 				}
 				return gallery.tiles[index].item.Path
 			})
-			return s.open(bounds, thumbs)
+			return s
 		}
 	}
-	return pageSequence(len(gallery.tiles), gallery.pick, func(i int) string { return gallery.tiles[i].item.Path }).open(bounds, thumbs)
+	return pageSequence(len(gallery.tiles), gallery.pick, func(i int) string { return gallery.tiles[i].item.Path })
+}
+
+// Limit synchronous file checks and native combo entries on large shoots.
+func studySequenceBounds(n, index int) (int, int) {
+	if index < 0 || index >= n {
+		return 0, 0
+	}
+	start := max(0, min(index-50, n-101))
+	return start, min(n, start+101)
+}
+func (s viewerSequence) studyContext(path string) []string {
+	if s.review != nil || s.index < 0 || s.index >= len(s.paths) || s.paths[s.index] != path {
+		return nil
+	}
+	lo, hi := studySequenceBounds(len(s.paths), s.index)
+	var paths []string
+	for _, p := range s.paths[lo:hi] {
+		if studyAllowed(p) {
+			paths = append(paths, p)
+		}
+	}
+	return paths
 }
 
 func photoSequence(paths []string, index int) viewerSequence {

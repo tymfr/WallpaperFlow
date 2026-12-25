@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.4.0", []string{"从图库或选片进入摄影工作台，保留当前照片与附近照片的顺序。", "选片与摄影工作台共用全屏评分，随身摄影档案移入更多工具。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.3.0", []string{"设置中心集中管理轮换、显示器、偏好、快捷键与外观。", "导出配置、恢复备份和便携模式统一移到数据与恢复。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.2.0", []string{"从轮换管理进入显示器设置，集中调整分屏规则和桌面导演。", "切换显示器时保留目录和间隔，一次保存所有屏幕。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.1.0", []string{"首页与全局搜索共用输入框，支持把关键词带入两种找图方式。", "个人审美集中管理训练与报告，批量甄选集中管理规则与审核。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -130,6 +131,9 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"从图库或选片进入摄影工作台，保留当前照片与附近照片的顺序。": "Keep the current photo and nearby images in order when switching to Studio.",
+		"选片与摄影工作台共用全屏评分，随身摄影档案移入更多工具。":  "Rate photos full screen from Culling or Studio. Find the portable archive in More tools.",
+		"全屏评分": "Rate photo", "选片权重": "Weights", "收起权重": "Collapse",
 		"设置中心": "Settings",
 		"设置中心集中管理轮换、显示器、偏好、快捷键与外观。":          "Manage rotation, displays, preferences, shortcuts and appearance in Settings.",
 		"导出配置、恢复备份和便携模式统一移到数据与恢复。":           "Export settings, restore backups and switch portable mode in Data and recovery.",

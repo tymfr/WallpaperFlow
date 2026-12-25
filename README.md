@@ -103,6 +103,8 @@ Review uncertain face matches, curate portrait playlists, inspect score distribu
 
 ## 7.7.0 AI 评分浏览器
 
+从图库打开摄影工作台，或在选片中点「研究」，会按当前顺序带入所选照片及附近最多 100 张照片。不可读取或受保护的照片会跳过。选片的「我评」和工作台的「全屏评分」共用同一个评分界面。「选片权重」调整自动选片依据，独立于个人打分。随身摄影档案位于摄影工作台的「更多工具」中。
+
 在「轮换管理」将最低分设为 60 并应用，低于 60 分的照片将退出自动轮换。打开 [AI 评分浏览器](docs/scores-77.md) 可复核低分照片、批量修改我评或移入拾景回收站。永久删除需要在回收站另行确认。
 
 Use the rotation score floor to skip low scores. Review AI results, change personal ratings in batches and restore recycled photos. Permanent deletion requires separate confirmation in the app recycle bin.

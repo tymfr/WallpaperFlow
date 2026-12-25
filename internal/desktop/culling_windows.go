@@ -39,6 +39,7 @@ const (
 	cuAdvanced
 	cuXMP
 	cuImport15
+	cuRate
 	cuWeight
 )
 
@@ -138,7 +139,7 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 		u.controls[id] = formControl(h, "EDIT", strconv.Itoa(v), 0x00812001, 899, 150+int32(i)*34, 47, 25, id)
 		send(u.controls[id], 0xc5, 3, 0)
 	}
-	btn(cuAdvanced, "评分设置", 758, 51, 99)
+	btn(cuAdvanced, "选片权重", 758, 51, 99)
 	btn(cuXMP, "导出 XMP", 864, 51, 98)
 	btn(cuImport15, "导入 XMP 星级", 772, 395, 174)
 	btn(cuApply, "应用权重并重排", 772, 397, 174)
@@ -147,10 +148,11 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 	btn(cuPrev, "‹  上张", 91, 526, 80)
 	btn(cuNext, "下张  ›", 176, 526, 80)
 	btn(cuGroupNext, "下组", 261, 526, 68)
-	btn(cuKeep, "P   保留", 354, 526, 99)
-	btn(cuReject, "X   淘汰", 459, 526, 99)
-	btn(cuMaybe, "U   待定", 564, 526, 99)
-	btn(cuClear, "撤销标记", 669, 526, 94)
+	btn(cuKeep, "P   保留", 338, 526, 80)
+	btn(cuReject, "X   淘汰", 423, 526, 80)
+	btn(cuMaybe, "U   待定", 508, 526, 80)
+	btn(cuClear, "撤销标记", 593, 526, 82)
+	btn(cuRate, "我评", 680, 526, 78)
 	user.NewProc("SetTimer").Call(h, cullTimer, 120, 0)
 	return u
 }

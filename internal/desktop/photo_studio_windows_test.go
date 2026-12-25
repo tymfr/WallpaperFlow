@@ -89,6 +89,13 @@ func TestPhotoStudioNotebook(t *testing.T) {
 	}
 }
 
+func TestReviewWindow(t *testing.T) {
+	for _, v := range [][4]int{{0, 0, 0, 0}, {3, -1, 0, 0}, {3, 3, 0, 0}, {4, 2, 0, 4}, {20000, 0, 0, 101}, {20000, 10000, 9950, 10051}, {20000, 19999, 19899, 20000}} {
+		if a, b := studySequenceBounds(v[0], v[1]); a != v[2] || b != v[3] {
+			t.Fatal(v, a, b)
+		}
+	}
+}
 func TestPhotoStudioNativeIntegration(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -144,6 +151,27 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 			capturePlayer(t, filepath.Join(dest, page+".png"), studyW, studyH)
 		}
 	}
+	order := []string{photos[2], photos[0], photos[1]}
+	source := photoSequence(order, 1)
+	if err := openStudioSequence(photos[0], idPhotoStudio, source); err != nil || !slices.Equal(u.list, order) {
+		t.Fatal("source order", err, u.list)
+	}
+	cmd(psNext)
+	wait(&u.shot)
+	if u.shot.path != photos[1] {
+		t.Fatal("wrong next photo")
+	}
+	cmd(psOriginal)
+	if catViewer.window == 0 || catViewer.rating.path != photos[1] || !slices.Equal(catViewer.sequence.paths, order) {
+		t.Fatal("rating context")
+	}
+	closePhotoViewer()
+	source.review = map[string]string{}
+	if len(source.studyContext(photos[0])) != 0 {
+		t.Fatal("sensitive review leaked")
+	}
+	u.selectShot(photos[0])
+	wait(&u.shot)
 	capture("01-analysis")
 	cmd(spot18)
 	capture("26-spot")
