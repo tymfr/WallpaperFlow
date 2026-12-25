@@ -26,7 +26,7 @@ var offlineGuide = [2][]offlineTopic{
 				"2   Choose an interval (default 5 minutes), then start rotation. Login and display options can wait.",
 				"In WallpaperFlow, press Ctrl+K to find a photo, tag or action. Select a result and press Enter."}},
 		{"5.9 · 从找图到归档", "5.9 · Search and archive",
-			[]string{"在首页搜索框输入「近三个月评分超过 90 分」，点「一句话找图」，核对条件，保存为相册或直接轮换。", "桌面 → 播放记录 → 轮换洞察可解释未参与的原因。整组历史可恢复多屏搭配。", "选片 → 摄影学习 → 摄影工作台 → 更多工具 → 调整预览可以对照原片试调。图库 → 图库管理 → 归档助手按分组复制照片，设置 → 任务与维护 → 扩展与性能可编辑归档规则。"},
+			[]string{"在首页搜索框输入「近三个月评分超过 90 分」，点「一句话找图」，核对条件，保存为相册或直接轮换。", "桌面 → 播放记录 → 轮换洞察可解释未参与的原因。整组历史可恢复多屏搭配。", "选片 → 摄影学习 → 摄影工作台 → 摄影诊断可以对照原片试调。图库 → 图库管理 → 归档助手按分组复制照片，设置 → 任务与维护 → 扩展与性能可编辑归档规则。"},
 			[]string{"Use the home search box, preview the interpreted rules and save a smart album.", "Open Rotation insights to check exclusions. Use Set history to restore a multi-monitor group.", "Compare two photos in Photo review. Archive assistant copies grouped photos. Edit rules under Extensions & performance."}},
 		{"4.x · 从喜好到复拍", "4.x · From taste to practice",
 			[]string{"在「选片 → 个人审美」查看喜欢的照片与图库的差异。想看到更多风格，可提高探索比例。", "全屏按 T 进入「我也想拍」，按建议调整机位。拍完对照两张照片，把下次要改的地方写入练习笔记。", "「图库 → 文件与版本 → 星级与色标」可按星级和色标选图。RAW、HEIC、AVIF 和 WebP 需要系统支持相应格式。"},

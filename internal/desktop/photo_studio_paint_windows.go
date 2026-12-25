@@ -26,7 +26,7 @@ const (
 func (u *studyUI) draw(d drawItem) {
 	id := uintptr(d.ID)
 	fill, line, fg := uintptr(studyCard), uintptr(studyLine), uintptr(studyText)
-	if id >= idPhotoStudio && id <= idPhotoPlan {
+	if id >= idPhotoStudio && id <= idPhotoPlan || id == idMasterPhoto || id == idPhotoSim {
 		fill, line, fg = studyNight, studyNight, studyDim
 	}
 	if id == psChecklist85 || id == psCritique85 || id == psMentor || id == idPhotoDaily || id == idPhotoChat || id == psDone || id == psLike || id == psCompare {
@@ -109,7 +109,7 @@ func studyMeta(r photoRecord) string {
 	if meta := r.EXIF.Summary(); meta != "" {
 		return meta
 	}
-	return "原图未记录曝光参数"
+	return iqText("未读取到曝光参数", "No exposure data")
 }
 func (u *studyUI) compose(dc uintptr) {
 	if u.tab == idPhotoStudio {
@@ -223,6 +223,9 @@ func (u *studyUI) compose(dc uintptr) {
 		return
 	}
 	meta := studyMeta(r)
+	if u.tab == idPhotoData && r.EXIF.Flash == "" {
+		meta = iqText("原图没有可读取的闪光记录，无法确认是否使用了闪光灯。", "Only available metadata is shown. Missing flash data does not imply no flash.")
+	}
 	if u.tab == idPhotoGrid {
 		meta = "蓝远绿中橙近  ·  红色为高关注区  ·  亮区箭头不代表真实灯位"
 	}
@@ -248,48 +251,73 @@ func (u *studyUI) compose(dc uintptr) {
 		paintStudyExif(dc, r.EXIF)
 	}
 }
-func paintStudyExif(dc uintptr, e photolab.EXIF) {
-	studyHdr(dc, 632, 122, 922, "EXIF   /   原图记录")
-	field := func(n float64, unit string) string {
+
+// Empty values stay unknown. Never substitute estimates from the coach.
+func shotRecordRows(e photolab.EXIF) [][2]string {
+	var rows [][2]string
+	group := func(title string, fields ...[2]string) {
+		first := true
+		for _, f := range fields {
+			if strings.TrimSpace(f[1]) == "" {
+				continue
+			}
+			if first {
+				rows = append(rows, [2]string{title, ""})
+				first = false
+			}
+			rows = append(rows, f)
+		}
+	}
+	number := func(n float64, suffix string) string {
 		if n <= 0 {
 			return ""
 		}
-		return fmt.Sprintf("%.4g%s", n, unit)
+		return fmt.Sprintf("%.4g%s", n, suffix)
 	}
 	pair := func(a, b string) string {
 		if a == "" {
 			return b
 		}
-		if b == "" {
+		if b == "" || a == b {
 			return a
 		}
-		return a + "  ·  " + b
+		return a + " · " + b
 	}
-	bias := ""
+	aperture, bias, iso := "", "", ""
+	if e.Aperture > 0 {
+		aperture = "F" + number(e.Aperture, "")
+	}
 	if e.HasBias {
 		bias = fmt.Sprintf("%+.2g EV", e.Bias)
 	}
-	rows := [][2]string{
-		{"机身", pair(e.Make, e.Camera)}, {"镜头", e.Lens}, {"镜头厂商", e.LensMake},
-		{"焦距", field(e.Focal, " mm")}, {"等效焦距", field(e.Equivalent, " mm")},
-		{"光圈/快门", pair(field(e.Aperture, ""), e.ShutterText())},
-		{"ISO / 补偿", pair(field(float64(e.ISO), ""), bias)}, {"曝光", pair(e.ExposureMode, e.Program)}, {"测光", e.Metering},
-		{"白平衡", pair(e.WhiteBalance, e.LightSource)}, {"闪光", e.Flash}, {"对焦范围", pair(e.Focus, field(e.Distance, " m"))}, {"拍摄时间", e.Captured}, {"处理软件", e.Software},
+	if e.ISO > 0 {
+		iso = fmt.Sprintf("ISO %d", e.ISO)
 	}
-	if e.Aperture > 0 {
-		rows[5][1] = "F" + rows[5][1]
+	focal := number(e.Focal, " mm")
+	if e.Equivalent > 0 {
+		focal = pair(focal, "等效 "+number(e.Equivalent, " mm"))
 	}
-	for i, f := range rows {
-		y := int32(156 + 23*i)
-		fg := uintptr(studyText)
-		if f[1] == "" {
-			f[1] = "—"
-			fg = studyDim
+	group("曝光与用光", [2]string{"光圈", aperture}, [2]string{"快门", e.ShutterText()}, [2]string{"感光度", iso}, [2]string{"曝光补偿", bias}, [2]string{"闪光", e.Flash}, [2]string{"白平衡", pair(e.WhiteBalance, e.LightSource)}, [2]string{"测光", e.Metering}, [2]string{"曝光模式", pair(e.ExposureMode, e.Program)})
+	group("器材与取景", [2]string{"焦距", focal}, [2]string{"机身", pair(e.Make, e.Camera)}, [2]string{"镜头", e.Lens}, [2]string{"镜头厂商", e.LensMake}, [2]string{"对焦范围", pair(e.Focus, number(e.Distance, " m"))})
+	group("文件记录", [2]string{"拍摄时间", e.Captured}, [2]string{"处理软件", e.Software})
+	return rows
+}
+func paintStudyExif(dc uintptr, e photolab.EXIF) {
+	rows := shotRecordRows(e)
+	if len(rows) == 0 {
+		studyHdr(dc, 632, 130, 922, "未读取到拍摄参数")
+		studyWrap(dc, 178, 310, "这张照片没有可读取的 EXIF。可尝试打开保留拍摄信息的原图，或查看构图和光影分析。")
+		return
+	}
+	for i, row := range rows {
+		y := int32(116 + 21*i)
+		if row[1] == "" {
+			studySide(dc, y, row[0], studyMint)
+			continue
 		}
-		studyLineText(dc, 632, y, 710, f[0], studyDim)
-		studyLineText(dc, 714, y, 927, f[1], fg)
+		studyLineText(dc, 632, y, 709, row[0], studyDim)
+		studyLineText(dc, 712, y, 933, row[1], studyText)
 	}
-	studySide(dc, 479, "—  未记录或无法可靠读取", studyMint)
 }
 func (u *studyUI) paintLight(dc uintptr, v photolab.Vision) {
 	studySide(dc, 124, "测量   /   亮度直方图与 RGB 通道", studyMint)
@@ -334,7 +362,10 @@ func (u *studyUI) paintLight(dc uintptr, v photolab.Vision) {
 }
 func (u *studyUI) paintPractice(dc uintptr) {
 	s := &u.shot
-	u.showShot(dc, s, rect{20, 112, 598, 342}, false)
+	u.showShot(dc, s, rect{20, 112, 598, 311}, false)
+	if s.valid() {
+		studyLineText(dc, 23, 319, 595, studyMeta(s.rec), studyMint)
+	}
 	task := studyTasks[u.lesson]
 	studyHdr(dc, 23, 352, 595, fmt.Sprintf("练习 %02d    %s", u.lesson+1, task.title))
 	studioWrap(dc, rect{23, 389, 590, 434}, task.look, studyDim)

@@ -79,6 +79,16 @@ var navigation = map[int][]navSection{
 func primarySlot(i int) bool { return len(navigation[i]) != 0 }
 func actionAliases(id uintptr) string {
 	switch id {
+	case idMasterPhoto:
+		return "调整预览 试调"
+	case idPhotoNotes:
+		return "写笔记 我的摄影笔记"
+	case idPhotoGrid:
+		return "构图分析 裁剪"
+	case idPhotoLight:
+		return "光影分析"
+	case idPhotoData:
+		return "EXIF 焦距 快门 光圈 感光度 ISO 闪光"
 	case idAlbums:
 		return "我的相册 加入相册"
 	case idScoreBrowser:
@@ -398,7 +408,7 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openCullingStudio()
 	case idRotationSource, idSourceAction:
 		return true, sourceCommand(id)
-	case psInspire, psGrowth, idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
+	case hub18, psInspire, psGrowth, idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData, idPhotoProfile, idPhotoNotes, idPhotoDiff, idPhotoPlan, idPhotoGear, idPhotoSim, idPhotoChat, idPhotoDaily:
 		return true, openPhotoStudio("", id)
 	case idDesktop85:
 		return true, experienceCommand(idSceneHistory)

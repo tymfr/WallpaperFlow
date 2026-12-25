@@ -19,11 +19,16 @@ const (
 	workSimilar
 )
 
+// These same labels and commands drive the single-photo toolbar and Ctrl+K.
+var shotTools = []navItem{
+	{idPhotoData, "拍摄参数"}, {idPhotoGrid, "裁剪与构图"}, {idPhotoLight, "光影与色彩"},
+	{idMasterPhoto, "摄影诊断"}, {idPhotoSim, "模拟曝光与布光"}, {idPhotoDiff, "对比照片"}, {idPhotoNotes, "摄影笔记"},
+}
 var tools13 = []struct {
 	id   uintptr
 	name string
 }{
-	{idMentor105, "摄影导师报告"}, {psResearch95, "作品与月度复盘"}, {idPhotoProfile, "风格与器材统计"}, {idPhotoGear, "我的器材"}, {idPhotoSim, "模拟曝光与布光"}, {psShoot110, "机位与拍摄卡"}, {psCritique85, "双图点评"}, {idMasterPhoto, "调整预览"}, {psList, "学习清单"}, {idPhotoPlan, "学习计划"}, {idPhotoDaily, "每日一课"}, {idJourney110, "随身摄影档案"},
+	{idMentor105, "摄影导师报告"}, {psResearch95, "作品与月度复盘"}, {idPhotoProfile, "风格与器材统计"}, {idPhotoGear, "我的器材"}, {psShoot110, "机位与拍摄卡"}, {psCritique85, "双图点评"}, {psList, "学习清单"}, {idPhotoPlan, "学习计划"}, {idPhotoDaily, "每日一课"}, {hub18, "项目交付"}, {idJourney110, "随身摄影档案"},
 }
 
 func toolNames13() []string {
@@ -63,10 +68,8 @@ func (u *studyUI) paintReview13(dc uintptr) {
 		studioWrap(dc, rect{709, 185, 922, 407}, "选择照片查看构图、明暗和裁剪建议。也可以进入选片，逐组比较连拍。", studyDim)
 		return
 	}
-	meta := u.shot.rec.EXIF.Summary()
-	if meta == "" {
-		meta = iqText("未记录曝光参数", "No exposure data")
-	}
+	meta := studyMeta(u.shot.rec)
+
 	studyLineText(dc, 709, 117, 928, photoReview(u.shot.path).label(), studyGold)
 	studioWrap(dc, rect{709, 141, 925, 184}, meta, studyText)
 	v := u.shot.rec.Vision
@@ -76,7 +79,7 @@ func (u *studyUI) paintReview13(dc uintptr) {
 	}
 	for i, line := range lines {
 		y := int32(185 + i*70)
-		studyLineText(dc, 709, y, 928, []string{"视线落在哪里", "检查明暗", "试试不同画幅"}[i], studyMint)
+		studyLineText(dc, 709, y, 928, []string{"构图 · 视觉重心", "光影 · 明暗分布", "裁剪建议"}[i], studyMint)
 		studioWrap(dc, rect{709, y + 23, 925, y + 69}, line, studyText)
 	}
 

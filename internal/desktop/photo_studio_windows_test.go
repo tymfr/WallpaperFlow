@@ -96,6 +96,25 @@ func TestReviewWindow(t *testing.T) {
 		}
 	}
 }
+func TestShotRecordRows(t *testing.T) {
+	if len(shotRecordRows(photolab.EXIF{})) != 0 {
+		t.Fatal("invented EXIF")
+	}
+	e := photolab.EXIF{Focal: 35, Equivalent: 52.5, Aperture: 1.8, Shutter: 1.0 / 800, ISO: 100, HasBias: true}
+	rows := shotRecordRows(e)
+	for _, pair := range [][2]string{{"光圈", "F1.8"}, {"快门", "1/800 s"}, {"感光度", "ISO 100"}, {"曝光补偿", "+0 EV"}, {"焦距", "35 mm · 等效 52.5 mm"}} {
+		if !slices.Contains(rows, pair) {
+			t.Fatal(pair, rows)
+		}
+	}
+	if slices.ContainsFunc(rows, func(r [2]string) bool { return r[0] == "闪光" }) {
+		t.Fatal("assumed flash")
+	}
+	e.Flash = "未闪光"
+	if !slices.Contains(shotRecordRows(e), [2]string{"闪光", "未闪光"}) {
+		t.Fatal("explicit flash lost")
+	}
+}
 func TestPhotoStudioNativeIntegration(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -165,13 +184,24 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	if catViewer.window == 0 || catViewer.rating.path != photos[1] || !slices.Equal(catViewer.sequence.paths, order) {
 		t.Fatal("rating context")
 	}
-	closePhotoViewer()
+	if err := viewerStudy(catViewer.window, idPhotoData); err != nil || catViewer.window != 0 || u.shot.path != photos[1] || u.tab != idPhotoData || !slices.Equal(u.list, order) {
+		t.Fatal("viewer study context", err)
+	}
+	cmd(idPhotoStudio)
 	source.review = map[string]string{}
 	if len(source.studyContext(photos[0])) != 0 {
 		t.Fatal("sensitive review leaked")
 	}
 	u.selectShot(photos[0])
 	wait(&u.shot)
+	last := windowBounds(u.h).Left
+	for _, tool := range append(slices.Clone(shotTools), navItem{psWallpaper, "设为壁纸"}) {
+		box := windowBounds(u.controls[tool.id])
+		if box.Left < last || box.Right > windowBounds(u.h).Right || box.Right <= box.Left {
+			t.Fatal("toolbar overlap", tool, box, last, windowBounds(u.h), windowBounds(u.controls[idMasterPhoto]), editText(u.controls[idMasterPhoto]))
+		}
+		last = box.Right
+	}
 	capture("01-analysis")
 	cmd(spot18)
 	capture("26-spot")
@@ -217,7 +247,17 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	wait(&u.shot)
 	cmd(psProjectMy)
 	capture("17-inspiration")
-	cmd(hub18)
+	projectTool := slices.IndexFunc(tools13, func(t struct {
+		id   uintptr
+		name string
+	}) bool {
+		return t.id == hub18
+	})
+	if projectTool < 0 {
+		t.Fatal("missing project tool")
+	}
+	setSelection(u.controls[workTools], projectTool+1)
+	cmd(workTools | 1<<16)
 	if u.tab != hub18 || selected(u.controls[item18]) != 0 {
 		t.Fatal("project entry", u.notice)
 	}
@@ -377,6 +417,11 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 	cmd(psTask)
 	lesson, key := u.lesson, u.shot.rec.Digest
 	setText(u.controls[psEdit], "主体与背景分开，试一次低机位。")
+	cmd(idPhotoData)
+	if u.tab != idPhotoData || u.book.Items[key].Text != "主体与背景分开，试一次低机位。" {
+		t.Fatal("note not saved during tool change")
+	}
+	cmd(idPhotoNotes)
 	cmd(psSave)
 	cmd(psDone)
 	capture("06-notes")

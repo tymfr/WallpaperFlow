@@ -24,6 +24,7 @@ type quickItem struct {
 	action                   uintptr
 }
 type quickUI struct {
+	fromGallery            *galleryView
 	cache                  quickIndex
 	albums                 []quickItem
 	h, input, list, status uintptr
@@ -47,7 +48,7 @@ func quickMatch(text string, words []string) bool {
 
 // Deep links to workbench tabs remain searchable without duplicating
 // the entire workbench navigation in the main menu.
-var studioLinks = []navItem{{idJourney110, "随身摄影档案"}, {idPhotoMentor, "拍摄"}, {idMasterPhoto, "摄影诊断"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
+var studioLinks = []navItem{{idJourney110, "随身摄影档案"}, {idPhotoMentor, "拍摄"}, {hub18, "项目交付"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
 
 var searchLinks = []navItem{{idAskLibrary, "用一句话找图"}, {idNavSearch, "智能搜索"}}
 var tastePractice = []navItem{{idTrain85, "审美对练"}, {idNavTaste, "审美学习"}, {idPersonalLab, "个性化学习"}}
@@ -57,7 +58,7 @@ var toolGroups = []struct {
 	name  string
 	items []navItem
 }{
-	{"图库管理", galleryCollections}, {"图库管理", galleryCleanup}, {"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", []navItem{{tpMine, "我的评分"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
+	{"图库管理", galleryCollections}, {"图库管理", galleryCleanup}, {"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", shotTools}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", []navItem{{tpMine, "我的评分"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
 }
 
 func quickActions(words []string) []quickItem {
@@ -131,7 +132,14 @@ func quickSearchMessage(m message) bool {
 	}
 	if m.WParam == 'K' && keyPressed(17) && !keyPressed(18) {
 		if m.LParam&(1<<30) == 0 {
+			fromGallery := gallery.window != 0 && belongs(gallery.window, m.Window)
 			describeError(openQuickSearch())
+			if quick != nil && !belongs(quick.h, m.Window) {
+				quick.fromGallery = nil
+				if fromGallery {
+					quick.fromGallery = gallery.view
+				}
+			}
 		}
 		return true
 	}
@@ -282,6 +290,22 @@ func (u *quickUI) accept() {
 		}
 		describeError(photoSequence(paths, slices.Index(paths, row.path)).open(catFullScreen(), nil))
 		return
+	}
+	if row.action == idPhotoStudio || slices.ContainsFunc(shotTools, func(t navItem) bool { return t.id == row.action }) {
+		if h := catViewer.window; h != 0 {
+			describeError(viewerStudy(h, row.action))
+			return
+		}
+		if u.fromGallery != nil {
+			if gallery.view == u.fromGallery && vaultGalleryAllowed() {
+				if tile, ok := selectedTile(); ok && tile.item.Path != "" {
+					describeError(openStudioSequence(tile.item.Path, row.action, gallerySequence()))
+					return
+				}
+			}
+			describeError(errLocalOnly)
+			return
+		}
 	}
 	if h := catViewer.window; h != 0 {
 		if !mayExitViewer(h) {

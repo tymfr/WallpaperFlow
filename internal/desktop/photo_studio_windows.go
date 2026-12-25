@@ -192,7 +192,7 @@ func openStudioSequence(path string, action uintptr, source viewerSequence) erro
 		u.bindState()
 	}
 	displayForm(u.h)
-	if action == idPhotoDaily || action >= idPhotoGear && action <= idPhotoChat {
+	if action == hub18 || action == idPhotoDaily || action >= idPhotoGear && action <= idPhotoChat {
 		return u.action(action)
 	}
 	u.page(action)
@@ -232,15 +232,15 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	combo(workTools, 0, 750, 68, 190, toolNames13())
 	u.setupProjects(btn, combo)
 	u.setupResearch95(btn)
-	btn(idPhotoGrid, 0, "裁剪与构图", 20, 523, 120)
-	btn(idPhotoLight, 0, "光影与色彩", 148, 523, 120)
-	btn(idPhotoData, 0, "拍摄参数", 276, 523, 120)
-	btn(idPhotoDiff, 0, "对比照片", 404, 523, 120)
-	btn(idPhotoNotes, 0, "写笔记", 532, 523, 120)
-	btn(hub18, 0, "项目交付", 660, 523, 128)
+	x := int32(20)
+	for i, t := range shotTools {
+		w := [...]int32{100, 112, 112, 100, 137, 99, 99}[i]
+		btn(t.id, 0, t.label, x, 523, w)
+		x += w + 7
+	}
 	btn(psLearn, idPhotoPlan, "加入学习清单", 630, 453, 131)
 	u.setup18(btn, combo)
-	btn(psWallpaper, 0, "设为壁纸", 796, 523, 144)
+	btn(psWallpaper, 0, "设为壁纸", x, 523, 940-x)
 	btn(mode15, idPhotoStudio, "原片  ›", 704, 399, 106)
 	btn(spot18, idPhotoStudio, "局部检查", 815, 399, 106)
 	btn(prep15, psInspire, "拍摄清单", 596, 115, 205)
@@ -287,7 +287,6 @@ func setupStudy(h uintptr, book studyBook) *studyUI {
 	btn(psTask, idPhotoNotes, "换个练习", 630, 453, 132)
 	btn(psNoted, idPhotoNotes, "全部笔记", 772, 453, 148)
 	btn(psCompare, idPhotoDiff, "选择我的作品", 623, 456, 149)
-	btn(idMasterPhoto, idPhotoDiff, "摄影诊断", 782, 456, 142)
 	u.setupCritique85(btn)
 	btn(proofChoose, idMasterPhoto, "选择我的作品", 20, 466, 128)
 	combo(proofStrength, idMasterPhoto, 157, 470, 140, []string{"原片", "试调 50%", "试调 100%", "重心与构图"})

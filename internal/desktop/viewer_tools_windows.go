@@ -139,6 +139,22 @@ func detachViewerOriginal() {
 	catViewer.token, catViewer.image = 0, 0
 }
 
+func viewerStudy(h, page uintptr) error {
+	path := catViewer.rating.path
+	if h == 0 || h != catViewer.window || path == "" || catViewer.sequence.review != nil || privateMode() || !vaultGalleryAllowed() || !mayExitViewer(h) {
+		return nil
+	}
+	if catViewer.window != h || catViewer.rating.path != path || catViewer.sequence.review != nil {
+		return nil
+	}
+	if err := openStudioSequence(path, page, catViewer.sequence); err != nil {
+		return err
+	}
+	if photoStudioWindow() != 0 && catViewer.window == h && catViewer.rating.path == path {
+		closePhotoViewer()
+	}
+	return nil
+}
 func viewerAction(h, action uintptr) {
 	r := &catViewer.rating
 	if h == 0 || catViewer.window != h || privateMode() || vaultLocked() || catViewer.sequence.review != nil || vaultHidden(r.path) || !privacyLocalPath(r.path) {
@@ -162,12 +178,7 @@ func viewerAction(h, action uintptr) {
 		if action == viewMentor {
 			page = psMentor
 		}
-		if mayExitViewer(h) && catViewer.window == h && path == catViewer.rating.path {
-			if err = openStudioSequence(path, page, catViewer.sequence); err == nil && photoStudioWindow() != 0 {
-				closePhotoViewer()
-				return
-			}
-		}
+		err = viewerStudy(h, page)
 	case viewFavorite:
 		err = markFavorite(path)
 		if err == nil {
