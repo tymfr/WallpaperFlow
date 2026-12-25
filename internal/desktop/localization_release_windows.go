@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.9.0", []string{"选片菜单将四个入口合并为智能分析。", "搜索旧名称仍可直达工具，打开模型管理时跳过每日选片。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.8.0", []string{"桌面总览可直接评分和查看选中壁纸的拍摄参数。", "多屏同览时工具跟随选中照片，评分期间换图会取消本次写入。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.7.0", []string{"摄影工作台集中查看拍摄参数、构图、光影、诊断、模拟和笔记。", "从图库或全屏用 Ctrl+K 打开单张照片工具，保留当前照片和浏览顺序。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.6.0", []string{"图库管理集中打开文件夹设置、相册、人物和清理工具。", "相册在独立标签页打开，返回图库时保留浏览位置。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -135,6 +136,8 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"选片菜单将四个入口合并为智能分析。":                    "Analysis brings four tools together in the culling menu.",
+		"搜索旧名称仍可直达工具，打开模型管理时跳过每日选片。":           "Search by previous names. Models opens without loading daily picks.",
 		"桌面总览可直接评分和查看选中壁纸的拍摄参数。":               "Rate a wallpaper and inspect its camera settings from Overview.",
 		"多屏同览时工具跟随选中照片，评分期间换图会取消本次写入。":         "Tools follow the selected preview. Changing photos while rating cancels the edit.",
 		"摄影工作台集中查看拍摄参数、构图、光影、诊断、模拟和笔记。":        "Review camera settings, composition, light, adjustments, simulation and notes in Studio.",

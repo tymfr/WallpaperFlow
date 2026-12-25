@@ -9,13 +9,7 @@ import (
 )
 
 func openVisionCenter() error {
-	if err := openAIDesk(); err != nil {
-		return err
-	}
-	if studio != nil && !privateMode() && !studio.editing {
-		studio.setTab(adModels)
-	}
-	return nil
+	return openAnalysisTab(adModels)
 }
 
 var visionModes = []string{"自动 · 全部已装模型", "轻量 · CLIP", "标准 · CLIP + NIMA"}

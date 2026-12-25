@@ -98,8 +98,17 @@ func TestAIStudioNative(t *testing.T) {
 				return nil, nil
 			}
 			return cards, nil
-		})
+		}, adModels)
 		u := studio
+		if u.tab != adModels || u.incoming != nil || u.mode != "" {
+			t.Fatal("opening models started a photo query")
+		}
+		for id := uintptr(adPicks); id <= adScoring; id++ {
+			if u.controls[id] == 0 {
+				t.Fatalf("missing analysis control %d", id)
+			}
+		}
+		u.setTab(adPicks)
 		u.status = aiState{Indexed: len(cards), Economy: true, Fullscreen: true, Battery: true}
 		user.NewProc("ShowWindow").Call(h, 4)
 		wait := func() {
@@ -299,7 +308,7 @@ func TestAIStudioQueryIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setupStudio(mainWindow, aiQuery)
+	setupStudio(mainWindow, aiQuery, adPicks)
 	u := studio
 	defer func() { closeAIDesk(); <-u.thumbs.done }()
 	wait := func(n int) {

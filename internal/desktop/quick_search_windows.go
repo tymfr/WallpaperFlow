@@ -59,6 +59,7 @@ var toolGroups = []struct {
 	items []navItem
 }{
 	{"图库管理", galleryCollections}, {"图库管理", galleryCleanup}, {"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", shotTools}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", []navItem{{tpMine, "我的评分"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
+	{"智能分析", []navItem{{idVisionHub, "模型管理"}, {idAssistant95, "本地影像助理"}, {idModel6, "审美模型"}}},
 }
 
 func quickActions(words []string) []quickItem {
@@ -332,7 +333,7 @@ func (u *quickUI) routeSearch(id uintptr) {
 		return
 	}
 	if id == qsVisual && studio != nil && (studio.editing || studio.ratingDirty) {
-		setText(u.status, iqText("请先在 AI 工作台保存当前编辑，再搜索。", "Save the current AI workspace edit before searching."))
+		setText(u.status, iqText("请先在智能分析保存当前编辑，再搜索。", "Save the current AI workspace edit before searching."))
 		return
 	}
 	query := strings.TrimSpace(editText(u.input))

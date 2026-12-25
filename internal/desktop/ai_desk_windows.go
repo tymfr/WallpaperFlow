@@ -29,6 +29,8 @@ const (
 	adPlay
 	adModels
 	adCurate
+	adAssistant
+	adScoring
 	adRefresh
 	adDaily
 	adLike
@@ -98,8 +100,8 @@ const (
 	adDynamic
 )
 
-var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "图片甄选"}
-var studioIcons = []string{"\ue734", "\ue8a9", "\ue721", "\ue77b", "\ue768", "\ue950", "\ue8b7"}
+var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "批量甄选", "本地影像助理", "审美模型"}
+var studioIcons = []string{"\ue734", "\ue8a9", "\ue721", "\ue77b", "\ue768", "\ue950", "\ue8b7", "\ue8bd", "\ue8d4"}
 var studioModes = []string{"daily", "like", "explore", "score", "elite", "top100", "best", "S+", "S", "A", "B", "C", "D", "best5", "best20", "portrait"}
 var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "95–100", "90–94", "80–89", "70–79", "60–69", "< 60", "前 5%", "前 20%", "我的人像精选"}
 var studioRotation = []string{"按原规则播放", "每日精选", "猜你喜欢", "探索发现"}
@@ -154,7 +156,10 @@ func closeAIDesk() {
 		user.NewProc("DestroyWindow").Call(h)
 	}
 }
-func openAIDesk() error {
+func openAIDesk() error { return openAnalysisTab(0) }
+
+// Zero resumes the existing view or opens daily picks on first use.
+func openAnalysisTab(tab uintptr) error {
 	if privateMode() {
 		return nil
 	}
@@ -175,16 +180,21 @@ func openAIDesk() error {
 				style |= 0x00300000
 			}
 		}
-		h, e := centered(studioClass, "拾景  ·  "+tr("AI 工作台"), w, height, style)
+		h, e := centered(studioClass, "拾景  ·  "+tr("智能分析"), w, height, style)
 		if e != nil {
 			return e
 		}
-		setupStudio(h, aiQuery)
+		if tab == 0 {
+			tab = adPicks
+		}
+		setupStudio(h, aiQuery, tab)
+	} else if tab != 0 && studio.tab != tab && !studio.editing && !studio.ratingDirty {
+		studio.setTab(tab)
 	}
 	displayForm(studio.h)
 	return nil
 }
-func setupStudio(h uintptr, find studioQuery) {
+func setupStudio(h uintptr, find studioQuery, tab uintptr) {
 	u := &studioUI{h: h, find: find, chooseModelDir: chooseFolder, tab: adPicks, controls: make(map[uintptr]uintptr), thumbs: newGalleryThumbs(), categories: aiCategories(), status: aiStatus()}
 	studio = u
 	u.names = make(map[string]string)
@@ -213,7 +223,7 @@ func setupStudio(h uintptr, find studioQuery) {
 		send(child, 0x1501, 1, uintptr(unsafe.Pointer(wide(tr(cue)))))
 	}
 	for i, name := range studioNav {
-		btn(adPicks+uintptr(i), name, 10, 82+int32(i)*49, 140, 40)
+		btn(adPicks+uintptr(i), name, 10, 74+int32(i)*41, 140, 36)
 	}
 	btn(adSetup, "打开模型管理", 341, 355, 184, 40)
 	btn(adRefresh, "刷新", 608, 17, 80, 34)
@@ -279,9 +289,7 @@ func setupStudio(h uintptr, find studioQuery) {
 		id := adEco + uintptr(i)
 		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x10003, 207+int32(i%3)*242, 466+int32(i/3)*39, 238, 32, id)
 	}
-	u.updateModels()
-	u.layout()
-	u.query("daily", "")
+	u.setTab(tab)
 }
 
 func (u *studioUI) setTags() {
@@ -358,8 +366,8 @@ func (u *studioUI) layout() {
 		case id >= adCorrect:
 			show = u.editing
 		case u.editing:
-			show = id <= adCurate || id >= adView && id <= adApply
-		case id <= adCurate:
+			show = id <= adScoring || id >= adView && id <= adApply
+		case id <= adScoring:
 			show = true
 		case id >= adDaily && id <= adRank:
 			show = u.tab == adPicks
@@ -853,6 +861,10 @@ func (u *studioUI) action(id uintptr) error {
 			}
 			aiDeskTick()
 		}
+	case adAssistant:
+		return command(idAssistant95)
+	case adScoring:
+		return command(idModel6)
 	case adCurate:
 		return openCuration()
 	case adRefresh:

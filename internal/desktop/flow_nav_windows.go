@@ -36,7 +36,7 @@ const (
 )
 
 var homeShortcuts = [...]deskLink{
-	{idRotationHub, "轮换管理", "\ue895"}, {idVisionHub, "视觉中心", "\ue721"}, {idCullHub, "选片", "\ue8b3"},
+	{idRotationHub, "轮换管理", "\ue895"}, {idVisionHub, "模型管理", "\ue721"}, {idCullHub, "选片", "\ue8b3"},
 	{idDisplaySettings, "显示器设置", ""}, {idSpaces, "桌面空间", ""}, {idSafe, "安全壁纸", ""},
 }
 
@@ -68,9 +68,8 @@ var navigation = map[int][]navSection{
 	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idRecycle85, "拾景回收站"}}},
 		{"搜索与分类", "Find and organize", []navItem{{idSmartShelf, "智能分类"}, {idSeries105, "摄影系列"}}},
 		{"文件与版本", "Files and versions", []navItem{{idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
-	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}}},
-		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}}},
-		{"分析工具", "Analysis", []navItem{{idAIStudio, "AI 工作台"}, {idAssistant95, "本地影像助理"}, {idVisionHub, "视觉中心"}, {idModel6, "审美模型 6.0"}}}},
+	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}, {idAIStudio, "智能分析"}}},
+		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}}}},
 	6: {{"", "", []navItem{{idLayout, "设置中心"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
 		{"任务与维护", "Tasks and maintenance", []navItem{{idJobs, "任务中心"}, {idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idExtensions, "扩展与性能"}}},
 		{"帮助与更新", "Help and updates", []navItem{{idHelp, "帮助与关于"}, {idAbout, "版本与更新"}}}},
@@ -116,7 +115,11 @@ func actionAliases(id uintptr) string {
 	case idCullHub:
 		return "专业选片 摄影级选片"
 	case idAIStudio:
-		return "AI 中心"
+		return "AI 中心 AI 工作台 AI Studio"
+	case idVisionHub:
+		return "视觉中心 Vision"
+	case idModel6:
+		return "审美模型 6.0"
 	case idSceneHistory:
 		return "本屏搭配与主体避让"
 	case idOverview:
@@ -487,20 +490,17 @@ func navCommand(id uintptr) (bool, error) {
 		if privateMode() || needsSetup {
 			return true, command(idAIStudio)
 		}
-		if e := openAIDesk(); e != nil {
+		if id == idNavTaste {
+			return true, openAnalysisTab(adTaste)
+		}
+		if id == idNavSearch {
+			return true, openAnalysisTab(adSearch)
+		}
+		if e := openAnalysisTab(adPicks); e != nil {
 			return true, e
 		}
-		if studio == nil || studio.editing || studio.ratingDirty {
-			return true, nil
-		}
-		if id == idForYou {
-			studio.setTab(adPicks)
+		if studio != nil && !studio.editing && !studio.ratingDirty {
 			return true, studio.action(adLike)
-		}
-		if id == idNavTaste {
-			studio.setTab(adTaste)
-		} else {
-			studio.setTab(adSearch)
 		}
 		return true, nil
 	}

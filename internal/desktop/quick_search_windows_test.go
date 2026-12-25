@@ -8,6 +8,15 @@ import (
 	"time"
 )
 
+func TestQuickSearchAnalysisAliases(t *testing.T) {
+	for term, want := range map[string]uintptr{"AI 工作台": idAIStudio, "智能分析": idAIStudio, "视觉中心": idVisionHub, "模型管理": idVisionHub, "本地影像助理": idAssistant95, "审美模型 6.0": idModel6} {
+		rows := quickActions([]string{term})
+		if len(rows) != 1 || rows[0].action != want {
+			t.Errorf("%q: got %+v, want only %d", term, rows, want)
+		}
+	}
+}
+
 func TestQuickSearchMatches(t *testing.T) {
 	c := ratingFixture(t)
 	r := c.rows[c.paths[0]]

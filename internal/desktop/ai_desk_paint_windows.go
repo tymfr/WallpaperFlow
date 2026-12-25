@@ -36,7 +36,7 @@ func (u *studioUI) drawButton(d drawItem) {
 	id, dc, b := uintptr(d.ID), d.DC, d.Bounds
 	name := editText(d.Window)
 	focus := d.State&0x210 == 0x10
-	if id >= adPicks && id <= adCurate {
+	if id >= adPicks && id <= adScoring {
 		box(dc, b, studioNavy, studioNavy, 0)
 		fill, edge, color := uintptr(studioNavy), uintptr(studioNavy), uintptr(0xdce7f1)
 		if u.tab == id {
@@ -156,7 +156,7 @@ func (u *studioUI) paint() {
 func (u *studioUI) paintRail(dc uintptr) {
 	box(dc, rect{0, 0, 160, studioH}, studioNavy, studioNavy, 0)
 	drawBrand(dc, 11, 13)
-	label(dc, rect{56, 9, 157, 37}, tr("AI 工作台"), boldFont, white, 0x8000)
+	label(dc, rect{56, 9, 157, 37}, tr("智能分析"), boldFont, white, 0x8000)
 	label(dc, rect{56, 34, 157, 55}, "WallpaperFlow", smallFont, studioSoft, 0)
 	box(dc, rect{16, 65, 144, 66}, 0x304356, 0x304356, 0)
 	s := u.status

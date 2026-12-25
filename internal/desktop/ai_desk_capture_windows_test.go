@@ -98,7 +98,7 @@ func TestAIStudioLocal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setupStudio(mainWindow, aiQuery)
+	setupStudio(mainWindow, aiQuery, adPicks)
 	u := studio
 	defer func() { closeAIDesk(); <-u.thumbs.done }()
 	user.NewProc("ShowWindow").Call(mainWindow, 4)
