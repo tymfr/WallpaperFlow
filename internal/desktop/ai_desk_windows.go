@@ -79,11 +79,11 @@ const (
 	adSetup
 	adNeutral
 	adDislike
-	adTrain
+
 	adGetStandard
 	adGetChinese
 	adResources
-	adPortrait
+
 	adLearn
 	adFavPct
 	adSimPct
@@ -91,16 +91,14 @@ const (
 	adApplyPct
 	adSample
 	adSampleDefault
-	adDNA
-	adLab
-	adReport
-	adProfiles
+
+	adPersonalTaste
 	adDevice
 	adEngine
 	adDynamic
 )
 
-var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "审美画像", "智能播放", "模型管理", "批量甄选", "本地影像助理", "审美模型"}
+var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "推荐权重", "智能播放", "模型管理", "批量甄选", "本地影像助理", "审美模型"}
 var studioIcons = []string{"\ue734", "\ue8a9", "\ue721", "\ue77b", "\ue768", "\ue950", "\ue8b7", "\ue8bd", "\ue8d4"}
 var studioModes = []string{"daily", "like", "explore", "score", "elite", "top100", "best", "S+", "S", "A", "B", "C", "D", "best5", "best20", "portrait"}
 var studioRanks = []string{"高分优先", "前 1%", "前 100 张", "相似组优选", "95–100", "90–94", "80–89", "70–79", "60–69", "< 60", "前 5%", "前 20%", "我的人像精选"}
@@ -246,21 +244,14 @@ func setupStudio(h uintptr, find studioQuery, tab uintptr) {
 	}
 	btn(adNeutral, "偏好反馈 ▾", 724, 550, 115, 33)
 	btn(adDislike, "不感兴趣", 847, 550, 115, 33)
-	btn(adProfiles, "审美档案", 350, 14, 135, 39)
-	btn(adReport, "审美报告", 494, 14, 135, 39)
-	btn(adLab, "样本与评测", 638, 14, 147, 39)
-	btn(adDNA, "我的审美 DNA", 794, 14, 164, 39)
-	btn(adTrain, "审美训练营", 205, 495, 183, 40)
-	btn(adPortrait, "人像专训", 400, 495, 156, 40)
-	btn(adSample, "更换样本", 691, 103, 124, 33)
-	btn(adSampleDefault, "用首目录", 824, 103, 120, 33)
+	btn(adPersonalTaste, "个人审美", 794, 14, 164, 39)
 	u.controls[adLearn] = formControl(h, "BUTTON", tr("自动学习"), 0x10003, 205, 435, 130, 32, adLearn)
 	for i := 0; i < 3; i++ {
 		edit(adFavPct+uintptr(i), "", 433+int32(119*i), 435, 83, 3)
 	}
 	btn(adApplyPct, "保存", 805, 431, 138, 37)
 	btn(adReset, "重置偏好", 784, 495, 160, 40)
-	btn(adTasteBrowse, "浏览猜你喜欢", 588, 495, 182, 40)
+	btn(adTasteBrowse, "浏览猜你喜欢", 205, 495, 182, 40)
 	combo(adRotation, studioRotation, 620, 139, 302)
 	combo(adPair, studioPairs, 620, 300, 302)
 	btn(adAlbums, "打开我的相册", 711, 475, 210, 40)
@@ -353,7 +344,7 @@ func (u *studioUI) layout() {
 			show = u.tab == adSearch && !u.editing
 		case id == adDevice || id == adEngine:
 			show = u.tab == adModels
-		case id == adTrain || id >= adPortrait:
+		case id >= adLearn:
 			show = u.tab == adTaste
 		case id == adNeutral || id == adDislike:
 			show = u.tab <= adSearch
@@ -763,26 +754,8 @@ func (u *studioUI) action(id uintptr) error {
 			return nil
 		}
 		closeAIDesk()
-	case adProfiles:
-		return openTaste5("")
-	case adReport:
-		return openReport()
-	case adLab:
-		return openTasteLab()
-	case adDNA:
-		return openDNA()
-	case adTrain, adPortrait:
-		if err := openTaste(); err != nil {
-			return err
-		}
-		if v := tasteView; v != nil {
-			scope := 0
-			if id == adPortrait {
-				scope = 1
-			}
-			setSelection(v.scope, scope)
-			return v.action(trainScope)
-		}
+	case adPersonalTaste:
+		return command(idMyTaste)
 	case adSample, adSampleDefault:
 		dir := ""
 		if id == adSample {

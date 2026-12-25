@@ -51,14 +51,14 @@ func quickMatch(text string, words []string) bool {
 var studioLinks = []navItem{{idJourney110, "随身摄影档案"}, {idPhotoMentor, "拍摄"}, {hub18, "项目交付"}, {idPhoto85, "双图点评"}, {idStudy95, "摄影研究室"}, {psInspire, "灵感"}, {psGrowth, "我的"}}
 
 var searchLinks = []navItem{{idAskLibrary, "用一句话找图"}, {idNavSearch, "智能搜索"}}
-var tastePractice = []navItem{{idTrain85, "审美对练"}, {idNavTaste, "审美学习"}, {idPersonalLab, "个性化学习"}}
-var tasteReports = []navItem{{idTaste5, "审美档案"}, {idTaste105, "偏好与推荐依据"}, {idSalonTaste, "审美画像 2.0"}, {idTasteReport, "审美报告"}}
+var tastePractice = []navItem{{idTrain85, "两张对比"}, {tpPortrait, "人像专训"}, {idPersonalLab, "行为学习"}, {tpLab, "样本与评测"}}
+var tasteReports = []navItem{{idTaste5, "审美档案"}, {idTaste105, "偏好与推荐依据"}, {idSalonTaste, "审美画像"}, {idTasteReport, "审美报告"}, {tpDNA, "审美 DNA"}}
 var batchLinks = []navItem{{idPickRules6, "甄选规则"}, {idPickReview6, "甄选审核台"}}
 var toolGroups = []struct {
 	name  string
 	items []navItem
 }{
-	{"图库管理", galleryCollections}, {"图库管理", galleryCleanup}, {"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", shotTools}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", []navItem{{tpMine, "我的评分"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
+	{"图库管理", galleryCollections}, {"图库管理", galleryCleanup}, {"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", shotTools}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", []navItem{{tpMine, "我的评分"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}, {idNavTaste, "推荐权重"}}}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
 	{"智能分析", []navItem{{idVisionHub, "模型管理"}, {idAssistant95, "本地影像助理"}, {idModel6, "审美模型"}}},
 }
 

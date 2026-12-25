@@ -63,7 +63,7 @@ func (u *studioUI) drawButton(d drawItem) {
 	if id >= adDaily && id <= adExplore && u.mode == studioModes[id-adDaily] || id == adMore || id == adSimilar || id == adCLIP {
 		fill, edge, color = pale, 0xafdcd3, teal
 	}
-	if id == adDNA || id == adGetStandard || id == adTrain || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
+	if id == adPersonalTaste || id == adGetStandard || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
 		fill, color = 0x087968, white
 		if darkUI {
 			fill, color = studioTeal, 0x092e30

@@ -27,6 +27,9 @@ const (
 	tpTimer
 	tpPractice
 	tpReports
+	tpPortrait
+	tpLab
+	tpDNA
 )
 
 type tastePortraitUI struct {
@@ -92,18 +95,7 @@ func setupTastePortrait(h uintptr) {
 	}{{iqText("训练偏好", "Training"), tastePractice}, {iqText("档案与报告", "Profiles"), tasteReports}} {
 		names := []string{group.title}
 		for _, it := range group.links {
-			label := tr(it.label)
-			switch it.id {
-			case idTrain85:
-				label = iqText("两张对比", "Compare pairs")
-			case idNavTaste:
-				label = iqText("推荐权重", "Weights")
-			case idPersonalLab:
-				label = iqText("行为学习", "Activity")
-			case idSalonTaste:
-				label = iqText("审美画像", "Taste profile")
-			}
-			names = append(names, label)
+			names = append(names, tr(it.label))
 		}
 		c := formCombo(h, 170+int32(i)*159, 17, 153, names, tpPractice+uintptr(i))
 		setSelection(c, 0)
@@ -118,7 +110,8 @@ func setupTastePortrait(h uintptr) {
 	btn(tpDiscover, "查看建议样片", 665, 250, 225)
 	btn(tpMine, iqText("我的评分", "My ratings"), 655, 360, 118)
 	btn(idScoreBrowser, iqText("AI 低分", "Low AI"), 781, 360, 118)
-	btn(idForYou, "猜你喜欢", 655, 401, 244)
+	btn(idForYou, "猜你喜欢", 655, 401, 118)
+	btn(idNavTaste, "推荐权重", 781, 401, 118)
 	btn(tpRotation, iqText("管理上屏策略", "Rotation settings"), 655, 442, 244)
 	photoLibraryResume()
 	u.refresh(true)
@@ -218,7 +211,7 @@ func (u *tastePortraitUI) action(id uintptr) error {
 			return fmt.Errorf("%s", tr("样本不足，暂无可浏览的作品。"))
 		}
 		return openGalleryPaths95(tr("个人审美")+" · "+a.Entries[i].Name, paths)
-	case tpMine, idScoreBrowser, idForYou:
+	case tpMine, idScoreBrowser, idForYou, idNavTaste:
 		return command(id)
 	case tpRotation:
 		return openRotationDashboard(mainWindow)

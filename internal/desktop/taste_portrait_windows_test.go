@@ -121,6 +121,15 @@ func TestTastePortraitNative(t *testing.T) {
 	if u == nil || u.current().Favorite != 0 || u.current().Suggestion != 5 || len(u.report.Signals) != 100 {
 		t.Fatal("profile not available")
 	}
+	for term, want := range map[string]uintptr{"审美学习": idNavTaste, "推荐权重": idNavTaste, "审美训练营": idTrain85, "两张对比": idTrain85, "个性化学习": idPersonalLab, "我的审美 DNA": tpDNA, "审美画像 2.0": idSalonTaste} {
+		rows := quickActions([]string{term})
+		if len(rows) != 1 || rows[0].action != want {
+			t.Errorf("%s: %v", term, rows)
+		}
+	}
+	if h, _, _ := user.NewProc("GetDlgItem").Call(u.h, idNavTaste); h == 0 {
+		t.Fatal("missing weights shortcut")
+	}
 	for i, items := range [][]navItem{tastePractice, tasteReports} {
 		h, _, _ := user.NewProc("GetDlgItem").Call(u.h, tpPractice+uintptr(i))
 		if h == 0 || int(send(h, 0x146, 0, 0)) != len(items)+1 {

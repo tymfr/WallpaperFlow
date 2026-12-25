@@ -97,11 +97,15 @@ func actionAliases(id uintptr) string {
 	case hubSettings:
 		return "导入配置 导出配置 恢复备份 便携模式 导出诊断"
 	case idNavTaste:
-		return "推荐权重"
+		return "审美学习 推荐偏好 Weights"
 	case idPersonalLab:
-		return "行为学习"
+		return "个性化学习"
 	case idTrain85:
-		return "两张对比"
+		return "审美对练 审美训练营"
+	case idSalonTaste:
+		return "审美画像 2.0"
+	case tpDNA:
+		return "我的审美 DNA"
 	case idMyTaste:
 		return tr("私人审美") + " 私人审美"
 	case idCurate:
@@ -439,6 +443,19 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openScoreCleanup()
 	case idRecycle85:
 		return true, openScoreRecycle()
+	case tpLab:
+		return true, openTasteLab()
+	case tpDNA:
+		return true, openDNA()
+	case tpPortrait:
+		if err := openTaste(); err != nil {
+			return true, err
+		}
+		if v := tasteView; v != nil && !privateMode() && vaultGalleryAllowed() {
+			setSelection(v.scope, 1)
+			return true, v.action(trainScope)
+		}
+		return true, nil
 	case idTrain85:
 		return true, openTastePairs85()
 	case idPhoto85:
