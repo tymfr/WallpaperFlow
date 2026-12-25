@@ -46,6 +46,17 @@ func TestRotationDashboardNative(t *testing.T) {
 	if err := rotationAction(16109); err != nil || len(u.photos[2]) != 0 {
 		t.Fatal(err, u.photos)
 	}
+	setText(u.ratio[1], "")
+	send(u.h, wmCommand, 16127, 0)
+	if prefs.Rotation.Mode != rotation.Mix || prefs.ScoreGate.Basis != scoreQuality {
+		t.Fatal("preset applied before confirmation")
+	}
+	if err := rotationAction(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := readJSON("preferences.json", &saved); err != nil || saved.Rotation.Mode != rotation.Personal || saved.Rotation.Days != 30 || saved.ScoreGate != (scoreGate{Minimum: 60, Basis: scoreManual, HideUnknown: true}) {
+		t.Fatal("personal preset", err, saved.Rotation, saved.ScoreGate)
+	}
 	prefs.Safety = true
 	refreshRotation()
 	if u.h != 0 || u.path != "" || len(u.photos[1]) != 0 {

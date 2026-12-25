@@ -43,7 +43,7 @@ func TestHomeMenuRouting(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 79 {
+	if len(seen) != 80 {
 		t.Fatal("missing actions", len(seen))
 	}
 	for _, word := range []string{"轮换设置", "导入配置", "恢复备份", "便携模式", "摄影级选片", "专业选片", "本屏搭配与主体避让"} {

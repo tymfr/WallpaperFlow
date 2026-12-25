@@ -62,7 +62,8 @@ func openRotationDashboard(owner uintptr) error {
 	button := func(t string, x, y, w, height int32, id uintptr) uintptr {
 		return formControl(h, "BUTTON", tr(t), 0x1000b, x, y, w, height, id)
 	}
-	u.source = label("", 22, 15, 510, 29)
+	u.source = label("", 22, 15, 330, 29)
+	button(iqText("我的高分优先", "My top ratings"), 360, 9, 170, 36, 16127)
 	button(tr("显示器设置"), 540, 9, 166, 36, 16126)
 	send(u.source, 0x30, boldFont, 1)
 	for i := range u.numbers {
@@ -233,6 +234,9 @@ func changeRotationGate(cfg rotation.Config, reset bool, gate scoreGate) error {
 		}
 	}
 	prefs = next
+	if personalPortrait != nil {
+		personalPortrait.refresh(true)
+	}
 	if opts.window != 0 {
 		setTick(opts.smart, false)
 	}
@@ -269,12 +273,18 @@ func rotationAction(id uintptr) error {
 			return fmt.Errorf("请选择近期避重时长。")
 		}
 		cfg.Days = cooldown[day]
-		for i, h := range u.ratio {
-			n, err := strconv.Atoi(editText(h))
-			if err != nil {
-				return fmt.Errorf("请填写整数百分比。")
+		if cfg.Mode != rotation.Mix && cfg.Mode != rotation.Aesthetic {
+			if prefs.Rotation.Valid() {
+				cfg.Ratio = prefs.Rotation.Ratio
 			}
-			cfg.Ratio[i] = n
+		} else {
+			for i, h := range u.ratio {
+				n, err := strconv.Atoi(editText(h))
+				if err != nil {
+					return fmt.Errorf("请填写整数百分比。")
+				}
+				cfg.Ratio[i] = n
+			}
 		}
 		floor, err := scoreNumber(editText(u.minimum))
 		if err != nil {
@@ -319,6 +329,13 @@ func rotationAction(id uintptr) error {
 			}
 		}
 		setText(u.note, tr("已记录反馈。"))
+	case 16127:
+		setSelection(u.mode, int(rotation.Personal-1))
+		setSelection(u.basis, scoreManual)
+		setTick(u.hideUnknown, true)
+		rotationRatioState()
+		setText(u.note, iqText("仅用我评，低于 60 分或所设最低分的照片不参与推荐。保留避重天数，点击「应用策略」生效。", "Use my ratings only, highest first. Keep the floor and cooldown. Click Apply to save."))
+		return nil
 	case 16126:
 		return openHub(idDisplaySettings)
 	case 16125:

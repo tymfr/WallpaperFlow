@@ -3,9 +3,7 @@ package desktop
 import (
 	"fmt"
 	"photo-rotator/internal/preference"
-	"photo-rotator/internal/rotation"
 	"slices"
-	"strconv"
 	"time"
 )
 
@@ -24,19 +22,20 @@ const (
 	tpNext
 	tpOpen
 	tpDiscover
-	tpRatio
-	tpApply
+	tpMine
+	tpRotation
 	tpTimer
 	tpPractice
 	tpReports
 )
 
 type tastePortraitUI struct {
-	h, group, pause, ratio uintptr
-	report                 photoReport
-	status                 photoProgress
-	axis, index            int
-	notice                 string
+	h, group, pause uintptr
+	strategy        string
+	report          photoReport
+	status          photoProgress
+	axis, index     int
+	notice          string
 }
 
 var personalPortrait *tastePortraitUI
@@ -117,13 +116,10 @@ func setupTastePortrait(h uintptr) {
 	btn(tpNext, "›", 437, 438, 47)
 	btn(tpOpen, "查看样片", 495, 438, 113)
 	btn(tpDiscover, "查看建议样片", 665, 250, 225)
-	p := 20
-	if prefs.Rotation.Valid() && prefs.Rotation.Mode == rotation.Aesthetic {
-		p = prefs.Rotation.Ratio[1]
-	}
-	u.ratio = formControl(h, "EDIT", strconv.Itoa(p), 0x00812001, 812, 360, 70, 30, tpRatio)
-	send(u.ratio, 0xc5, 3, 0)
-	btn(tpApply, "应用审美探索", 665, 435, 225)
+	btn(tpMine, iqText("我的评分", "My ratings"), 655, 360, 118)
+	btn(idScoreBrowser, iqText("AI 低分", "Low AI"), 781, 360, 118)
+	btn(idForYou, "猜你喜欢", 655, 401, 244)
+	btn(tpRotation, iqText("管理上屏策略", "Rotation settings"), 655, 442, 244)
 	photoLibraryResume()
 	u.refresh(true)
 	user.NewProc("SetTimer").Call(h, tpTimer, 750, 0)
@@ -142,7 +138,8 @@ func (u *tastePortraitUI) refresh(force bool) {
 		return
 	}
 	report, p := photoLibraryReport(), photoLibraryStatus()
-	if !force && p == u.status && len(report.Axes) == len(u.report.Axes) && (len(report.Axes) == 0 || &report.Axes[0] == &u.report.Axes[0]) {
+	strategy := activeRotationLabel()
+	if !force && strategy == u.strategy && p == u.status && len(report.Axes) == len(u.report.Axes) && (len(report.Axes) == 0 || &report.Axes[0] == &u.report.Axes[0]) {
 		return
 	}
 	rows := u.current().Entries
@@ -150,6 +147,7 @@ func (u *tastePortraitUI) refresh(force bool) {
 	if u.index >= 0 && u.index < len(rows) {
 		name = rows[u.index].Name
 	}
+	u.strategy = strategy
 	u.report, u.status = report, p
 	rows = u.current().Entries
 	u.index = 0
@@ -167,37 +165,6 @@ func (u *tastePortraitUI) refresh(force bool) {
 	}
 	user.NewProc("EnableWindow").Call(u.pause, enabled)
 	u.redraw()
-}
-
-func (u *tastePortraitUI) apply() error {
-	if wall == nil || !services {
-		return fmt.Errorf("%s", tr("请先完成轮换设置。"))
-	}
-	n, err := strconv.Atoi(editText(u.ratio))
-	if err != nil || n < 0 || n > 100 {
-		return fmt.Errorf("%s", tr("请填写 0 至 100 的整数。"))
-	}
-	cfg := prefs.Rotation
-	if !cfg.Valid() {
-		cfg = rotation.Default()
-	}
-	cfg.Mode = rotation.Aesthetic
-	cfg.Ratio = [3]int{100 - n, n, 0}
-	if err = changeRotation(cfg, false); err != nil {
-		return err
-	}
-	if dashboardRotation.h != 0 {
-		d := &dashboardRotation
-		setSelection(d.mode, int(cfg.Mode-1))
-		setSelection(d.days, slices.Index(cooldown, cfg.Days))
-		for i, h := range d.ratio {
-			setText(h, strconv.Itoa(cfg.Ratio[i]))
-		}
-		rotationRatioState()
-		refreshRotation()
-	}
-	u.notice = fmt.Sprintf(tr("已应用偏好 %d%% 与探索 %d%%。下一张生效，保留当前来源。"), 100-n, n)
-	return nil
 }
 
 func (u *tastePortraitUI) action(id uintptr) error {
@@ -251,8 +218,10 @@ func (u *tastePortraitUI) action(id uintptr) error {
 			return fmt.Errorf("%s", tr("样本不足，暂无可浏览的作品。"))
 		}
 		return openGalleryPaths95(tr("个人审美")+" · "+a.Entries[i].Name, paths)
-	case tpApply:
-		return u.apply()
+	case tpMine, idScoreBrowser, idForYou:
+		return command(id)
+	case tpRotation:
+		return openRotationDashboard(mainWindow)
 	}
 	return nil
 }
@@ -274,7 +243,7 @@ func tastePortraitProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 0
 		case 0x2b:
-			return reviewButton(l, w == tpApply || w == tpAll)
+			return reviewButton(l, w == tpRotation || w == tpAll)
 		case wmPaint:
 			reviewPaint(h, u.paint)
 			return 0
@@ -304,7 +273,7 @@ func tastePortraitProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				}
 				return 0
 			}
-			if (id == tpGroup && w>>16 == 1) || (id != tpGroup && id != tpRatio && w>>16 == 0) {
+			if (id == tpGroup && w>>16 == 1) || (id != tpGroup && w>>16 == 0) {
 				if err := u.action(id); err != nil {
 					u.notice = fixedMessage(err.Error())
 				}

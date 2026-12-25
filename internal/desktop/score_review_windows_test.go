@@ -66,6 +66,20 @@ func TestScoreBatchRotation(t *testing.T) {
 	if len(mine) < 2 || len(scoreLibrary(scoreFilter{mode: byEffective, max: 59})) != 0 {
 		t.Fatal("filtered overrides", len(mine))
 	}
+	prefs.ScoreGate.Basis = scoreManual
+	prefs.Rotation.Mode = rotation.Personal
+	if !scoreAllowed(a) || scoreAllowed(b) || !scoreAllowed(d) {
+		t.Fatal("AI cannot replace a missing personal rating")
+	}
+	if err := rateScoreEntries(mine[:1], 96, false); err != nil {
+		t.Fatal(err)
+	}
+	mine = scoreLibrary(scoreFilter{mode: byManual85, max: 100, descending: true})
+	deck := wall.rotationDeck().decks[rotationFeed(0)]
+	if len(mine) < 2 || mine[0].metric != 96 || deck == nil || len(deck.Items) < 2 || deck.Items[0].Affinity != 96 {
+		t.Fatal("personal ranking", len(mine), deck)
+	}
+	prefs.ScoreGate.Basis = scorePersonalFirst
 	if err := rateScoreEntries(mine, 0, true); err != nil {
 		t.Fatal(err)
 	}
@@ -202,6 +216,12 @@ func TestScoreBrowserNative(t *testing.T) {
 	}
 	if selected(u.mode) != byAI || editText(u.upper) != "74" {
 		t.Fatal("wrong score filter")
+	}
+	if err := u.switchView(viewMyRatings, 75); err != nil || u.applied != (scoreFilter{byManual85, 0, 100, true}) {
+		t.Fatal("my ratings", err, u.applied)
+	}
+	if err := u.switchView(viewScores, 60); err != nil || u.applied != (scoreFilter{byAI, 0, 59, false}) {
+		t.Fatal("AI low scores", err, u.applied)
 	}
 	if err := u.switchView(scoreBinView, 60); err != nil {
 		t.Fatal(err)

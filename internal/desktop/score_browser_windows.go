@@ -68,6 +68,7 @@ const (
 	viewScores scoreView = iota
 	viewCleanup
 	scoreBinView
+	viewMyRatings
 )
 
 func openScoreBrowser(floor int) error { return openScoreView(floor, viewScores) }
@@ -93,7 +94,7 @@ func openScoreView(floor int, view scoreView) error {
 		}
 		scoresRegistered = true
 	}
-	h, e := centered(scoreClass, iqText("拾景 · AI 评分浏览器", "WallpaperFlow · AI scores"), 1140, 772, peopleStyle)
+	h, e := centered(scoreClass, iqText("拾景 · 照片评分", "WallpaperFlow · Photo ratings"), 1140, 772, peopleStyle)
 	if e != nil {
 		return e
 	}
@@ -145,16 +146,20 @@ func (u *scoreBrowser) switchView(view scoreView, floor int) error {
 	if floor < 1 || floor > 100 {
 		floor = 60
 	}
-	if view == viewScores && !u.bin && u.clean == cleanOff && u.low == floor && u.applied.mode == selected(u.mode) && u.cols > 0 && u.rows != nil {
-		return nil
-	}
 	u.low = floor
+	setText(u.buttons[sbLow], fmt.Sprintf(iqText("AI 低于 %d", "AI < %d"), floor))
 	u.clean = cleanOff
 	u.facets = 0
 	if view == viewCleanup {
 		u.clean = cleanNear
 		setSelection(u.mode, allScores)
+	} else if view == viewMyRatings {
+		u.setDescending(true)
+		setSelection(u.mode, byManual85)
+		setText(u.lower, "0")
+		setText(u.upper, "100")
 	} else if view == viewScores {
+		u.setDescending(false)
 		setSelection(u.mode, byAI)
 		setText(u.lower, "0")
 		setText(u.upper, strconv.Itoa(floor-1))
@@ -181,7 +186,10 @@ func (u *scoreBrowser) pageName() string {
 	if u.clean != cleanOff {
 		return iqText("智能清理", "Smart cleanup")
 	}
-	return iqText("AI 评分浏览器", "AI score browser")
+	if selected(u.mode) == byManual85 {
+		return iqText("我的评分", "My ratings")
+	}
+	return iqText("照片评分", "Photo ratings")
 }
 
 func (u *scoreBrowser) layout() {
@@ -440,14 +448,10 @@ func (u *scoreBrowser) action(id uintptr) error {
 	case sbAnalyze:
 		return openVisionCenter()
 	case sbSort:
-		u.desc = !u.desc
-		name := iqText("低分在前 ↑", "Low first ↑")
-		if u.desc {
-			name = iqText("高分在前 ↓", "High first ↓")
-		}
-		setText(u.buttons[sbSort], name)
+		u.setDescending(!u.desc)
 		return u.reload(false)
 	case sbLow:
+		u.setDescending(false)
 		u.facets = 0
 		setSelection(u.mode, byAI)
 		setText(u.lower, "0")
@@ -800,3 +804,11 @@ func scoreProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	return n
 }
 func init() { english["AI 评分浏览器"] = "AI score browser" }
+func (u *scoreBrowser) setDescending(desc bool) {
+	u.desc = desc
+	name := iqText("低分在前 ↑", "Low first ↑")
+	if desc {
+		name = iqText("高分在前 ↓", "High first ↓")
+	}
+	setText(u.buttons[sbSort], name)
+}

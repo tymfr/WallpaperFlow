@@ -144,13 +144,22 @@ func TestTastePortraitNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closeRotationDashboard()
-	setText(u.ratio, "111")
-	send(u.h, wmCommand, tpApply, 0)
-	if prefs.Rotation.Mode != rotation.Once || u.notice == "" {
-		t.Fatal("invalid share")
+	d := &dashboardRotation
+	setSelection(d.mode, int(rotation.Aesthetic-1))
+	setText(d.ratio[0], "73")
+	setText(d.ratio[1], "111")
+	setText(d.ratio[2], "0")
+	send(u.h, wmCommand, tpRotation, 0)
+	if editText(d.ratio[1]) != "111" || rotationAction(1) == nil || prefs.Rotation.Mode != rotation.Once {
+		t.Fatal("strategy draft lost or invalid share accepted")
 	}
-	setText(u.ratio, "27")
-	send(u.h, wmCommand, tpApply, 0)
+	setText(d.ratio[1], "27")
+	if err := rotationAction(1); err != nil {
+		t.Fatal(err)
+	}
+	if u.strategy != activeRotationLabel() {
+		t.Fatal("stale strategy")
+	}
 	var saved preferences
 	if err := readJSON("preferences.json", &saved); err != nil || saved.Rotation.Mode != rotation.Aesthetic || saved.Rotation.Ratio != [3]int{73, 27, 0} || saved.Rotation.Days != 7 {
 		t.Fatal(saved, err)

@@ -38,7 +38,7 @@ var quickRegistered bool
 func quickMatch(text string, words []string) bool {
 	text = strings.ToLower(text)
 	for _, part := range words {
-		if !strings.Contains(text, part) {
+		if !strings.Contains(text, strings.ToLower(part)) {
 			return false
 		}
 	}
@@ -57,7 +57,7 @@ var toolGroups = []struct {
 	name  string
 	items []navItem
 }{
-	{"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
+	{"设置中心", settingsLinks}, {"显示器设置", displayLinks}, {"摄影工作台", studioLinks}, {"全局搜索", searchLinks}, {"个人审美", []navItem{{tpMine, "我的评分"}, {idScoreBrowser, "AI 评分浏览器"}, {idForYou, "猜你喜欢"}}}, {"个人审美", tastePractice}, {"个人审美", tasteReports}, {"批量甄选", batchLinks},
 }
 
 func quickActions(words []string) []quickItem {

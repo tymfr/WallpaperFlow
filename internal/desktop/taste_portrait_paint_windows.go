@@ -96,13 +96,7 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 		}
 		text(666, y+21, 891, name, teal)
 	}
-	title(664, 322, 890, "审美探索")
-	text(665, 363, 809, tr("探索比例 %"), ink)
-	t := tr("开启后接管现有轮换策略")
-	if rotationEnabled() && prefs.Rotation.Mode == rotation.Aesthetic {
-		t = fmt.Sprintf(tr("轮换中   ·   探索 %d%%"), prefs.Rotation.Ratio[1])
-	}
-	text(665, 399, 895, t, muted)
+	text(655, 325, 903, u.strategy, ink)
 	text(24, 498, 914, tr("喜欢包含收藏或个人评分 ≥ 90 的照片。图库仅统计已分析照片，各列显示占比和张数。"), muted)
 	text(24, 522, 914, tr("按入库日对比最近和此前各 90 天的喜欢占比，变化单位为百分点。每期不足 3 张显示横线。"), muted)
 	hint := tr("探索优先展示优质、少见的风格。仅视觉偏好影响排序，器材信息用于学习。")
@@ -113,4 +107,14 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 		hint = u.notice
 	}
 	text(24, 548, 914, hint, teal)
+}
+func activeRotationLabel() string {
+	mode := iqText("原有排序", "Legacy order")
+	if rotationEnabled() {
+		mode = tr(rotationModes[prefs.Rotation.Mode-1])
+		if prefs.Rotation.Mode == rotation.Personal && prefs.ScoreGate.Basis == scoreManual && prefs.ScoreGate.HideUnknown {
+			mode = iqText("我的高分优先", "My top ratings")
+		}
+	}
+	return iqText("当前策略 · ", "Rotation · ") + mode
 }
