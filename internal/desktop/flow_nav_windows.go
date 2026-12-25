@@ -65,9 +65,8 @@ var navigation = map[int][]navSection{
 		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}}},
 		{"播放记录", "Playback", []navItem{{idHistory, "播放历史"}, {idSceneHistory, "整组历史"}, {idCoverageLab, "轮换洞察"}}},
 		{"作品欣赏", "Showcase", []navItem{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idArtGallery, "艺术画廊"}, {idMemoryRoom, "那年今日"}, {idSalon, "私人策展人"}}}},
-	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idAlbums, "智能相册"}, {idPeople, "人物相册"}, {idRecycle85, "拾景回收站"}}},
-		{"搜索与分类", "Find and organize", []navItem{{idSmartShelf, "智能分类"}, {idOrganizer, "智能整理"}, {idSeries105, "摄影系列"}}},
-		{"清理与归档", "Cleanup and archiving", []navItem{{idDedup, "重复管理"}, {idClean85, "智能清理"}, {idArchiveDesk, "归档助手"}}},
+	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idRecycle85, "拾景回收站"}}},
+		{"搜索与分类", "Find and organize", []navItem{{idSmartShelf, "智能分类"}, {idSeries105, "摄影系列"}}},
 		{"文件与版本", "Files and versions", []navItem{{idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
 	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}}},
 		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}}},
@@ -80,6 +79,8 @@ var navigation = map[int][]navSection{
 func primarySlot(i int) bool { return len(navigation[i]) != 0 }
 func actionAliases(id uintptr) string {
 	switch id {
+	case idAlbums:
+		return "我的相册 加入相册"
 	case idScoreBrowser:
 		return "AI 低分"
 	case idLayout:

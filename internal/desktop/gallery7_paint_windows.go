@@ -221,7 +221,9 @@ func (v *galleryView) paint95(mem uintptr) {
 	tint := flowMix(themeColor(bg), themeColor(galleryAccent()), 12)
 	box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
 
-	label(mem, rect{133, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, readable95(muted, tint), 0x8000)
+	if right >= 760 {
+		label(mem, rect{226, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, readable95(muted, tint), 0x8000)
+	}
 	if len(gallery.tiles) == 0 {
 		y := v.height / 2
 		label(mem, rect{0, y - 42, right, y}, "暂无匹配图片", desk.title, ink, 1)

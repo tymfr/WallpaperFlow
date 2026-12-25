@@ -47,7 +47,7 @@ func (s galleryScope) summary(status string) string {
 	if s == (galleryScope{}) {
 		return status
 	}
-	prefix := iqText("工作台", "Scope")
+	prefix := iqText("筛选", "Scope")
 	if s.folder != "" {
 		prefix += " · " + filepath.Base(s.folder)
 	}
@@ -190,8 +190,7 @@ func (v *galleryView) workbench() error {
 		fmtCount("无法解码", "Unreadable", s.broken),
 		fmtCount("尚无标签", "Untagged", s.untagged), "",
 		iqText("按绑定目录逐级选择…", "Browse folders…"), iqText("按拍摄月份筛选…", "Capture month…"),
-		iqText("清除目录与月份限制", "Clear folder and month"),
-		"", iqText("收藏篮    Ctrl+B", "Basket    Ctrl+B"), iqText("快速选片    K", "Quick picks    K")})
+		iqText("清除目录与月份限制", "Clear folder and month")})
 	if id == 0 || gallery.view != v {
 		return nil
 	}
@@ -243,10 +242,6 @@ func (v *galleryView) workbench() error {
 			filter = selected(gallery.filter)
 			query = editText(gallery.query)
 		}
-	case 13:
-		return basketMenu(h)
-	case 14:
-		return galleryQuickViewer()
 	default:
 		return nil
 	}
@@ -262,4 +257,44 @@ func (v *galleryView) workbench() error {
 	}
 	user.NewProc("SetFocus").Call(h)
 	return nil
+}
+
+// Keep the management menu independent of catalog scans and selection filters.
+var galleryCollections = []navItem{{idAlbums, "智能相册"}, {idPeople, "人物相册"}, {idOrganizer, "智能整理"}}
+var galleryCleanup = []navItem{{idDedup, "重复管理"}, {idClean85, "智能清理"}, {idArchiveDesk, "归档助手"}}
+
+func libraryManagementItems() []navItem {
+	items := []navItem{{gImport, "＋ 添加文件夹"}, {idLayout, iqText("管理壁纸文件夹", "Manage wallpaper folders")}, {}}
+	items = append(items, galleryCollections...)
+	items = append(items, navItem{gBasket, iqText("收藏篮    Ctrl+B", "Basket    Ctrl+B")})
+	items = append(items, navItem{})
+	items = append(items, galleryCleanup...)
+	return append(items, navItem{}, navItem{idRecycle85, "拾景回收站"})
+}
+func (v *galleryView) manageLibrary() error {
+	h := gallery.window
+	if h == 0 || v == nil || gallery.view != v || privateMode() || !vaultGalleryAllowed() {
+		return nil
+	}
+	items := libraryManagementItems()
+	labels := make([]string, len(items))
+	for i, item := range items {
+		if item.id != 0 {
+			labels[i] = tr(item.label)
+		}
+	}
+	n := pickMenu(h, labels)
+	if n == 0 || gallery.window != h || gallery.view != v || privateMode() || !vaultGalleryAllowed() {
+		return nil
+	}
+	id := items[n-1].id
+	switch id {
+	case 0:
+		return nil
+	case gImport, gBasket:
+		return galleryAction(id)
+	case idLayout:
+		showPanel()
+	}
+	return command(id)
 }

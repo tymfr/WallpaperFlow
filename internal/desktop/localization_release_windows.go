@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.6.0", []string{"图库管理集中打开文件夹设置、相册、人物和清理工具。", "相册在独立标签页打开，返回图库时保留浏览位置。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.5.0", []string{"个人审美集中查看我的评分、AI 低分与猜你喜欢。", "轮换管理可选我的高分优先，应用后生效。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.4.0", []string{"从图库或选片进入摄影工作台，保留当前照片与附近照片的顺序。", "选片与摄影工作台共用全屏评分，随身摄影档案移入更多工具。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.3.0", []string{"设置中心集中管理轮换、显示器、偏好、快捷键与外观。", "导出配置、恢复备份和便携模式统一移到数据与恢复。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -132,6 +133,8 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"图库管理集中打开文件夹设置、相册、人物和清理工具。":     "Manage folders, albums, people and cleanup from the library toolbar.",
+		"相册在独立标签页打开，返回图库时保留浏览位置。":       "Albums open in tabs, preserving your position in the library.",
 		"个人审美集中查看我的评分、AI 低分与猜你喜欢。":      "Review your ratings, low AI scores and recommendations in Personal taste.",
 		"轮换管理可选我的高分优先，应用后生效。":           "Choose My top ratings in Rotation and click Apply to use it.",
 		"从图库或选片进入摄影工作台，保留当前照片与附近照片的顺序。": "Keep the current photo and nearby images in order when switching to Studio.",

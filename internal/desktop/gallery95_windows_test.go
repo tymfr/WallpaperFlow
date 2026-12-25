@@ -154,6 +154,10 @@ func TestGallery95NativeTabsCompareAndPrivacy(t *testing.T) {
 	}
 	for _, size := range []int32{galleryWidth, 1240, 1730, 2420} {
 		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, uintptr(size), 850, 0x16)
+		manage, filter, timeline := windowBounds(galleryChild(gManageLibrary)), windowBounds(galleryChild(gWorkBench)), windowBounds(galleryChild(gTimeline))
+		if manage.Right <= manage.Left || manage.Right > filter.Left || filter.Right > timeline.Left {
+			t.Fatal("gallery toolbar overlap", size, manage, filter, timeline)
+		}
 		right := windowBounds(h).Left + v.width - v.sideWidth()
 		if r := windowBounds(galleryChild(gCompare95)); r.Right > right || r.Left < windowBounds(galleryChild(gDetach95)).Right {
 			t.Fatal("browser toolbar overflow", size, r)
@@ -178,5 +182,73 @@ func TestGallery95NativeTabsCompareAndPrivacy(t *testing.T) {
 	clearGallery95()
 	if len(v.browser.tabs) > 0 || len(v.browser.pins) > 0 || len(boards95) > 0 || u.h != 0 {
 		t.Fatal("private sessions survived")
+	}
+}
+
+func TestGalleryAlbumTabReuse(t *testing.T) {
+	paths, _ := viewerFixture(t)
+	saved, position, prior := gallery, lastGallery, activeAlbum
+	defer func() { gallery, lastGallery, activeAlbum = saved, position, prior }()
+	initStyle()
+	defer freeStyle()
+	h := galleryWindow95(t, "WFAlbumTabsTest", galleryProc)
+	defer user.NewProc("DestroyWindow").Call(h)
+	setupGallery(h)
+	v := gallery.view
+	setSelection(gallery.filter, 2)
+	galleryReload(true)
+	v.zoom(1)
+	v.scrollTo(100)
+	offset := v.grid.offset
+	gallery.pick = 2
+	pick := gallery.tiles[2].item.Path
+	a := album{Name: "albums test", Paths: []string{paths[0], paths[1]}}
+	book := albumDefaults()
+	if err := book.save(-1, a); err != nil {
+		t.Fatal(err)
+	}
+	open := func(data album, count int) {
+		t.Helper()
+		if err := v.openAlbumTab(data); err != nil || len(v.browser.tabs) != count || len(gallery.tiles) != len(data.Paths) {
+			t.Fatal(err, len(v.browser.tabs), len(gallery.tiles))
+		}
+	}
+	open(a, 2)
+	if v.browser.current().page.transient != nil {
+		t.Fatal("saved album treated as preview")
+	}
+	preview := album{Name: a.Name, Paths: []string{paths[2]}}
+	open(preview, 3)
+	open(a, 3)
+	if v.browser.active != 1 {
+		t.Fatal("wrong album")
+	}
+	open(preview, 3)
+	preview.Paths[0] = paths[1]
+	v.switchTab95(0)
+	if v.grid.offset != offset || gallery.tiles[gallery.pick].item.Path != pick || v.grid.zoom != 1 {
+		t.Fatal("lost library position")
+	}
+	v.switchTab95(2)
+	if len(gallery.tiles) != 1 || gallery.tiles[0].item.Path != paths[2] {
+		t.Fatal("preview snapshot changed")
+	}
+}
+
+func TestLibraryManagementCommands(t *testing.T) {
+	seen := map[uintptr]bool{}
+	for _, item := range libraryManagementItems() {
+		if item.id == 0 {
+			continue
+		}
+		if item.label == "" || seen[item.id] {
+			t.Fatal("invalid library command", item)
+		}
+		seen[item.id] = true
+	}
+	for _, id := range []uintptr{gImport, idLayout, idAlbums, idPeople, idOrganizer, idDedup, idClean85, idArchiveDesk, idRecycle85} {
+		if !seen[id] {
+			t.Fatal("missing library command", id)
+		}
 	}
 }

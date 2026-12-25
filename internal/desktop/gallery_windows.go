@@ -35,7 +35,7 @@ const (
 	gTarget
 	gHelp
 	gAlbums
-	gDupes
+	gQuickPicks
 	gInfo
 	gCopyPath
 	gCopyFile
@@ -679,7 +679,7 @@ func openGallery() error {
 		w = max(w, min(1280, work.Right-work.Left-96))
 		ht = max(ht, min(810, work.Bottom-work.Top-96))
 	}
-	h, err := centered(galleryClass, "相片轮换 · 图片库", w, ht, 0x02cf0000)
+	h, err := centered(galleryClass, "拾景 · 我的图库", w, ht, 0x02cf0000)
 	if err != nil {
 		return err
 	}
@@ -710,6 +710,8 @@ func galleryAction(id uintptr) error {
 		return nil
 	case gBatch85:
 		return gallery.view.batchMenu()
+	case gManageLibrary:
+		return gallery.view.manageLibrary()
 	case gWorkBench:
 		return gallery.view.workbench()
 	case gBasket:
@@ -735,7 +737,7 @@ func galleryAction(id uintptr) error {
 	case gQuickRating:
 		return gallery.view.quickRate(gallery.pick)
 	case gAlbums:
-		return openAlbums()
+		return command(idAlbums)
 	case gAI:
 		return openGalleryAI()
 	case gInfo, gBack:
@@ -750,8 +752,8 @@ func galleryAction(id uintptr) error {
 		showPanel()
 		showDeskPage(true)
 		return browseFolder()
-	case gDupes:
-		return openDuplicates()
+	case gQuickPicks:
+		return galleryQuickViewer()
 	case gReset:
 		if albumConfirm(gallery.window, tr("重置按时段记录的停留偏好和暂缓推荐？收藏和标签将保留。")) {
 			return albumFeedback("", true)

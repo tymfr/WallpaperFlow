@@ -199,17 +199,13 @@ func albumsNotice() {
 	setText(u.notice, text)
 }
 func showAlbum(a album) error {
-	activeAlbum = a
 	if err := openGallery(); err != nil {
 		return err
 	}
-	if gallery.window == 0 {
+	if gallery.view == nil || privateMode() || !vaultGalleryAllowed() {
 		return nil
 	}
-	setSelection(gallery.filter, albumFilter)
-	setText(gallery.query, "")
-	galleryReload(true)
-	return nil
+	return gallery.view.openAlbumTab(a)
 }
 func albumAction(id uintptr) error {
 	u := &albumsUI

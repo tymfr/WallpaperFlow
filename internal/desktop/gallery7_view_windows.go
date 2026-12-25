@@ -18,6 +18,7 @@ const (
 	gWorkBench
 	gBasket
 	gAddBasket
+	gManageLibrary
 )
 const (
 	galleryTop  = 153
@@ -72,7 +73,8 @@ func setupGallery(h uintptr) {
 	btn := func(id uintptr, text string, x, y, w int32) uintptr {
 		return formControl(h, "BUTTON", text, 0x1000b, x, y, w, 34, id)
 	}
-	btn(gWorkBench, iqText("工作台 ▾", "Library ▾"), 18, 65, 102)
+	btn(gManageLibrary, iqText("图库管理 ▾", "Manage ▾"), 18, 65, 108)
+	btn(gWorkBench, iqText("筛选 ▾", "Filters ▾"), 134, 65, 82)
 	v.setupBrowser95(btn)
 	btn(gTimeline, "时间轴", 0, 65, 94)
 	btn(gTileSize, "中图", 0, 0, 96)
@@ -111,8 +113,8 @@ func setupGallery(h uintptr) {
 		{gChange, "只换此屏"}, {gLock, "锁定此屏"},
 		{gTag, "保存标签"}, {gExclude, "不再显示"},
 		{gSafe, "设为安全壁纸"}, {gLocate, "打开图片位置"},
-		{gAI, "本地 AI"}, {gAlbums, "我的相册"},
-		{gDupes, "重复管理"}, {gPhotoStudy, "摄影解析  P"},
+		{gAI, "本地 AI"}, {gAlbums, "加入相册…"},
+		{gQuickPicks, iqText("快速选片  K", "Quick picks  K")}, {gPhotoStudy, "摄影解析  P"},
 	} {
 		b := btn(spec.id, spec.name, 0, 0, 121)
 		send(b, 0x30, smallFont, 0)
@@ -171,7 +173,7 @@ func (v *galleryView) resize() {
 	pair(gTag, gExclude, 384)
 	pair(gSafe, gLocate, 430)
 	pair(gAI, gAlbums, 503)
-	pair(gDupes, gPhotoStudy, 549)
+	pair(gQuickPicks, gPhotoStudy, 549)
 	anchor, delta := v.grid.anchor()
 	v.layout(anchor, delta)
 }

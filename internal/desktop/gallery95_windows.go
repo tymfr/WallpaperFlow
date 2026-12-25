@@ -453,3 +453,35 @@ func openLibrarySection(filter int) error {
 	}
 	return v.newTab95(tab95{page: galleryPosition{filter: filter, folded: v.folded, sort: selected(gallery.sort), zoom: v.grid.zoom, list: v.grid.list, waterfall: v.grid.waterfall}})
 }
+func (v *galleryView) openAlbumTab(a album) error {
+	// Saved albums follow their current definition. Preview tabs own a snapshot.
+	book, err := loadAlbums()
+	if err != nil {
+		return err
+	}
+	same := func(other album) bool {
+		return a.Name == other.Name && a.Query == other.Query && slices.Equal(a.Paths, other.Paths)
+	}
+	saved := slices.ContainsFunc(book.Albums, same)
+	for i, t := range v.browser.tabs {
+		p := t.page
+		if p.filter != albumFilter || p.album != a.Name || p.query != "" || p.scope != (galleryScope{}) {
+			continue
+		}
+		if (saved && p.transient == nil) || (!saved && p.transient != nil && same(*p.transient)) {
+			if v.browser.active == i {
+				v.savePage95()
+				v.restorePage95()
+			} else {
+				v.switchTab95(i)
+			}
+			return nil
+		}
+	}
+	p := galleryPosition{filter: albumFilter, album: a.Name, folded: v.folded, sort: selected(gallery.sort), zoom: v.grid.zoom, list: v.grid.list, waterfall: v.grid.waterfall}
+	if !saved {
+		a.Paths = slices.Clone(a.Paths)
+		p.transient = &a
+	}
+	return v.newTab95(tab95{page: p})
+}
