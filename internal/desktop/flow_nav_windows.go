@@ -170,8 +170,7 @@ func layoutHome() {
 	moveHome(idMini, hero.Right-86, 15, 40, 38)
 	moveHome(idHide, hero.Right-40, 15, 40, 38)
 	moveHome(idAskLibrary, hero.Left+174, 15, hero.Right-hero.Left-488-extra, 38)
-	moveHome(idPickStar, hero.Right-103, hero.Top+12, 40, 40)
-	moveHome(idFlowFocus, hero.Right-56, hero.Top+12, 40, 40)
+	layoutPhotoTools(flowPanels())
 	appearance.Home.Rail.place(!hideHomeRail())
 	deskShow(controlID(idRailToggle), !hideHomeRail())
 	title := "折叠导航"
@@ -218,6 +217,27 @@ func layoutHome() {
 
 const deckHalf = 187
 
+// Keep actions inside the selected panel, even with three unequal monitors.
+func layoutPhotoTools(panels []rect) {
+	if mainWindow == 0 || mini.active || flow.focus || desk.settings {
+		return
+	}
+	for i, r := range panels {
+		if flowPanelIndex(i) != desk.selected {
+			continue
+		}
+		x, y := r.Right-210, r.Top+12
+		if flow.toolOrigin == (point{x, y}) {
+			return
+		}
+		flow.toolOrigin = point{x, y}
+		moveHome(idHomeRate, x, y, 50, 40)
+		moveHome(idHomeExif, x+56, y, 50, 40)
+		moveHome(idPickStar, x+112, y, 40, 40)
+		moveHome(idFlowFocus, x+158, y, 40, 40)
+		return
+	}
+}
 func layoutTransport() {
 	mid, y := homeCenter(), hero.Bottom-51
 	for i, id := range deckIDs {

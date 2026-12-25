@@ -429,6 +429,13 @@ func TestDeskNativeIntegration(t *testing.T) {
 	if glass.key.file != paths[1] || bytes.Equal(night, glass.frame) {
 		t.Fatal("pair mode ignored the selected monitor")
 	}
+	func() {
+		defer photoStudioPrivate()
+		click(idHomeExif)
+		if photoStudio == nil || photoStudio.tab != idPhotoData || photoStudio.shot.path != paths[1] {
+			t.Fatal("EXIF opened for wrong screen")
+		}
+	}()
 	send(mainWindow, 0x201, 1, 350|200<<16)
 	if desk.selected != 0 {
 		t.Fatal("comparison lost its target")
@@ -440,6 +447,11 @@ func TestDeskNativeIntegration(t *testing.T) {
 	send(mainWindow, wmCommand, 2, 0)
 	if flow.focus || !visible(startBtn) {
 		t.Fatal("Esc did not restore controls")
+	}
+	for _, id := range []uintptr{idHomeRate, idHomeExif, idPickStar, idFlowFocus} {
+		if !visible(controlID(id)) || flowControlRect(controlID(id)).Right > flowPanels()[0].Right {
+			t.Fatal("tool misplaced after Esc", id)
+		}
 	}
 	click(idFlowTheme)
 	click(idDeskScreen + 1)

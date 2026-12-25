@@ -19,18 +19,35 @@ func homePhotoAction(id uintptr, confirm func(uintptr, string) bool) error {
 		return nil
 	}
 	slot := desk.selected
+	path, err := selectedPreviewPath(slot)
+	if err != nil || path == "" {
+		return err
+	}
+	return manageWallpaper(mainWindow, path, slot, id == idFlowDelete, confirm)
+}
+
+func selectedPreviewPath(slot int) (string, error) {
+	if mini.active || desk.settings || privateMode() || vaultLocked() {
+		return "", nil
+	}
+	if slot != desk.selected || slot < 0 || slot >= len(displays.screens) {
+		return "", changedPhotoError()
+	}
 	path := flowPath(slot)
+	if vaultHidden(path) || viewerPending(path) {
+		return "", errLocalOnly
+	}
 	for i := range flowPanels() {
 		if flowPanelIndex(i) != slot {
 			continue
 		}
 		c := &desk.previews[i]
 		if path == "" || c.file != wallpaperImage(slot) || len(c.pixels) == 0 || len(c.old) > 0 {
-			return errors.New(iqText("请等待选中屏幕的预览加载完成。", "Wait for the selected preview to finish loading."))
+			return "", errors.New(iqText("请等待选中屏幕的预览加载完成。", "Wait for the selected preview to finish loading."))
 		}
-		return manageWallpaper(mainWindow, path, slot, id == idFlowDelete, confirm)
+		return path, nil
 	}
-	return changedPhotoError()
+	return "", changedPhotoError()
 }
 
 // slot == -1 is the viewer: browsing may have moved beyond the current desktop.
@@ -335,4 +352,16 @@ func recycleWallpaper(book *recycleBook, r recycleRecord, verifySlot int) error 
 	rescan()
 	refreshRecycleViews()
 	return nil
+}
+func rateSelectedPreview(pick func(uintptr) uintptr) error {
+	slot := desk.selected
+	path, err := selectedPreviewPath(slot)
+	if err != nil || path == "" {
+		return err
+	}
+	device := displays.screens[slot].id
+	return ratePhotoMenu(mainWindow, path, func() bool {
+		now, err := selectedPreviewPath(slot)
+		return err == nil && now == path && displays.screens[slot].id == device
+	}, pick, nil)
 }

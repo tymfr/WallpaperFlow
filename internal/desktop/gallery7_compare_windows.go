@@ -127,32 +127,50 @@ func (v *galleryView) quickRate(i int) error {
 	if len(t.group) > 0 {
 		return nil
 	}
+	return ratePhotoMenu(gallery.window, path, func() bool { return gallery.view == v }, pickRating, func() {
+		if selected(gallery.sort) == 11 || strings.Contains(strings.ToLower(editText(gallery.query)), "match") {
+			galleryReload(false)
+		} else {
+			v.redraw()
+		}
+	})
+}
+
+func ratePhotoMenu(owner uintptr, path string, current func() bool, pick func(uintptr) uintptr, after func()) error {
+	if privateMode() || vaultLocked() || !current() {
+		return nil
+	}
 	src, ok := ratingSource(path)
 	if !ok {
 		return fmt.Errorf("请等待图片索引完成。")
 	}
+	id := pick(owner)
+	if id < 1 || id > 5 || privateMode() || vaultLocked() {
+		return nil
+	}
+	if !current() {
+		return changedPhotoError()
+	}
+	if err := savePhotoRating(path, src, []int{100, 85, 50, 20, 0}[id-1], id == 5); err != nil {
+		return err
+	}
+	if after != nil {
+		after()
+	}
+	return nil
+}
+func pickRating(owner uintptr) uintptr {
 	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
 	if menu == 0 {
-		return nil
+		return 0
 	}
 	defer user.NewProc("DestroyMenu").Call(menu)
 	for i, n := range []string{"非常喜欢 · 100", "喜欢 · 85", "一般 · 50", "不喜欢 · 20", "恢复原分"} {
 		menuItem(menu, uintptr(1+i), n, 0)
 	}
 	pos, _ := cursorPoint()
-	id, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(pos.X), uintptr(pos.Y), 0, gallery.window, 0)
-	if id < 1 || id > 5 || gallery.view != v || privateMode() {
-		return nil
-	}
-	if err := savePhotoRating(path, src, []int{100, 85, 50, 20, 0}[id-1], id == 5); err != nil {
-		return err
-	}
-	if selected(gallery.sort) == 11 || strings.Contains(strings.ToLower(editText(gallery.query)), "match") {
-		galleryReload(false)
-	} else {
-		v.redraw()
-	}
-	return nil
+	id, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(pos.X), uintptr(pos.Y), 0, owner, 0)
+	return id
 }
 func matchBadge(b rect) rect { return rect{b.Left + 8, b.Bottom - 65, b.Left + 100, b.Bottom - 36} }
 

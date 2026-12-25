@@ -111,7 +111,7 @@ func TestHomeResizeNative(t *testing.T) {
 		for _, compact := range []bool{true, false} {
 			appearance.CompactRail = compact
 			showDeskPage(false)
-			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idFlowExclude, idFlowLock, idFlowDelete, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
+			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idHomeRate, idHomeExif, idPickStar, idFlowFocus, idFlowExclude, idFlowLock, idFlowDelete, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
 			showDeskPage(true)
 			ids := []uintptr{idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide, idDifferent, idIndependent, idPreview, idInstall}
 			for i := range settingsButtons {

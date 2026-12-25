@@ -186,6 +186,7 @@ func flowRing(dc uintptr, x, y int32, f float64) {
 func prepareDashboard() {
 	flowCheckHover()
 	panels := flowPanels()
+	layoutPhotoTools(panels)
 	var selected *deskPreview
 	for i, r := range panels {
 		idx := flowPanelIndex(i)
@@ -334,7 +335,7 @@ func homeNotice() string {
 		return loadWarning
 	case keysProblem != nil:
 		return tr("快捷键未启用，请打开高级设置。")
-	case flow.hot != 0 && hotID != idFlowExclude && hotID != idFlowDelete && (flowIconOnly(hotID) || appearance.CompactRail):
+	case flow.hot != 0 && hotID != idFlowExclude && hotID != idFlowDelete && hotID != idHomeRate && hotID != idHomeExif && (flowIconOnly(hotID) || appearance.CompactRail):
 		return editText(flow.hot)
 	case status != "" && !strings.HasPrefix(status, tr("当前壁纸   /   ")) && !strings.HasPrefix(status, desktopLabel()) && status != tr("已暂停，当前壁纸会保留。"):
 		return status

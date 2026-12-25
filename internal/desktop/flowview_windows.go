@@ -22,11 +22,14 @@ const (
 const (
 	idFlowExclude = 4625
 	idFlowDelete  = 4626
+	idHomeRate    = 30180
+	idHomeExif    = 30181
 )
 
 var hero = rect{201, 112, 939, 480}
 
 type flowView struct {
+	toolOrigin             point
 	exposureHover          rect
 	update                 homeUpdate
 	shots                  [3]homeShot
@@ -221,6 +224,7 @@ func flowFocus(on bool) {
 		return
 	}
 	flow.focus = on
+	flow.toolOrigin = point{}
 	flow.lastMove = time.Now()
 	appearance.Home.Rail.place(!on && !hideHomeRail())
 	deskShow(controlID(idRailToggle), !on && !hideHomeRail())
@@ -250,6 +254,8 @@ func flowFocus(on bool) {
 	user.NewProc("SetWindowPos").Call(h, 0, x, y, 40, 40, 4|swpNoActivate|swpShow)
 	immersiveTools(on)
 	if !on {
+		flow.toolOrigin = point{}
+		layoutPhotoTools(flowPanels())
 		layoutTransport()
 	}
 	if on {
@@ -332,6 +338,14 @@ func flowCommand(id uintptr) (bool, error) {
 		if !privateMode() {
 			flowFocus(!flow.focus)
 		}
+	case idHomeRate:
+		return true, rateSelectedPreview(pickRating)
+	case idHomeExif:
+		path, err := selectedPreviewPath(desk.selected)
+		if err != nil || path == "" {
+			return true, err
+		}
+		return true, openStudioSequence(path, idPhotoData, homeSequence(path, flowSlot()))
 	case idFlowExclude, idFlowDelete:
 		return true, homePhotoAction(id, albumConfirm)
 	case idFlowLock:
@@ -349,7 +363,7 @@ func flowCaption(path string) string {
 func flowSetCaption(id uintptr, value string) {
 	if h := controlID(id); h != 0 && editText(h) != value {
 		setText(h, value)
-		if id == idFlowExclude || id == idFlowDelete {
+		if id == idFlowExclude || id == idFlowDelete || id == idHomeRate || id == idHomeExif {
 			desk.actionTips.update(h)
 		}
 		homeButtonDamage(h)
@@ -392,6 +406,8 @@ func flowPrepare() {
 	}
 	flowSetCaption(idFlowLock, lock)
 	screen := desk.selected + 1
+	flowSetCaption(idHomeRate, fmt.Sprintf(iqText("给显示器 %d 的照片评分", "Rate photo on display %d"), screen))
+	flowSetCaption(idHomeExif, fmt.Sprintf(iqText("查看显示器 %d 的拍摄参数", "View EXIF on display %d"), screen))
 	flowSetCaption(idFlowExclude, fmt.Sprintf(iqText("排除显示器 %d 的壁纸 · 保留原图", "Exclude wallpaper on display %d · Keep file"), screen))
 	flowSetCaption(idFlowDelete, fmt.Sprintf(iqText("删除显示器 %d 的壁纸 · 移到拾景回收站", "Delete wallpaper on display %d · Move to app recycle bin"), screen))
 }

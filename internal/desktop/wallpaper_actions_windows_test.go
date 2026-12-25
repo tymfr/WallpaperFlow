@@ -400,3 +400,33 @@ func TestWallpaperLiveReadback(t *testing.T) {
 		}
 	}
 }
+
+func TestHomeSelectedRating(t *testing.T) {
+	paths, _ := wallpaperFixture(t)
+	left, right := paths[0], paths[1]
+	before := photoReview(left)
+	if err := rateSelectedPreview(func(uintptr) uintptr { return 2 }); err != nil || photoReview(right).mine != 85 || photoReview(left) != before {
+		t.Fatal("selected screen", err, photoReview(right))
+	}
+	if err := rateSelectedPreview(func(uintptr) uintptr { desk.selected = 0; return 1 }); err == nil || photoReview(right).mine != 85 || photoReview(left) != before {
+		t.Fatal("changed screen was rated", err)
+	}
+	desk.selected = 1
+	if err := rateSelectedPreview(func(uintptr) uintptr { wall.shown[1] = paths[2]; return 3 }); err == nil || photoReview(right).mine != 85 {
+		t.Fatal("rotation during rating", err)
+	}
+	wall.shown[1] = right
+	if err := rateSelectedPreview(func(uintptr) uintptr { return 5 }); err != nil || photoReview(right).mine != -1 {
+		t.Fatal("reset", err)
+	}
+	desk.previews[1].old = []byte{1, 2, 3, 4}
+	blocked := func(uintptr) uintptr { t.Fatal("rating unavailable"); return 0 }
+	if err := rateSelectedPreview(blocked); err == nil {
+		t.Fatal("transition")
+	}
+	desk.previews[1].old = nil
+	prefs.Safety = true
+	if err := rateSelectedPreview(blocked); err != nil {
+		t.Fatal(err)
+	}
+}

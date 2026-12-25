@@ -53,11 +53,21 @@ func TestHomeRepaintScope(t *testing.T) {
 			appearance.CompactRail = index == 1
 			flow.hot = 0
 			flowPrepare()
-			note := homeNotice()
-			if n := send(desk.actionTips.tooltip, 0x40d, 0, 0); n != 2 {
-				t.Fatalf("expected exactly two tooltips, got %d", n)
+			layoutPhotoTools(flowPanels())
+			panel := flowPanels()[index]
+			last := panel.Left
+			for _, id := range []uintptr{idHomeRate, idHomeExif, idPickStar, idFlowFocus} {
+				r := flowControlRect(controlID(id))
+				if r.Left < last || r.Right > panel.Right || r.Right <= r.Left || r.Top < panel.Top || r.Bottom > panel.Bottom {
+					t.Fatal("tool outside selected panel", id, index, r, panel)
+				}
+				last = r.Right
 			}
-			for _, id := range []uintptr{idFlowExclude, idFlowDelete} {
+			note := homeNotice()
+			if n := send(desk.actionTips.tooltip, 0x40d, 0, 0); n != 4 {
+				t.Fatalf("expected four tooltips, got %d", n)
+			}
+			for _, id := range []uintptr{idFlowExclude, idFlowDelete, idHomeRate, idHomeExif} {
 				child := controlID(id)
 				var buf [256]uint16
 				info := tipInfo{owner: mainWindow, flags: 0x11, id: child, text: &buf[0]}

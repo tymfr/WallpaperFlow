@@ -64,7 +64,7 @@ func TestReleaseDisplayLayout(t *testing.T) {
 				for _, link := range deskLinks {
 					checkDeskButton(t, h, link.id, 108)
 				}
-				for _, id := range []uintptr{idMini, idHide, idPrev, idStart, idNext, idPeek, idPickStar, idSafe, idDisplaySettings, idRotationHub, idSpaces, idVisionHub, idCullHub, idFlowAdd, idFlowTheme, idFlowLibrary, idFlowExclude, idFlowLock, idFlowDelete, idFlowFocus, idFlowTile, idFlowTile + 1, idFlowTile + 2, idFlowTile + 3, idFlowTile + 4} {
+				for _, id := range []uintptr{idMini, idHide, idPrev, idStart, idNext, idPeek, idHomeRate, idHomeExif, idPickStar, idSafe, idDisplaySettings, idRotationHub, idSpaces, idVisionHub, idCullHub, idFlowAdd, idFlowTheme, idFlowLibrary, idFlowExclude, idFlowLock, idFlowDelete, idFlowFocus, idFlowTile, idFlowTile + 1, idFlowTile + 2, idFlowTile + 3, idFlowTile + 4} {
 					checkDeskButton(t, h, id, 0)
 				}
 				showDeskPage(true)
@@ -103,7 +103,7 @@ func TestReleaseDisplayLayout(t *testing.T) {
 						edge := r.Left + 184
 						// Page arrows, monitor tabs and actions must have disjoint hit regions.
 						var header []rect
-						for _, id := range []uintptr{idDeskScreen, idDeskScreen + 1, idDeskScreen + 2, idFlowPair, idPrevScreen, idMoreScreen, idPickStar, idFlowFocus, idAskLibrary, idFlowAdd, idFlowTheme, idHomeFullscreen, idMini, idHide} {
+						for _, id := range []uintptr{idDeskScreen, idDeskScreen + 1, idDeskScreen + 2, idFlowPair, idPrevScreen, idMoreScreen, idHomeRate, idHomeExif, idPickStar, idFlowFocus, idAskLibrary, idFlowAdd, idFlowTheme, idHomeFullscreen, idMini, idHide} {
 							c := controlID(id)
 							if !layoutButtonShown(c) {
 								continue

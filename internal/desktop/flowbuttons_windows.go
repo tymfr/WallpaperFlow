@@ -8,7 +8,7 @@ import (
 
 func flowIconOnly(id uintptr) bool {
 	switch id {
-	case idPrev, idNext, idStart, idPeek, idPickStar, idFlowFocus, idFlowLock, idFlowExclude, idFlowDelete, idHomeFullscreen, idFlowTheme, idAppearance, idMini, idHide:
+	case idPrev, idNext, idStart, idPeek, idHomeRate, idHomeExif, idPickStar, idFlowFocus, idFlowLock, idFlowExclude, idFlowDelete, idHomeFullscreen, idFlowTheme, idAppearance, idMini, idHide:
 		return true
 	}
 	return false
@@ -65,7 +65,8 @@ func flowTransport(d drawItem) {
 	}
 	accent := flowAccent()
 	var p []byte
-	if !flow.focus && id != idFlowFocus && id != idPickStar {
+	overlay := flow.focus || id == idFlowFocus || id == idPickStar || id == idHomeRate || id == idHomeExif
+	if !overlay {
 		p = make([]byte, w*h*4)
 		deckSurface(p, r)
 	} else {
@@ -75,7 +76,7 @@ func flowTransport(d drawItem) {
 	fill, fg := uintptr(0x0b1c30), uintptr(0xf4f7ff)
 	radius := float64(min(w, h))/2 - 1
 	opacity := 0
-	if id == idFlowFocus || id == idPickStar || flow.focus {
+	if overlay {
 		opacity = 185
 	}
 	if hot {
@@ -134,7 +135,7 @@ func flowTransport(d drawItem) {
 		for x := 0; x < w; x++ {
 			i := 4 * (y*w + x)
 			dx, dy := float64(x)-float64(w-1)/2, float64(y)-float64(h-1)/2
-			dist := math.Hypot(dx, dy)
+			dist := math.Hypot(max(0, math.Abs(dx)-float64(max(0, w-h))/2), dy)
 			a := uintptr(min(255, max(0, float64(opacity)*min(1, radius+.5-dist))))
 			base := uintptr(p[i]) | uintptr(p[i+1])<<8 | uintptr(p[i+2])<<16
 			color := flowMix(base, fill, a)
@@ -166,6 +167,10 @@ func flowTransport(d drawItem) {
 	glyph := "\ue72e"
 	face := desk.symbol
 	switch id {
+	case idHomeRate:
+		glyph, face = iqText("评分", "Rate"), smallFont
+	case idHomeExif:
+		glyph, face = iqText("参数", "EXIF"), smallFont
 	case idPickStar:
 		glyph = "\ueb51"
 		if path := flowPath(desk.selected); path != "" && pathIndex(prefs.Favorites, path) >= 0 {

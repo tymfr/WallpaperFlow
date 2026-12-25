@@ -209,6 +209,8 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	startBtn = home(idStart, "开始轮换", 542, 361, 54, 54)
 	nextBtn = home(idNext, "下一张", 607, 366, 40, 44)
 	home(idPeek, "预览下一张", 653, 366, 40, 44)
+	desk.actionTips.update(home(idHomeRate, "快速评分", 0, 0, 50, 40))
+	desk.actionTips.update(home(idHomeExif, "拍摄参数", 0, 0, 50, 40))
 	home(idPickStar, "收藏此屏", 836, hero.Top+15, 40, 40)
 	home(idFlowFocus, "沉浸查看", 882, hero.Top+15, 40, 40)
 	home(idJournalCover, "今日画报", 702, 440, 105, 32)
@@ -422,7 +424,10 @@ func deskCommand(id uintptr) (bool, error) {
 		layoutMonitors()
 		refreshPanel()
 	case idPickStar:
-		path := flowPath(desk.selected)
+		path, targetErr := selectedPreviewPath(desk.selected)
+		if targetErr != nil {
+			return true, targetErr
+		}
 		if path == "" {
 			return true, fmt.Errorf("当前屏幕暂无壁纸。")
 		}
