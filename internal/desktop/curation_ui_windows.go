@@ -82,7 +82,7 @@ func openCuration() error {
 	}
 	setCurationState("")
 	curationTick()
-	displayForm(curateUI.window)
+	displayAnalysisTool(curateUI.window, adCurate)
 	return nil
 }
 
@@ -364,6 +364,9 @@ func curationAction(id uintptr) error {
 			// The hidden window keeps its timer and receives completion.
 			setCurationState("后台甄选中")
 			user.NewProc("ShowWindow").Call(h, 0)
+			if studio != nil && studio.tab == adCurate && belongs(studio.h, h) {
+				studio.setTab(adPicks)
+			}
 		}
 	case curateOpen, curateGallery:
 		dir := editText(curateUI.dest)
@@ -409,6 +412,7 @@ func curationProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		}
 		user.NewProc("DestroyWindow").Call(h)
 	case wmDestroy:
+		panelClosed(h)
 		stopCuration()
 		curateUI.window = 0
 		setCurationState("")

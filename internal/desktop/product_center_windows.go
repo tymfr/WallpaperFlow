@@ -347,7 +347,7 @@ func productProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			fill, fg, edge := uintptr(white), uintptr(ink), uintptr(studioLine)
 			if uintptr(d.ID) == u.tab || d.State&1 != 0 {
-				fill, fg, edge = 0x087968, white, 0x087968
+				fill, fg, edge = teal, accentText(), teal
 			}
 			if d.State&4 != 0 {
 				fg = muted

@@ -76,7 +76,7 @@ func ratePicks(records []recycleRecord, stars int) (*quickUndo, error) {
 }
 func basketStars(h uintptr, records []recycleRecord) error {
 	n := pickMenu(h, []string{"★", "★★", "★★★", "★★★★", "★★★★★"})
-	if n == 0 || !albumConfirm(h, fmt.Sprintf(iqText("将收藏篮 %d 张照片标记为 %d 星？同内容共享星级。", "Set %d photos to %d stars? Identical copies share ratings."), len(records), n)) {
+	if n == 0 || !albumConfirm(h, fmt.Sprintf(iqText("将临时篮 %d 张照片标记为 %d 星？同内容共享星级。", "Set %d photos to %d stars? Identical copies share ratings."), len(records), n)) {
 		return nil
 	}
 	if gallery.window != h || !slices.Equal(records, pickBasket) {
@@ -239,7 +239,7 @@ func quickPick(h, key uintptr, confirm func(uintptr, string) bool) error {
 			undo = &quickUndo{record: rec, action: 'B'}
 			notifyBasket()
 		}
-		note = fmt.Sprintf(iqText("收藏篮 · %d 张", "Basket · %d"), len(pickBasket))
+		note = fmt.Sprintf(iqText("临时篮 · %d 张", "Basket · %d"), len(pickBasket))
 	case viewRecycle, viewExclude:
 		favorite := pathIndex(prefs.Favorites, path) >= 0
 		if key == viewExclude {

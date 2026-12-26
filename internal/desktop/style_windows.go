@@ -212,7 +212,7 @@ func drawControl(param uintptr) uintptr {
 		case curateBackground:
 			fill, border, fg = pale, 0xafdcd3, teal
 		case idSave:
-			fill, border, fg, base = 0x183f50, 0x183f50, white, bg
+			fill, border, fg, base = teal, teal, white, bg
 		case idBrowse:
 			fill, border, fg = pale, pale, teal
 		}
@@ -231,8 +231,8 @@ func drawControl(param uintptr) uintptr {
 		} else {
 			box(dc, r, base, base, 0)
 		}
-		if darkUI && fg == white && (fill == teal || fill == pale) {
-			fg = 0x081727
+		if fg == white && (fill == teal || fill == pale) {
+			fg = readable95(0xfefefe, fill)
 		}
 		box(dc, r, fill, border, 10)
 		label(dc, r, editText(d.Window), font, fg, 1)

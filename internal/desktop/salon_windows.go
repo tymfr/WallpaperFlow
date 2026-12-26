@@ -283,7 +283,7 @@ func salonProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			id := uintptr(d.ID)
 			fill, fg, edge := uintptr(white), uintptr(ink), uintptr(studioLine)
 			if id == idSalon+uintptr(u.tab) || id == slPlay || id == slMore || d.State&1 != 0 {
-				fill, fg, edge = 0x11675f, 0xffffff, 0x11675f
+				fill, fg, edge = teal, accentText(), teal
 			}
 			if d.State&4 != 0 {
 				fill, fg = bg, muted
@@ -328,7 +328,7 @@ func (u *salonUI) paint(dc uintptr) {
 			blocks[2].Right = 884
 		}
 		for i, r := range blocks {
-			box(dc, r, 0x112738, studioLine, 18)
+			box(dc, r, white, studioLine, 18)
 			if i >= len(u.items) {
 				continue
 			}
@@ -340,12 +340,12 @@ func (u *salonUI) paint(dc uintptr) {
 				flowRound(dc, r, 16, func() { drawGalleryImage(dc, img, r) })
 			}
 		}
-		box(dc, rect{39, 148, 300, 191}, 0x102739, 0x365466, 18)
-		label(dc, rect{53, 148, 282, 191}, iqText(t.zh, t.en), boldFont, 0x8ff6e6, 0x8000)
+		box(dc, rect{39, 148, 300, 191}, pale, studioLine, 18)
+		label(dc, rect{53, 148, 282, 191}, iqText(t.zh, t.en), boldFont, ink, 0x8000)
 		if n := len(u.items); n > 0 {
 			label(dc, rect{317, 455, 496, 492}, fmt.Sprintf("%02d  /  %02d", u.index+1, n), boldFont, teal, 1)
 		} else {
-			label(dc, rect{43, 222, 516, 307}, iqText("暂无匹配作品，可切换主题或先分析图库。", "No matches. Try a different theme or index the library."), font, 0xb1d5d7, 1)
+			label(dc, rect{43, 222, 516, 307}, iqText("暂无匹配作品，可切换主题或先分析图库。", "No matches. Try a different theme or index the library."), font, muted, 1)
 		}
 		if status == "" {
 			status = iqText("每周精选至多 30 张。结合本地标签、色彩、评分与偏好，去除近似画面，保存后随图库更新。", "Up to 30 weekly picks from local tags, color, ratings and taste. Smart albums follow the library.")
@@ -389,14 +389,14 @@ func (u *salonUI) paintProfile(dc uintptr) {
 	line := func(x, y, w int32, text string, face, color uintptr) {
 		label(dc, rect{x, y, x + w, y + 31}, text, face, color, 0x8000)
 	}
-	box(dc, rect{24, 74, 884, 210}, 0x102837, 0x294b5d, 18)
+	box(dc, rect{24, 74, 884, 210}, white, studioLine, 18)
 	state := iqText("学习中", "Learning")
 	if m.Paused {
 		state = iqText("已暂停", "Paused")
 	}
-	line(46, 86, 800, fmt.Sprintf(iqText("%s   /   %d 条信号", "%s   /   %d signals"), state, s.Samples), boldFont, 0x7be8d9)
-	line(46, 124, 813, iqText("偏好    ", "More    ")+facetSummary(s, true), desk.title, 0xf4fbff)
-	line(46, 164, 813, iqText("少推荐    ", "Less    ")+facetSummary(s, false), smallFont, 0xb3ccdc)
+	line(46, 86, 800, fmt.Sprintf(iqText("%s   /   %d 条信号", "%s   /   %d signals"), state, s.Samples), boldFont, teal)
+	line(46, 124, 813, iqText("偏好    ", "More    ")+facetSummary(s, true), desk.title, ink)
+	line(46, 164, 813, iqText("少推荐    ", "Less    ")+facetSummary(s, false), smallFont, muted)
 	line(29, 224, 845, fmt.Sprintf(iqText("放大 %d     回看 %d     停留 %d     跳过 %d     收藏 %d     设为壁纸 %d     评分 %d", "Zoom %d    Revisit %d    Dwell %d    Skip %d    Favorite %d    Wallpaper %d    Rating %d"), s.Counts[intent.Zoom], s.Counts[intent.Revisit], s.Counts[intent.Pause]+s.Counts[intent.View], s.Counts[intent.Skip], s.Counts[intent.Favorite]+s.Counts[intent.Saved], s.Counts[intent.Wallpaper], s.Counts[intent.HighRating]+s.Counts[intent.Negative]+s.Counts[intent.Rated]), smallFont, ink)
 	line(29, 269, 830, iqText("近 30 天    ", "Last 30 days    ")+facetSummary(recent, true), font, teal)
 	line(29, 303, 830, iqText("此前 30 天    ", "Prior 30 days    ")+facetSummary(prior, true), font, muted)

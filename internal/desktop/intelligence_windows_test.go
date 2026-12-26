@@ -42,7 +42,7 @@ func TestIntelligenceNative(t *testing.T) {
 		}
 		iqRegistered = true
 	}
-	h, e := centered(iqClass, "Test", 912, 574, 0x02ca0000)
+	h, e := centered(iqClass, "Test", 912, 622, iqStyle)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -57,6 +57,35 @@ func TestIntelligenceNative(t *testing.T) {
 	if len(u.items) != 1 || u.score == nil || u.score.Composition != 89 {
 		t.Fatal(u.rule, len(u.items), u.status, u.score)
 	}
+	original := u.items
+	u.items = make([]CatalogItem, 37)
+	for i := range u.items {
+		u.items[i] = original[0]
+	}
+	u.detail()
+	first, cells := u.gridPage()
+	if first != 0 || len(cells) != 4 {
+		t.Fatal("default grid", cells)
+	}
+	send(h, 0x201, 0, uintptr(cells[3].Left+5)|uintptr(cells[3].Top+5)<<16)
+	if u.pos != 3 || u.score == nil {
+		t.Fatal("grid selection", u.pos)
+	}
+	send(h, wmCommand, iqNext, 0)
+	if first, _ = u.gridPage(); first != 4 {
+		t.Fatal("next page", first)
+	}
+	send(h, wmSize, 2, 1600|1000<<16)
+	if start, large := u.gridPage(); start != 0 || len(large) <= 4 || u.pos != 4 {
+		t.Fatal("maximize", start, len(large), u.pos)
+	}
+	draw()
+	send(h, wmSize, 0, 912|622<<16)
+	if first, _ = u.gridPage(); first != 4 {
+		t.Fatal("restore", first)
+	}
+	u.items, u.pos = original, 0
+	u.detail()
 	for _, v := range []struct {
 		n  int
 		id string

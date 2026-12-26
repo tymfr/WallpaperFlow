@@ -455,6 +455,12 @@ func galleryReload(reset bool) {
 		return
 	}
 	v := gallery.view
+	v.favorites = make(map[string]bool, len(prefs.Favorites))
+	for _, p := range prefs.Favorites {
+		if !vaultHidden(p) && !viewerPending(p) {
+			v.favorites[strings.ToLower(p)] = true
+		}
+	}
 	v.recordPage95()
 	if v.drag.active {
 		user.NewProc("ReleaseCapture").Call()
@@ -522,10 +528,6 @@ func galleryReload(reset bool) {
 		v.sel.paths = kept
 		v.sel.anchor = gallery.pick
 	}
-	v.favorites = make(map[string]bool, len(prefs.Favorites))
-	for _, p := range prefs.Favorites {
-		v.favorites[strings.ToLower(p)] = true
-	}
 	v.layout(min(anchor, len(gallery.tiles)-1), delta)
 	pages := max(1, (len(gallery.tiles)+galleryPageSize-1)/galleryPageSize)
 	gallery.page = gallery.pick / galleryPageSize
@@ -544,7 +546,7 @@ func galleryReload(reset bool) {
 		progress = galleryError(err)
 	}
 	setText(gallery.progress, v.scope.summary(progress))
-	basketLabel := fmt.Sprintf(iqText("收藏篮 %d ▾", "Basket %d ▾"), len(pickBasket))
+	basketLabel := fmt.Sprintf(iqText("临时篮 %d ▾", "Basket %d ▾"), len(pickBasket))
 	setText(galleryChild(gBasket), basketLabel)
 	oldTarget := selected(gallery.target)
 	var names []string
@@ -890,7 +892,7 @@ func galleryMenu(h uintptr) error {
 	for i := 0; i < screenCount(); i++ {
 		menuItem(menu, uintptr(1000+i), fmt.Sprintf(tr("设置到屏幕 %d"), i+1), 0)
 	}
-	menuItem(menu, gAddBasket, iqText("加入收藏篮    B", "Add to basket    B"), 0)
+	menuItem(menu, gAddBasket, iqText("加入临时篮    B", "Add to basket    B"), 0)
 	menuItem(menu, gPin95, iqText("加入跨页对比    Ctrl + D", "Pin for comparison    Ctrl + D"), 0)
 	menuItem(menu, gQuickRating, "快速评分", 0)
 	menuItem(menu, gView, "全屏查看", 0)

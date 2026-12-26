@@ -49,7 +49,7 @@ func notifyBasket() {
 		if selected(gallery.filter) == basketFilter {
 			galleryReload(false)
 		} else {
-			setText(galleryChild(gBasket), fmt.Sprintf(iqText("收藏篮 %d ▾", "Basket %d ▾"), len(pickBasket)))
+			setText(galleryChild(gBasket), fmt.Sprintf(iqText("临时篮 %d ▾", "Basket %d ▾"), len(pickBasket)))
 		}
 	}
 }
@@ -70,7 +70,7 @@ func basketAddSelection() error {
 	}
 	pickBasket = mergeBasket(pickBasket, records)
 	notifyBasket()
-	setText(gallery.progress, fmt.Sprintf(iqText("收藏篮 · %d 张   Ctrl+B 管理", "Basket · %d   Ctrl+B to manage"), len(pickBasket)))
+	setText(gallery.progress, fmt.Sprintf(iqText("临时篮 · %d 张   Ctrl+B 管理", "Basket · %d   Ctrl+B to manage"), len(pickBasket)))
 	return nil
 }
 
@@ -95,16 +95,16 @@ func basketMenu(h uintptr) error {
 	snapshot := slices.Clone(pickBasket)
 	count := len(snapshot)
 	id := pickMenu(h, []string{
-		iqText("所选图片加入收藏篮    B", "Add selection    B"),
-		iqText("所选图片移出收藏篮", "Remove selection"),
-		fmt.Sprintf(iqText("查看收藏篮 · %d 张", "View basket · %d"), count), "",
+		iqText("所选图片加入临时篮    B", "Add selection    B"),
+		iqText("所选图片移出临时篮", "Remove selection"),
+		fmt.Sprintf(iqText("查看临时篮 · %d 张", "View basket · %d"), count), "",
 		iqText("加入已有相册…", "Add to existing album…"),
 		iqText("保存为新相册…", "Create album…"),
 		iqText("保存并轮换…", "Create and rotate…"),
 		iqText("复制到文件夹…", "Copy to folder…"),
 		iqText("移动到文件夹…", "Move to folder…"),
 		iqText("批量评星…", "Set star rating…"),
-		iqText("清空收藏篮…", "Clear basket…"),
+		iqText("清空临时篮…", "Clear basket…"),
 		iqText("批量排除壁纸…", "Exclude from rotation…"),
 		iqText("清理失效项…", "Remove stale entries…")})
 	if h != gallery.window || !slices.Equal(snapshot, pickBasket) {
@@ -131,7 +131,7 @@ func basketMenu(h uintptr) error {
 		galleryReload(true)
 		return nil
 	case 12:
-		if count > 0 && albumConfirm(h, fmt.Sprintf(iqText("将收藏篮 %d 张照片排除出轮换？原图保留。若含收藏或正在使用的壁纸，将取消整批操作。", "Exclude %d photos from rotation? Files are kept. Favorites and active wallpapers block the batch."), count)) {
+		if count > 0 && albumConfirm(h, fmt.Sprintf(iqText("将临时篮 %d 张照片排除出轮换？原图保留。若含收藏或正在使用的壁纸，将取消整批操作。", "Exclude %d photos from rotation? Files are kept. Favorites and active wallpapers block the batch."), count)) {
 			if h != gallery.window || !slices.Equal(snapshot, pickBasket) {
 				return changedPhotoError()
 			}
@@ -142,13 +142,13 @@ func basketMenu(h uintptr) error {
 		}
 		return nil
 	case 13:
-		if albumConfirm(h, iqText("移除已不在索引、不可用或内容已变的收藏篮项目？", "Drop unindexed, unavailable and changed entries from the basket?")) && h == gallery.window && slices.Equal(snapshot, pickBasket) {
+		if albumConfirm(h, iqText("移除已不在索引、不可用或内容已变的临时篮项目？", "Drop unindexed, unavailable and changed entries from the basket?")) && h == gallery.window && slices.Equal(snapshot, pickBasket) {
 			pickBasket = slices.DeleteFunc(pickBasket, func(r recycleRecord) bool { return len(basketItems([]recycleRecord{r})) == 0 || missingPick(r.Path) })
 			notifyBasket()
 		}
 		return nil
 	case 11:
-		if albumConfirm(h, iqText("清空临时收藏篮？原图和收藏保留。", "Clear the basket? Photos and favorites are kept.")) {
+		if albumConfirm(h, iqText("清空临时临时篮？原图和收藏保留。", "Clear the basket? Photos and favorites are kept.")) {
 			clearPickBasket()
 			notifyBasket()
 		}
@@ -156,7 +156,7 @@ func basketMenu(h uintptr) error {
 	}
 	items := basketItems(snapshot)
 	if count == 0 || len(items) != count {
-		return fmt.Errorf("%s", iqText("收藏篮为空或含已更改的图片，请核对。", "Empty basket or changed photos. Check selection."))
+		return fmt.Errorf("%s", iqText("临时篮为空或含已更改的图片，请核对。", "Empty basket or changed photos. Check selection."))
 	}
 	if id == 8 || id == 9 {
 		n, err := transferPhotos(h, items, id == 9)
@@ -176,7 +176,7 @@ func basketMenu(h uintptr) error {
 	for _, it := range items {
 		paths = append(paths, it.Path)
 	}
-	name := iqText("收藏篮 ", "Basket ") + time.Now().Format("20060102-150405")
+	name := iqText("临时篮 ", "Basket ") + time.Now().Format("20060102-150405")
 	var target string
 	if id == 5 {
 		b, err := loadAlbums()
@@ -230,7 +230,7 @@ func excludeBasket(records []recycleRecord) error {
 			return err
 		}
 		if albumProtected(r.Path) {
-			return fmt.Errorf("%s", iqText("收藏篮中含正在使用或收藏的壁纸，未更改排除列表。", "Basket includes an active or favorite wallpaper. Nothing excluded."))
+			return fmt.Errorf("%s", iqText("临时篮中含正在使用或收藏的壁纸，未更改排除列表。", "Basket includes an active or favorite wallpaper. Nothing excluded."))
 		}
 		if err := checkAlbumFile(r.Path, r.Digest, r.Size); err != nil {
 			return err

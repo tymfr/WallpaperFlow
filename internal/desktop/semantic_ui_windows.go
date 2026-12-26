@@ -190,13 +190,13 @@ func (u *intelligenceUI) resultPaths() ([]string, error) {
 }
 func (u *intelligenceUI) paintSearchPair(dc uintptr) {
 	for i := 0; i < 2; i++ {
-		x := int32(33 + 426*i)
-		r := rect{x, 212, x + 410, 373}
+		x := int32(33+426*i) + int32(i)*u.dx/2
+		r := rect{x, 212, x + 410 + u.dx/2, 373 + u.dy}
 		it := u.items[u.pos+i]
 		if vaultHidden(it.Path) || viewerPending(it.Path) {
 			continue
 		}
-		box(dc, r, 0x142735, studioLine, 12)
+		box(dc, r, white, studioLine, 12)
 		if thumb := u.thumbs.get(it.Thumb); thumb != nil {
 			flowRound(dc, r, 12, func() { drawGalleryImage(dc, thumb, r) })
 		}
@@ -204,6 +204,6 @@ func (u *intelligenceUI) paintSearchPair(dc uintptr) {
 		if i == 0 {
 			caption = fmt.Sprintf(iqText("第 %d / %d 组 · 搭配 %d   ", "Pair %d / %d · Fit %d   "), u.pos/2+1, len(u.items)/2, u.search.result.scores[u.pos/2]) + caption
 		}
-		label(dc, rect{x, 377, x + 410, 406}, caption, smallFont, ink, 0x8000)
+		label(dc, rect{x, 377 + u.dy, x + 410 + u.dx/2, 406 + u.dy}, caption, smallFont, ink, 0x8000)
 	}
 }

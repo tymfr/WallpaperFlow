@@ -58,6 +58,8 @@ var iqView *intelligenceUI
 var iqRegistered bool
 
 type intelligenceUI struct {
+	dx, dy       int32
+	base         map[uintptr]rect
 	steps        []refineStep
 	minutes      int
 	search       semanticPanel
@@ -104,7 +106,7 @@ func openIntelligenceWithText(tab int, query string) error {
 			}
 			iqRegistered = true
 		}
-		h, e := centered(iqClass, iqText("拾景 · 智能图库", "WallpaperFlow · Smart library"), 912, 622, 0x02ca0000)
+		h, e := centered(iqClass, iqText("拾景 · 智能图库", "WallpaperFlow · Smart library"), 912, 622, iqStyle)
 		if e != nil {
 			return e
 		}
@@ -180,6 +182,7 @@ func setupIntelligence(h uintptr) {
 	btn(iqTransfer, "加密导入与导出", "Import / export", 38, 417, 218)
 	btn(iqPortrait, "查看审美画像", "Taste report", 269, 417, 210)
 	btn(iqMix, "启用混合推荐  ·  60 / 25 / 15", "Blend   60 / 25 / 15", 491, 417, 378)
+	u.rememberGrid()
 	user.NewProc("SetTimer").Call(h, iqTick, 300, 0)
 }
 func (u *intelligenceUI) facets() {
@@ -195,6 +198,7 @@ func (u *intelligenceUI) show(tab int) {
 		u.resetSearch()
 	}
 	u.tab = tab
+	u.layoutGrid()
 	u.status = ""
 	if tab == 2 && u.rule != "" && u.phrase != editText(u.controls[iqPhrase]) {
 		u.status = iqText("请解析当前语句，或编辑规则并更新预览。", "Interpret your request, or edit the rule and update.")
@@ -264,9 +268,10 @@ func (u *intelligenceUI) detail() {
 		setText(u.controls[iqReference], caption)
 	}
 	var paths []string
-	for n := 0; n < min(4, len(u.items)); n++ {
-		it := u.items[(u.pos+n)%len(u.items)]
-		if !vaultHidden(it.Path) {
+	first, cells := u.gridPage()
+	for n := 0; n < len(cells) && first+n < len(u.items); n++ {
+		it := u.items[first+n]
+		if !vaultHidden(it.Path) && !viewerPending(it.Path) {
 			paths = append(paths, it.Thumb)
 		}
 	}
@@ -494,6 +499,26 @@ func (u *intelligenceUI) action(id, code uintptr) error {
 func intelligenceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := iqView; u != nil && u.h == h {
 		switch msg {
+		case 0x24:
+			if l != 0 {
+				r := rect{Right: 912, Bottom: 622}
+				user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), iqStyle, 0)
+				m := *(**[5]point)(unsafe.Pointer(&l))
+				m[3] = point{r.Right - r.Left, r.Bottom - r.Top}
+				return 0
+			}
+		case wmSize:
+			if w != 1 && u.base != nil && !privateMode() && vaultGalleryAllowed() {
+				u.dx = max(0, int32(l&65535)-912)
+				u.dy = max(0, int32(l>>16&65535)-622)
+				u.layoutGrid()
+				u.detail()
+				u.redraw()
+			}
+			return 0
+		case 0x201:
+			u.pickGrid(point{int32(int16(l)), int32(int16(l >> 16))})
+			return 0
 		case wmDestroy:
 			u.stopSearch()
 			user.NewProc("KillTimer").Call(h, iqTick)
@@ -537,7 +562,7 @@ func intelligenceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			id := uintptr(d.ID)
 			fill, fg := uintptr(white), uintptr(ink)
 			if id == iqShelf+uintptr(u.tab) || id == iqSemantic || id == iqCheck || id == iqPlay || id == iqMix || d.State&1 != 0 {
-				fill, fg = 0x126d66, 0xffffff
+				fill, fg = teal, accentText()
 			}
 			edge := uintptr(studioLine)
 			if d.State&16 != 0 {
@@ -553,11 +578,17 @@ func intelligenceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	return v
 }
 func (u *intelligenceUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, 912, 622}, bg, bg, 0)
+	box(dc, rect{0, 0, 912 + u.dx, 622 + u.dy}, bg, bg, 0)
 	if privateMode() || !vaultGalleryAllowed() {
 		return
 	}
 	line := func(x, y, w int32, s string, font, color uintptr) {
+		if u.tab == 1 || y >= 418 {
+			x += u.dx / 2
+			if u.tab != 1 {
+				y += u.dy
+			}
+		}
 		label(dc, rect{x, y, x + w, y + 25}, s, font, color, 0x8000)
 	}
 	status := u.status
@@ -565,13 +596,13 @@ func (u *intelligenceUI) paint(dc uintptr) {
 		m := adaptiveModel()
 		key := tasteCurrent().ProfileKey
 		s := m.Train(key)
-		box(dc, rect{24, 68, 885, 215}, 0x122838, 0x122838, 20)
-		line(47, 83, 788, iqText("行为学习   /   ", "Behavior signals   /   ")+taste5Name(), boldFont, 0x7ddacb)
-		line(47, 119, 788, fmt.Sprintf(iqText("近期样本   %d / 256     ·     收藏 %d     ·     个人评分 %d", "Recent signals   %d / 256     ·     Favorites %d     ·     Ratings %d"), s.Samples, len(prefs.Favorites), len(tasteCurrent().Ratings)), headingFont, 0xffffff)
-		line(47, 152, 795, fmt.Sprintf(iqText("主动查看  %d     长留  %d     快速跳过  %d     手动设为桌面  %d", "Views  %d     Long views  %d     Quick skips  %d     Set as wallpaper  %d"), s.Counts[0], s.Counts[1], s.Counts[2], s.Counts[4]), smallFont, 0xd9eef0)
-		box(dc, rect{47, 188, 844, 194}, 0x305065, 0x305065, 4)
+		box(dc, rect{24 + u.dx/2, 68, 885 + u.dx/2, 215}, white, studioLine, 20)
+		line(47, 83, 788, iqText("行为学习   /   ", "Behavior signals   /   ")+taste5Name(), boldFont, teal)
+		line(47, 119, 788, fmt.Sprintf(iqText("近期样本   %d / 256     ·     收藏 %d     ·     个人评分 %d", "Recent signals   %d / 256     ·     Favorites %d     ·     Ratings %d"), s.Samples, len(prefs.Favorites), len(tasteCurrent().Ratings)), headingFont, ink)
+		line(47, 152, 795, fmt.Sprintf(iqText("主动查看  %d     长留  %d     快速跳过  %d     手动设为桌面  %d", "Views  %d     Long views  %d     Quick skips  %d     Set as wallpaper  %d"), s.Counts[0], s.Counts[1], s.Counts[2], s.Counts[4]), smallFont, muted)
+		box(dc, rect{47 + u.dx/2, 188, 844 + u.dx/2, 194}, studioLine, studioLine, 4)
 		if s.Samples > 0 {
-			box(dc, rect{47, 188, 47 + int32(s.Samples*797/256), 194}, 0x70ddcf, 0x70ddcf, 4)
+			box(dc, rect{47 + u.dx/2, 188, 47 + u.dx/2 + int32(s.Samples*797/256), 194}, teal, teal, 4)
 		}
 		var names []string
 		for _, set := range intent.Sets {
@@ -589,7 +620,7 @@ func (u *intelligenceUI) paint(dc uintptr) {
 		line(38, 300, 818, iqText("只保存类别和信号，不保存图片路径。暂停后不再采集或使用这些信号，主动打分和收藏仍然有效。", "Only category signals are saved. Pause stops their collection and use. Ratings and favorites still apply."), smallFont, muted)
 		line(38, 328, 818, iqText("混合推荐按偏好、探索与新图分配；样本上限由所有档案共享。", "Blend balances taste, exploration and new images. All profiles share the sample limit."), smallFont, muted)
 	} else {
-		box(dc, rect{22, 62, 889, 174}, white, studioLine, 15)
+		box(dc, rect{22, 62, 889 + u.dx, 174}, white, studioLine, 15)
 		line(35, 132, 81, iqText("规则", "Rule"), boldFont, teal)
 		var title []string
 		for _, v := range strings.Fields(u.rule) {
@@ -605,28 +636,26 @@ func (u *intelligenceUI) paint(dc uintptr) {
 		for _, s := range u.steps {
 			summary += "  +  " + s.text
 		}
-		line(35, 178, 830, summary, boldFont, teal)
-		box(dc, rect{33, 212, 408, 409}, 0x142735, studioLine, 12)
+		line(35, 178, 830+u.dx, summary, boldFont, teal)
+
 		if u.search.result.pairs && len(u.items) > 1 {
 			u.paintSearchPair(dc)
 		} else if len(u.items) > 0 {
+			u.paintGrid(dc)
 			it := u.items[u.pos]
 			if !vaultHidden(it.Path) && !viewerPending(it.Path) {
-				if img := u.thumbs.get(it.Thumb); img != nil {
-					flowRound(dc, rect{33, 212, 408, 409}, 12, func() { drawGalleryImage(dc, img, rect{33, 212, 408, 409}) })
-				}
-				line(432, 210, 436, fmt.Sprintf("%d / %d    ·    %s", u.pos+1, len(u.items), filepath.Base(it.Path)), boldFont, ink)
+				line(432+u.dx, 210, 436, fmt.Sprintf("%d / %d    ·    %s", u.pos+1, len(u.items), filepath.Base(it.Path)), boldFont, ink)
 				if a := u.score; a != nil {
 					for n, v := range []int{a.Composition, a.Technical, a.Color, a.Clean, a.Fit, a.Preference} {
 						y := int32(241 + 24*n)
 						name := []string{"构图", "技术质量", "色彩", "画面整洁", "桌面适配", "个人匹配"}[n]
 						en := []string{"Composition", "Technical", "Color", "Clarity", "Desktop fit", "Preference"}[n]
-						line(432, y, 132, iqText(name, en), smallFont, ink)
-						box(dc, rect{568, y + 9, 777, y + 16}, studioLine, studioLine, 3)
+						line(432+u.dx, y, 132, iqText(name, en), smallFont, ink)
+						box(dc, rect{568 + u.dx, y + 9, 777 + u.dx, y + 16}, studioLine, studioLine, 3)
 						if v > 0 {
-							box(dc, rect{568, y + 9, 568 + int32(209*v/100), y + 16}, teal, teal, 3)
+							box(dc, rect{568 + u.dx, y + 9, 568 + u.dx + int32(209*v/100), y + 16}, teal, teal, 3)
 						}
-						line(793, y, 65, strconv.Itoa(v), smallFont, ink)
+						line(793+u.dx, y, 65, strconv.Itoa(v), smallFont, ink)
 					}
 					source := iqText("基础评估", "Estimated")
 					if a.HasNima {
@@ -635,10 +664,10 @@ func (u *intelligenceUI) paint(dc uintptr) {
 					if a.Rated {
 						source = iqText("我的评分", "My rating")
 					}
-					line(432, 387, 443, fmt.Sprintf("%s %d   ·   %s   ·   %s", iqText("综合", "Total"), a.Score, source, a.Reason), smallFont, teal)
+					line(432+u.dx, 387, 443, fmt.Sprintf("%s %d   ·   %s   ·   %s", iqText("综合", "Total"), a.Score, source, a.Reason), smallFont, teal)
 				} else {
-					line(432, 263, 430, fmt.Sprintf("%d × %d   ·   %s %d", it.Width, it.Height, iqText("画质", "Quality"), it.Quality), boldFont, ink)
-					line(432, 303, 430, iqText("AI 分项需先在视觉中心完成分析。", "Run analysis in Vision first for AI scores."), smallFont, muted)
+					line(432+u.dx, 263, 430, fmt.Sprintf("%d × %d   ·   %s %d", it.Width, it.Height, iqText("画质", "Quality"), it.Quality), boldFont, ink)
+					line(432+u.dx, 303, 430, iqText("请先在模型管理中完成分析，查看 AI 分项。", "Run analysis in Models first for AI scores."), smallFont, muted)
 				}
 			}
 		} else {
@@ -646,7 +675,7 @@ func (u *intelligenceUI) paint(dc uintptr) {
 			if u.search.cancel != nil {
 				hint = iqText("正在检索本机图库…", "Searching local library…")
 			}
-			line(63, 289, 330, hint, boldFont, 0xffffff)
+			label(dc, rect{33, 212, 408 + u.dx, 409 + u.dy}, hint, boldFont, muted, 1)
 		}
 		line(417, 424, 63, iqText("名称", "Name"), smallFont, ink)
 	}

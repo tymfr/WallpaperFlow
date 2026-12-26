@@ -18,12 +18,12 @@ import (
 
 func TestAIStudioGeometry(t *testing.T) {
 	for i := range studioPageSize {
-		b := studioTile(i)
+		b := (&studioUI{}).tileBounds(i)
 		if b.Left < 178 || b.Top < 113 || b.Right > 693 || b.Bottom >= 499 {
 			t.Fatal(i, b)
 		}
 		for j := range i {
-			a := studioTile(j)
+			a := (&studioUI{}).tileBounds(j)
 			if a.Left < b.Right && a.Right > b.Left && a.Top < b.Bottom && a.Bottom > b.Top {
 				t.Fatal("overlap", i, j)
 			}
@@ -138,6 +138,27 @@ func TestAIStudioNative(t *testing.T) {
 			t.Fatal("picks", u.mode, len(u.cards))
 		}
 		capture("ai-studio")
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, 1344, 812, 6)
+		wait()
+		if u.pageSize() <= 9 || u.dx != 360 || u.dy != 200 {
+			t.Fatal("resize", u.dx, u.dy, u.pageSize())
+		}
+		b := u.tileBounds(9)
+		send(h, 0x201, 0, uintptr(b.Left+12)|uintptr(b.Top+12)<<16)
+		wait()
+		if u.pick != 9 || u.photoAt(point{730 + u.dx, 60}) != 9 {
+			t.Fatal("expanded selection", u.pick)
+		}
+		if dest != "" {
+			capturePlayer(t, filepath.Join(dest, fmt.Sprintf("expanded-%d.png", language)), 1344, 812)
+		}
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, studioW, studioH, 6)
+		wait()
+		if u.pick != 9 || u.pageSize() != 9 || u.photoAt(point{190, 130}) != 9 {
+			t.Fatal("restore selection", u.pick)
+		}
+		press(adPrev)
+		wait()
 		press(adInspect)
 		if !u.editing || !strings.Contains(editText(u.controls[adCorrect]), studioTag("星空")) {
 			t.Fatal("tags")
@@ -206,6 +227,44 @@ func TestAIStudioNative(t *testing.T) {
 		u.status = aiState{Indexed: len(cards), Economy: true, Fullscreen: true, Battery: true}
 		u.setOptions()
 		capture("models")
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, 1344, 812, 6)
+		for _, tab := range []uintptr{adModels, adPlay, adTaste, adCurate, adAssistant, adScoring, adCurate} {
+			press(tab)
+			if u.tab != tab {
+				t.Fatal("panel", tab, u.tab, u.notice)
+			}
+			if tab == adAssistant {
+				setText(assistantForm95.input, "test selection")
+			}
+			if tab >= adCurate {
+				p := u.panel(tab)
+				if p == nil || !belongs(h, p.h) || p.layout.w != 1184 {
+					t.Fatal("not embedded", tab, p)
+				}
+			}
+			if dest != "" && language == 0 {
+				user.NewProc("RedrawWindow").Call(h, 0, 0, 0x185)
+				capturePlayer(t, filepath.Join(dest, fmt.Sprintf("pane-%d.png", tab)), 1344, 812)
+			}
+		}
+		press(adAssistant)
+		if editText(assistantForm95.input) != "test selection" {
+			t.Fatal("lost assistant input")
+		}
+		user.NewProc("ShowWindow").Call(h, 0)
+		before := windowBounds(h)
+		press(adFullscreen)
+		if u.savedStyle == 0 || u.tab != adAssistant {
+			t.Fatal("fullscreen entry")
+		}
+		press(adScoring)
+		press(adFullscreen)
+		if u.savedStyle != 0 || u.tab != adScoring || windowBounds(h) != before {
+			t.Fatal("restore fullscreen", before, windowBounds(h))
+		}
+		user.NewProc("ShowWindow").Call(h, 4)
+		press(adModels)
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, studioW, studioH, 6)
 		u.status = aiStatus()
 		u.setOptions()
 		if u.tab != adModels || ticked(u.controls[adEco]) != aiStatus().Economy {

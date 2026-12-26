@@ -23,6 +23,16 @@ func TestVisual95LayoutAndContrast(t *testing.T) {
 			}
 			darkUI = night
 			p := visualPreset()
+			for role, want := range map[uintptr]uintptr{studyNight: p.Canvas, studyCard: p.Surface, studyLine: p.Border, studyText: p.Ink, studyDim: p.Muted, studyMint: p.Focus} {
+				if got := themeColor(role); got != want {
+					t.Fatalf("%s: %x got %x want %x", p.Name, role, got, want)
+				}
+			}
+			for _, pair := range [][2]uintptr{{studyText, studyNight}, {studyGold, studyCard}, {accentText(), teal}, {ink, flowRail()}} {
+				if flowContrast(themeColor(pair[0]), themeColor(pair[1])) < 4.5 {
+					t.Fatal("insufficient contrast", p.Name, pair)
+				}
+			}
 			if i >= polarPro95-1 && p.Name != visualPresets[i].Name {
 				t.Fatal("lost palette identity")
 			}

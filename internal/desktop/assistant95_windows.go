@@ -68,7 +68,7 @@ func openAssistant95() error {
 		}
 		setupAssistant95(h)
 	}
-	displayForm(assistantForm95.h)
+	displayAnalysisTool(assistantForm95.h, adAssistant)
 	user.NewProc("SetFocus").Call(assistantForm95.input)
 	return nil
 }
@@ -310,6 +310,7 @@ func assistantProc95(h uintptr, msg uint32, w, l uintptr) uintptr {
 				return 0
 			}
 		case wmDestroy:
+			panelClosed(h)
 			u.stop()
 			assistantForm95 = nil
 			return 0

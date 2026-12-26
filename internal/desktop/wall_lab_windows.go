@@ -631,7 +631,7 @@ func wallLabProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			id := uintptr(d.ID)
 			fill, fg, edge := uintptr(white), uintptr(ink), uintptr(studioLine)
 			if id == wlInsights+uintptr(u.tab) || d.State&1 != 0 || id == wlPlay || id == wlBind {
-				fill, fg, edge = 0x08645d, 0xffffff, 0x08645d
+				fill, fg, edge = teal, accentText(), teal
 			} else if id == wlAll+uintptr(u.group) || d.State&16 != 0 {
 				edge = teal
 				fg = teal

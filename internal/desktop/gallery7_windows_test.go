@@ -193,6 +193,14 @@ func TestGallery7WindowNavigationAndBatch(t *testing.T) {
 	if v.grid.columns <= prev {
 		t.Fatal("responsive layout", prev, v.grid.columns)
 	}
+	setSelection(gallery.filter, 3)
+	galleryReload(true)
+	if got := editText(galleryChild(gTab95)); got != "●  "+tr(galleryFilters[3])+" 2" {
+		t.Fatal("favorite count", got)
+	}
+	if got := editText(galleryChild(gBasket)); got != iqText("临时篮 0 ▾", "Basket 0 ▾") {
+		t.Fatal("temporary picks", got)
+	}
 	user.NewProc("DestroyWindow").Call(hwnd)
 	select {
 	case <-v.thumbs.done:

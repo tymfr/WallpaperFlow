@@ -135,17 +135,17 @@ func (c *viewerCompare) poll(h uintptr) {
 
 func (c *viewerCompare) paint(dc uintptr) {
 	v := catViewer.canvas
-	box(dc, rect{0, 0, v.w, v.h}, 0x080d10, 0x080d10, 0)
-	label(dc, rect{10, 0, v.w - 10, 50}, fmt.Sprintf(iqText("滚轮同步缩放  %.0f%%    ·    单击查看    ·    Esc 返回", "Scroll to zoom together  %.0f%%    ·    Click to inspect    ·    Esc to return"), c.zoom*100), font, 0x77ebd4, 1)
+	box(dc, rect{0, 0, v.w, v.h}, bg, bg, 0)
+	label(dc, rect{10, 0, v.w - 10, 50}, fmt.Sprintf(iqText("滚轮同步缩放  %.0f%%    ·    单击查看    ·    Esc 返回", "Scroll to zoom together  %.0f%%    ·    Click to inspect    ·    Esc to return"), c.zoom*100), font, teal, 1)
 	for i, b := range c.bounds {
 		if vaultHidden(c.paths[i]) || viewerPending(c.paths[i]) {
 			continue
 		}
-		box(dc, b, 0x101d2c, 0x35465b, 10)
-		label(dc, rect{b.Left + 12, b.Bottom - 34, b.Right - 12, b.Bottom}, c.labels[i], smallFont, 0xf2f7fc, 1|0x8000)
+		box(dc, b, white, studioLine, 10)
+		label(dc, rect{b.Left + 12, b.Bottom - 34, b.Right - 12, b.Bottom}, c.labels[i], smallFont, ink, 1|0x8000)
 		b.Bottom -= 36
 		if i >= len(c.images) {
-			label(dc, b, tr("正在载入原图…"), smallFont, 0x77ebd4, 1)
+			label(dc, b, tr("正在载入原图…"), smallFont, teal, 1)
 			continue
 		}
 		im := c.images[i]

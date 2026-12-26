@@ -301,11 +301,11 @@ func (v *viewerRating) paint(dc uintptr) {
 	if v.paintFocus(dc) {
 		return
 	}
-	const bgc = 0x101d2c
-	const edge = 0x35465b
-	const accent = 0x77ebd4
-	const bright = 0xf2f7fc
-	const dim = 0xb1c4d8
+	const bgc = white
+	const edge = studioLine
+	const accent = teal
+	const bright = ink
+	const dim = muted
 	box(dc, r.fit, bgc, edge, 22)
 	fit := tr("铺满屏幕")
 	if catViewer.canvas.zoom > 1.0001 {
@@ -353,7 +353,7 @@ func (v *viewerRating) paint(dc uintptr) {
 		label(dc, rect{x + 112, y + 10, right, y + 56}, fmt.Sprint(v.value), boldFont, accent, 0)
 	}
 	box(dc, r.save, accent, accent, 18)
-	label(dc, r.save, tr("保存评分"), boldFont, 0x09211f, 1)
+	label(dc, r.save, tr("保存评分"), boldFont, accentText(), 1)
 	track := r.track
 	mid := (track.Top + track.Bottom) / 2
 	pos := track.Left + (track.Right-track.Left)*int32(v.value)/100

@@ -435,7 +435,7 @@ func spaceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			id := uintptr(d.ID)
 			fill, fg, edge := uintptr(white), uintptr(ink), uintptr(studioLine)
 			if id == u.tab || id == wsSave || d.State&1 != 0 {
-				fill, fg, edge = 0x09695e, 0xffffff, 0x09695e
+				fill, fg, edge = teal, accentText(), teal
 			}
 			if d.State&16 != 0 {
 				edge = teal
@@ -506,11 +506,11 @@ func (u *spaceUI) paint(dc uintptr) {
 			}
 			x, y := int32(34+194*(i%4)), int32(156+127*(i/4))
 			r := rect{x, y, x + 185, y + 91}
-			box(dc, r, 0x142438, studioLine, 10)
+			box(dc, r, bg, studioLine, 10)
 			if img := u.thumbs.get(it.Thumb); img != nil {
 				flowRound(dc, r, 10, func() { drawGalleryImage(dc, img, r) })
 			} else {
-				label(dc, r, fmt.Sprintf("%d × %d", it.W, it.H), smallFont, 0xc3d8ea, 1)
+				label(dc, r, fmt.Sprintf("%d × %d", it.W, it.H), smallFont, muted, 1)
 			}
 			text(x+1, y+91, 183, filepath.Base(it.Path), smallFont, ink)
 		}

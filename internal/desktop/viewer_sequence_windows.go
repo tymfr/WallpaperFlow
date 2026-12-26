@@ -393,13 +393,13 @@ func (s viewerSequence) paint(dc uintptr) {
 	}
 	for _, r := range []rect{a, b, c} {
 		if r.Right != 0 {
-			box(dc, r, 0x101d2c, 0x35465b, 22)
+			box(dc, r, white, studioLine, 22)
 		}
 	}
-	label(dc, a, "‹", headingFont, 0xf2f7fc, 1)
-	label(dc, b, "›", headingFont, 0xf2f7fc, 1)
+	label(dc, a, "‹", headingFont, ink, 1)
+	label(dc, b, "›", headingFont, ink, 1)
 	if c.Right != 0 {
-		label(dc, c, fmt.Sprintf("←  %d  /  %d  →", s.index+1, len(s.paths)), smallFont, 0x77ebd4, 1)
+		label(dc, c, fmt.Sprintf("←  %d  /  %d  →", s.index+1, len(s.paths)), smallFont, teal, 1)
 	}
 }
 

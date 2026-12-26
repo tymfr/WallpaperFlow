@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -64,7 +65,17 @@ func updateTheme() {
 		}
 	}
 }
+
+// Labels on an accent fill must remain legible with both bright and dark accents.
+func accentText() uintptr { return readable95(0xfefefe, teal) }
+
 func themeColor(c uintptr) uintptr {
+	if c == studyGold {
+		if darkUI {
+			return 0xffcb87
+		}
+		return 0x854409
+	}
 	if c == teal && daylight.Accent && !privateMode() {
 		return flowInk()
 	}
@@ -129,22 +140,38 @@ func themeFrame(h uintptr) {
 	rounded := uint32(2)
 	fn.Call(h, 33, uintptr(unsafe.Pointer(&rounded)), 4)
 }
+
+// Track the lifetime of every application form, including forms created after startup.
+var themeWindows sync.Map
+
 func repaintTheme() {
 	updateTheme()
-	for h := range boards95 {
-		themeFrame(h)
-		user.NewProc("RedrawWindow").Call(h, 0, 0, 0x85)
-	}
-	for _, h := range []uintptr{mainWindow, hub.window, curateUI.window, opts.window, gallery.window, autoUI.hwnd, advanced.window, albumsUI.window, duplicatesUI.window, jobsUI.window, releaseWindow, mediaWindow, galleryAI.window, aiDeskWindow(), photoStudioWindow(), photoCoachWindow(), productCenterWindow(), journalWindow(), tasteWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow()} {
+	refresh := func(h uintptr) {
 		if h == 0 {
-			continue
+			return
 		}
 		themeFrame(h)
 		user.NewProc("RedrawWindow").Call(h, 0, 0, 0x85)
 	}
+	refresh(mainWindow)
+	refresh(catViewer.window)
+	themeWindows.Range(func(key, value any) bool {
+		h := key.(uintptr)
+		if h != mainWindow {
+			refresh(h)
+		}
+		return true
+	})
 }
 func themedProc(fn func(uintptr, uint32, uintptr, uintptr) uintptr) func(uintptr, uint32, uintptr, uintptr) uintptr {
 	return func(h uintptr, msg uint32, w, l uintptr) uintptr {
+		switch msg {
+		case 1: // WM_CREATE
+			themeWindows.Store(h, struct{}{})
+			themeFrame(h)
+		case 0x82: // WM_NCDESTROY
+			themeWindows.Delete(h)
+		}
 		if msg == 6 || msg == 0x18 || (msg == 3 && len(veil.pixels) != 0) {
 			redrawBehindPopup()
 		}

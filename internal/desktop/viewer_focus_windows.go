@@ -77,23 +77,23 @@ func (v *viewerRating) paintFocus(dc uintptr) bool {
 	if pill.Right == 0 {
 		return false
 	}
-	color := uintptr(0x93f3e6)
+	color := uintptr(teal)
 	t := tr("欣赏  M")
 	if s.focus {
 		t = tr("全部工具  M")
 	}
-	box(dc, pill, 0x101d2c, 0x375362, 21)
+	box(dc, pill, white, studioLine, 21)
 	label(dc, pill, t, smallFont, color, 1)
 	if !s.focus {
 		return false
 	}
 	s.paint(dc)
 	r := v.layout()
-	box(dc, r.exit, 0x101d2c, 0x375362, 22)
-	label(dc, r.exit, "×", headingFont, white, 1)
+	box(dc, r.exit, white, studioLine, 22)
+	label(dc, r.exit, "×", headingFont, ink, 1)
 	left := max(int32(14), (w-686)/2)
 	b := rect{left, h - 143, w - left, h - 22}
-	box(dc, b, 0x0c1827, 0x375362, 22)
+	box(dc, b, white, studioLine, 22)
 	title, detail := v.caption.camera, v.caption.settings
 	if title == "" {
 		title = flowCaption(v.path)
@@ -104,14 +104,14 @@ func (v *viewerRating) paintFocus(dc uintptr) bool {
 	if v.notice != "" {
 		detail = v.notice
 	}
-	label(dc, rect{left + 12, b.Top + 7, b.Right - 12, b.Top + 38}, title, boldFont, white, 1|0x8000)
+	label(dc, rect{left + 12, b.Top + 7, b.Right - 12, b.Top + 38}, title, boldFont, ink, 1|0x8000)
 	label(dc, rect{left + 12, b.Top + 38, b.Right - 12, b.Top + 65}, detail, smallFont, color, 1|0x8000)
 	for _, tool := range focusTools(w, h) {
-		fg := viewerActionColor(tool.action, 0xdce8f6)
+		fg := viewerActionColor(tool.action, ink)
 		if tool.action == viewFavorite && pathIndex(prefs.Favorites, v.path) >= 0 {
-			fg = 0xffd58a
+			fg = studyGold
 		}
-		box(dc, tool.box, 0x182e42, 0x29435b, 17)
+		box(dc, tool.box, pale, studioLine, 17)
 		label(dc, tool.box, tool.text, smallFont, fg, 1|0x8000)
 	}
 	return true

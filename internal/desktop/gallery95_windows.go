@@ -100,7 +100,7 @@ func (t *tab95) title() string {
 	case albumFilter:
 		name = p.album
 	case basketFilter:
-		name = iqText("收藏篮", "Basket")
+		name = iqText("临时篮", "Basket")
 	case untaggedFilter:
 		name = iqText("尚无标签", "Untagged")
 	case resultsFilter95:
@@ -371,7 +371,11 @@ func (v *galleryView) updateTabs95() {
 		h := galleryChild(gTab95 + uintptr(i))
 		visible := i < b.slots && b.first+i < len(b.tabs)
 		if visible {
-			name := b.tabs[b.first+i].title()
+			tab := &b.tabs[b.first+i]
+			name := tab.title()
+			if tab.page.filter == 3 && name == tr(galleryFilters[3]) {
+				name += fmt.Sprintf(" %d", len(v.favorites))
+			}
 			if b.first+i == b.active {
 				name = "●  " + name
 			}

@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	cullStyle = 0x02cf0000
 	cullClass = "WallpaperFlow.CullingStudio"
 	cullW     = 980
 	cullH     = 610
@@ -49,6 +50,9 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
+	dx, dy                    int32
+	anchors                   map[uintptr]point
+	sizing, resizePending     bool
 	cache18                   framePool18
 	first15                   chan cullSet
 	advanced                  bool
@@ -104,7 +108,7 @@ func openCullingStudio() error {
 			}
 			cullRegistered = true
 		}
-		h, e := centered(cullClass, tr("拾景 · 专业选片"), cullW, cullH, 0x02ca0000)
+		h, e := centered(cullClass, tr("拾景 · 专业选片"), cullW, cullH, cullStyle)
 		if e != nil {
 			return e
 		}
@@ -118,7 +122,11 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 	cullUI = u
 	setWindowIcons(h)
 	themeFrame(h)
+	u.anchors = make(map[uintptr]point)
 	btn := func(id uintptr, text string, x, y, w int32) {
+		if x >= 758 || y == 526 {
+			u.anchors[id] = point{x, y}
+		}
 		u.controls[id] = formControl(h, "BUTTON", text, 0x1000b, x, y, w, 33, id)
 	}
 	btn(cuOpen, "选择目录", 18, 15, 108)
@@ -136,6 +144,7 @@ func setupCull(h uintptr, book cullBook) *cullStudio {
 	btn(cuResearch, "研究", 675, 51, 73)
 	for i, v := range book.Weights {
 		id := uintptr(i) + cuWeight
+		u.anchors[id] = point{899, 150 + int32(i)*34}
 		u.controls[id] = formControl(h, "EDIT", strconv.Itoa(v), 0x00812001, 899, 150+int32(i)*34, 47, 25, id)
 		send(u.controls[id], 0xc5, 3, 0)
 	}

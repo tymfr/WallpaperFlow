@@ -68,7 +68,7 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
 	gdi.NewProc("ExtSelectClipRgn").Call(dc, clip, 1)
 	gdi.NewProc("DeleteObject").Call(clip)
-	box(dc, pic, 0x203142, 0x203142, 0)
+	box(dc, pic, bg, studioLine, 0)
 	draw := func(item CatalogItem, r rect) {
 		path := item.Thumb
 		if path == "" && !item.Broken {
@@ -86,7 +86,7 @@ func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 			if item.Broken {
 				icon = "\ue7ba"
 			}
-			label(dc, r, icon, desk.symbol, 0xa7beca, 1)
+			label(dc, r, icon, desk.symbol, muted, 1)
 		}
 	}
 	if len(t.group) == 0 {

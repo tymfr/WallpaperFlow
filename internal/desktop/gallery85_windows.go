@@ -60,7 +60,7 @@ func (v *galleryView) batchMenu() error {
 	if len(v.sel.paths) < 2 {
 		return nil
 	}
-	choices := []string{iqText("多屏沉浸画展", "Immersive exhibit"), iqText("加入收藏篮", "Add to basket"), tr("多图对比"), tr("复制到文件夹…"), tr("移动到文件夹…"), tr("移到拾景回收站…")}
+	choices := []string{iqText("多屏沉浸画展", "Immersive exhibit"), iqText("加入临时篮", "Add to basket"), tr("多图对比"), tr("复制到文件夹…"), tr("移动到文件夹…"), tr("移到拾景回收站…")}
 	n := pickMenu(gallery.window, choices)
 	if n <= 0 || n > len(choices) || gallery.view != v {
 		return nil

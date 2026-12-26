@@ -266,7 +266,7 @@ var galleryCleanup = []navItem{{idDedup, "重复管理"}, {idClean85, "智能清
 func libraryManagementItems() []navItem {
 	items := []navItem{{gImport, "＋ 添加文件夹"}, {idLayout, iqText("管理壁纸文件夹", "Manage wallpaper folders")}, {}}
 	items = append(items, galleryCollections...)
-	items = append(items, navItem{gBasket, iqText("收藏篮    Ctrl+B", "Basket    Ctrl+B")})
+	items = append(items, navItem{gBasket, iqText("临时篮    Ctrl+B", "Basket    Ctrl+B")})
 	items = append(items, navItem{})
 	items = append(items, galleryCleanup...)
 	return append(items, navItem{}, navItem{idRecycle85, "拾景回收站"})

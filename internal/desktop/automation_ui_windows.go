@@ -377,9 +377,9 @@ func automationProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		var ps paintStruct
 		dc, _, _ := user.NewProc("BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 		box(dc, rect{0, 0, autoWidth, autoHeight}, white, white, 0)
-		box(dc, rect{0, 0, autoWidth, 67}, 0x103e4c, 0x103e4c, 0)
-		label(dc, rect{26, 5, 294, 61}, "场景与自动化", headingFont, white, 0)
-		label(dc, rect{336, 14, 436, 52}, "运行模式", font, 0xcbf5ed, 2)
+		box(dc, rect{0, 0, autoWidth, 67}, bg, bg, 0)
+		label(dc, rect{26, 5, 294, 61}, "场景与自动化", headingFont, ink, 0)
+		label(dc, rect{336, 14, 436, 52}, "运行模式", font, muted, 2)
 		box(dc, rect{26, 528, autoWidth - 26, 529}, 0xe2e9eb, 0xe2e9eb, 0)
 		user.NewProc("EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&ps)))
 	case 0x2b:
@@ -390,10 +390,10 @@ func automationProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		selected := int(d.ID) == autoTab+u.page || d.ID == autoSave
 		fill, border, fg := uintptr(white), uintptr(0xcfdde1), uintptr(ink)
 		if selected {
-			fill, border, fg = teal, teal, white
+			fill, border, fg = teal, teal, accentText()
 		}
 		if d.State&1 != 0 {
-			fill, border, fg = 0x10483f, 0x10483f, white
+			fill, border, fg = pale, teal, ink
 		}
 		saved, _, _ := gdi.NewProc("SaveDC").Call(d.DC)
 		box(d.DC, d.Bounds, white, white, 0)

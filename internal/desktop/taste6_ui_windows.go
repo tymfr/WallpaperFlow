@@ -64,7 +64,7 @@ func openTaste6() error {
 		return nil
 	}
 	if modelUI != nil {
-		displayForm(modelUI.h)
+		displayAnalysisTool(modelUI.h, adScoring)
 		return nil
 	}
 	if !modelRegistered {
@@ -78,7 +78,7 @@ func openTaste6() error {
 		return e
 	}
 	setupTaste6(h)
-	displayForm(h)
+	displayAnalysisTool(h, adScoring)
 	return nil
 }
 func setupTaste6(h uintptr) {
@@ -306,37 +306,44 @@ func (u *taste6UI) action(id uintptr) error {
 	return nil
 }
 func (u *taste6UI) paint(dc uintptr) {
-	box(dc, rect{0, 0, 920, 572}, bg, bg, 0)
+	var pane paneLayout
+	if studio != nil {
+		if p := studio.panel(adScoring); p != nil && p.h == u.h {
+			pane = p.layout
+		}
+	}
+
+	box(dc, pane.mapRect(rect{0, 0, 920, 572}), bg, bg, 0)
 	if privateMode() || vaultLocked() {
 		return
 	}
-	label(dc, rect{24, 11, 435, 62}, "个人审美 6.0  ·  "+u.profile, desk.title, ink, 0x8000)
+	label(dc, pane.mapRect(rect{24, 11, 435, 62}), "个人审美 6.0  ·  "+u.profile, desk.title, ink, 0x8000)
 	note := u.notice
 	p := taste6Options(tasteCurrent())
 	if u.mode == t6Model {
-		box(dc, rect{24, 72, 896, 203}, white, studioLine, 14)
-		label(dc, rect{43, 78, 871, 110}, "综合权重  ·  合计 100%，无可用人像特征时按其余项目折算", boldFont, ink, 0x8000)
+		box(dc, pane.mapRect(rect{24, 72, 896, 203}), white, studioLine, 14)
+		label(dc, pane.mapRect(rect{43, 78, 871, 110}), "综合权重  ·  合计 100%，无可用人像特征时按其余项目折算", boldFont, ink, 0x8000)
 		for i, name := range taste6Names {
 			x := int32(49 + 142*i)
-			label(dc, rect{x, 109, x + 128, 142}, name, smallFont, muted, 0)
+			label(dc, pane.mapRect(rect{x, 109, x + 128, 142}), name, smallFont, muted, 0)
 		}
-		box(dc, rect{24, 219, 896, 439}, white, studioLine, 14)
+		box(dc, pane.mapRect(rect{24, 219, 896, 439}), white, studioLine, 14)
 		if m := p.Current; m != nil {
-			label(dc, rect{43, 232, 873, 270}, fmt.Sprintf("版本 %d    ·    %s    ·    训练 %d 张（参考 %d）    ·    独立留测 %d 张", m.Version, m.Date, m.Count, m.References, m.Validation.Count), boldFont, ink, 0x8000)
+			label(dc, pane.mapRect(rect{43, 232, 873, 270}), fmt.Sprintf("版本 %d    ·    %s    ·    训练 %d 张（参考 %d）    ·    独立留测 %d 张", m.Version, m.Date, m.Count, m.References, m.Validation.Count), boldFont, ink, 0x8000)
 			old := "暂无可比较版本"
 			if m.PriorVersion != 0 {
 				old = fmt.Sprintf("版本 %d    %s", m.PriorVersion, m.Prior.report())
 			}
 			for i, row := range []string{"本版预测    " + m.Validation.report(), "原始 AI      " + m.Baseline.report(), "上次训练    " + old} {
 				y := int32(277 + i*36)
-				label(dc, rect{44, y, 877, y + 34}, row, font, teal, 0x8000)
+				label(dc, pane.mapRect(rect{44, y, 877, y + 34}), row, font, teal, 0x8000)
 			}
-			label(dc, rect{43, 387, 882, 429}, "同一留测集比较。MAE 为平均绝对误差，目标 ≤10 分。未评估表示暂无独立评分。", smallFont, muted, 0x8000)
+			label(dc, pane.mapRect(rect{43, 387, 882, 429}), "同一留测集比较。MAE 为平均绝对误差，目标 ≤10 分。未评估表示暂无独立评分。", smallFont, muted, 0x8000)
 		} else {
-			label(dc, rect{45, 236, 870, 288}, "用你自己打的分，预测下一张会不会喜欢", headingFont, ink, 0)
-			label(dc, rect{45, 294, 871, 333}, fmt.Sprintf("已有 %d 张评分、%d 张参考。进入样本中心选择参考，或在每日学习中逐张评分。", len(tasteCurrent().Ratings), len(p.Samples)), font, teal, 0x8000)
-			label(dc, rect{45, 343, 871, 380}, "约 20% 图片按摘要固定留测。训练至少需要 6 张有效样本和 2 张实评分。", smallFont, muted, 0)
-			label(dc, rect{45, 379, 871, 417}, "仅使用本机已有画面标签、画质和构图数据，不读取人物身份。", smallFont, muted, 0)
+			label(dc, pane.mapRect(rect{45, 236, 870, 288}), "用你自己打的分，预测下一张会不会喜欢", headingFont, ink, 0)
+			label(dc, pane.mapRect(rect{45, 294, 871, 333}), fmt.Sprintf("已有 %d 张评分、%d 张参考。进入样本中心选择参考，或在每日学习中逐张评分。", len(tasteCurrent().Ratings), len(p.Samples)), font, teal, 0x8000)
+			label(dc, pane.mapRect(rect{45, 343, 871, 380}), "约 20% 图片按摘要固定留测。训练至少需要 6 张有效样本和 2 张实评分。", smallFont, muted, 0)
+			label(dc, pane.mapRect(rect{45, 379, 871, 417}), "仅使用本机已有画面标签、画质和构图数据，不读取人物身份。", smallFont, muted, 0)
 		}
 		if note == "" {
 			note = "训练时自动保存上一版。置信分取决于样本数量、标签覆盖和留测误差，不代表概率。"
@@ -347,20 +354,20 @@ func (u *taste6UI) paint(dc uintptr) {
 			if p.Day == taste6Date() {
 				done = len(p.Done)
 			}
-			label(dc, rect{28, 76, 737, 118}, fmt.Sprintf("今日 %d / %d    ·    优先显示低置信、分歧大的未评分图片", done, p.Limit), boldFont, teal, 0x8000)
+			label(dc, pane.mapRect(rect{28, 76, 737, 118}), fmt.Sprintf("今日 %d / %d    ·    优先显示低置信、分歧大的未评分图片", done, p.Limit), boldFont, teal, 0x8000)
 		}
 		if len(u.rows) == 0 {
 			msg := "暂无可用图片，请调整筛选条件或先完成图库分析"
 			if u.mode == t6Daily {
 				msg = "今日已完成或没有更多未评分图片，可回到预测模型训练"
 			}
-			label(dc, rect{30, 200, 890, 366}, msg, headingFont, ink, 1)
+			label(dc, pane.mapRect(rect{30, 200, 890, 366}), msg, headingFont, ink, 1)
 		} else {
 			x := u.rows[u.position]
-			u.picture(dc, x.photo.thumb, rect{29, 132, 504, 445})
-			box(dc, rect{521, 132, 897, 445}, white, studioLine, 14)
-			label(dc, rect{542, 144, 875, 182}, filepath.Base(x.photo.path), boldFont, ink, 0x8000)
-			label(dc, rect{542, 182, 875, 218}, strings.Join(x.tags, " · "), smallFont, muted, 0x8000)
+			u.picture(dc, x.photo.thumb, pane.mapRect(rect{29, 132, 504, 445}))
+			box(dc, pane.mapRect(rect{521, 132, 897, 445}), white, studioLine, 14)
+			label(dc, pane.mapRect(rect{542, 144, 875, 182}), filepath.Base(x.photo.path), boldFont, ink, 0x8000)
+			label(dc, pane.mapRect(rect{542, 182, 875, 218}), strings.Join(x.tags, " · "), smallFont, muted, 0x8000)
 			if u.mode == t6Samples {
 				state := "未加入参考"
 				if _, ok := p.Samples[x.photo.digest]; ok {
@@ -372,27 +379,28 @@ func (u *taste6UI) paint(dc uintptr) {
 				if p.Excluded[x.photo.digest] {
 					state = "已排除训练"
 				}
-				label(dc, rect{542, 221, 875, 254}, fmt.Sprintf("%d / %d   ·   %s", u.position+1, len(u.rows), state), font, teal, 0x8000)
+				label(dc, pane.mapRect(rect{542, 221, 875, 254}), fmt.Sprintf("%d / %d   ·   %s", u.position+1, len(u.rows), state), font, teal, 0x8000)
 				s := taste6Score(x.photo.digest, x.tags, x.marks, aiAffinity(x.tags))
-				label(dc, rect{542, 258, 880, 291}, fmt.Sprintf("美感 %d    画质 %d    适配 %d", s.Quality, s.Technical, s.Fit), smallFont, ink, 0x8000)
+				label(dc, pane.mapRect(rect{542, 258, 880, 291}), fmt.Sprintf("美感 %d    画质 %d    适配 %d", s.Quality, s.Technical, s.Fit), smallFont, ink, 0x8000)
 				if s.Trained {
-					label(dc, rect{542, 296, 884, 332}, taste6Reason(s), smallFont, teal, 0x8000)
+					label(dc, pane.mapRect(rect{542, 296, 884, 332}), taste6Reason(s), smallFont, teal, 0x8000)
 				}
 			} else {
-				label(dc, rect{542, 245, 874, 290}, "根据第一印象打分，预测结果已隐藏。", font, teal, 0x8000)
+				label(dc, pane.mapRect(rect{542, 245, 874, 290}), "根据第一印象打分，预测结果已隐藏。", font, teal, 0x8000)
 			}
-			label(dc, rect{544, 335, 881, 367}, "我的评分  0–100", smallFont, muted, 0)
+			label(dc, pane.mapRect(rect{544, 335, 881, 367}), "我的评分  0–100", smallFont, muted, 0)
 		}
 		if note == "" {
 			note = "参考样本排除甄选目录。仅使用已分析的本地图片，低于 60 分不主动推荐。"
 		}
 	}
-	label(dc, rect{29, 516, 891, 557}, note, smallFont, muted, 0x8000)
+	label(dc, pane.mapRect(rect{29, 516, 891, 557}), note, smallFont, muted, 0x8000)
 }
 func taste6Proc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := modelUI; u != nil && u.h == h {
 		switch msg {
 		case wmDestroy:
+			panelClosed(h)
 			u.quit()
 			modelUI = nil
 			return 0

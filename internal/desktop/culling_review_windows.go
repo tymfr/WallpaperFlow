@@ -369,9 +369,52 @@ func cullingMessage(m message) bool {
 	return true
 }
 
+func (u *cullStudio) resize(w, h int32) {
+	dx, dy := max(0, w-cullW), max(0, h-cullH)
+	if u.dx == dx && u.dy == dy {
+		return
+	}
+	u.dx, u.dy = dx, dy
+	for id, p := range u.anchors {
+		if p.Y == 526 {
+			p.Y += dy
+			p.X += dx / 2
+		} else {
+			p.X += dx
+		}
+		user.NewProc("SetWindowPos").Call(u.controls[id], 0, uintptr(p.X), uintptr(p.Y), 0, 0, 4|swpNoActivate|swpNoSize)
+	}
+	u.resizePending = u.sizing
+	if !u.sizing {
+		u.preview()
+	}
+	u.refresh()
+}
+
 func cullProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := cullUI; u != nil && h == u.h {
 		switch msg {
+		case 0x24:
+			if l != 0 {
+				r := rect{Right: cullW, Bottom: cullH}
+				user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), cullStyle, 0)
+				m := *(**[5]point)(unsafe.Pointer(&l))
+				m[3] = point{r.Right - r.Left, r.Bottom - r.Top}
+				return 0
+			}
+		case 0x231:
+			u.sizing = true
+		case 0x232:
+			u.sizing = false
+			if u.resizePending {
+				u.resizePending = false
+				u.preview()
+				u.refresh()
+			}
+		case wmSize:
+			if w != 1 && u.anchors != nil {
+				u.resize(int32(l&0xffff), int32(l>>16&0xffff))
+			}
 		case wmDestroy:
 			user.NewProc("KillTimer").Call(h, cullTimer)
 			if u.stop != nil {
@@ -404,8 +447,7 @@ func cullProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x2b:
 			d := *(**drawItem)(unsafe.Pointer(&l))
 			if d != nil && d.Type == 4 {
-				styled := studyUI{tab: cuFit + uintptr(u.zoom)}
-				styled.draw(*d)
+				drawReviewButton(*d, w == cuOpen || w == cuFit+uintptr(u.zoom))
 				return 1
 			}
 		}

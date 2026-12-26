@@ -423,7 +423,7 @@ func craftProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			id := uintptr(d.ID)
 			fill, fg := uintptr(white), uintptr(ink)
 			if id == u.tab || id == cfApply || id == cfExport || d.State&1 != 0 {
-				fill, fg = 0x08655e, 0xffffff
+				fill, fg = teal, accentText()
 			}
 			box(d.DC, d.Bounds, bg, bg, 0)
 			box(d.DC, d.Bounds, fill, studioLine, 12)

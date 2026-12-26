@@ -15,38 +15,26 @@ const (
 	studioLine = 0xdce6ea
 )
 
-func studioTile(n int) rect {
-	x, y := int32(178+n%3*173), int32(119+n/3*126)
-	return rect{x, y, x + 164, y + 117}
-}
-func (u *studioUI) columns() int {
-	if len(u.cards) >= 4 && len(u.cards) <= 6 {
-		return 2
-	}
-	return 3
-}
-func (u *studioUI) tileBounds(i int) rect {
-	if u.columns() == 3 {
-		return studioTile(i)
-	}
-	x, y := int32(178+i%2*260), int32(119+i/2*126)
-	return rect{x, y, x + 250, y + 117}
-}
 func (u *studioUI) drawButton(d drawItem) {
 	id, dc, b := uintptr(d.ID), d.DC, d.Bounds
 	name := editText(d.Window)
 	focus := d.State&0x210 == 0x10
+	if id == adFullscreen {
+		box(dc, b, flowRail(), flowRail(), 0)
+		label(dc, b, name, smallFont, teal, 1)
+		return
+	}
 	if id >= adPicks && id <= adScoring {
-		box(dc, b, studioNavy, studioNavy, 0)
-		fill, edge, color := uintptr(studioNavy), uintptr(studioNavy), uintptr(0xdce7f1)
+		box(dc, b, flowRail(), flowRail(), 0)
+		fill, edge, color := flowRail(), flowRail(), uintptr(ink)
 		if u.tab == id {
-			fill, edge, color = 0x1e404a, 0x1e404a, studioTeal
+			fill, edge, color = pale, studioLine, readable95(teal, pale)
 		}
 		if d.State&1 != 0 {
-			fill = 0x31676a
+			fill, color = pale, ink
 		}
 		if focus {
-			edge = studioTeal
+			edge = teal
 		}
 		box(dc, b, fill, edge, 10)
 		label(dc, rect{6, 0, 34, b.Bottom}, studioIcons[id-adPicks], desk.symbol, color, 1)
@@ -64,10 +52,7 @@ func (u *studioUI) drawButton(d drawItem) {
 		fill, edge, color = pale, 0xafdcd3, teal
 	}
 	if id == adPersonalTaste || id == adGetStandard || id == adSetup || id == adSavePlay || id == adApply || id == adStart || id == adTasteBrowse || id == adFind {
-		fill, color = 0x087968, white
-		if darkUI {
-			fill, color = studioTeal, 0x092e30
-		}
+		fill, color = teal, accentText()
 		edge = fill
 	}
 	if id == adLess || id == adDislike {
@@ -105,18 +90,21 @@ func (u *studioUI) paint() {
 		return
 	}
 	defer gdi.NewProc("DeleteDC").Call(mem)
-	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, studioW, studioH)
+	bmp, _, _ := gdi.NewProc("CreateCompatibleBitmap").Call(dc, uintptr(studioW+u.dx), uintptr(studioH+u.dy))
 	if bmp == 0 {
 		return
 	}
 	defer gdi.NewProc("DeleteObject").Call(bmp)
 	old, _, _ := gdi.NewProc("SelectObject").Call(mem, bmp)
 	defer gdi.NewProc("SelectObject").Call(mem, old)
-	box(mem, rect{0, 0, studioW, studioH}, bg, bg, 0)
+	box(mem, rect{0, 0, studioW + u.dx, studioH + u.dy}, bg, bg, 0)
 	if !privateMode() {
 		u.paintRail(mem)
+
 		label(mem, rect{178, 8, 373, 58}, tr(studioNav[u.tab-adPicks]), desk.title, ink, 0)
 		switch u.tab {
+		case adCurate, adScoring, adAssistant:
+		// Native child fills this area.
 		case adTaste:
 			u.paintTaste(mem)
 		case adPlay:
@@ -126,6 +114,7 @@ func (u *studioUI) paint() {
 		default:
 			u.paintGrid(mem)
 		}
+		studioOrigin(mem, 0, 0)
 		s := u.notice
 		color := uintptr(teal)
 		if s == "" {
@@ -148,17 +137,16 @@ func (u *studioUI) paint() {
 				}
 			}
 		}
-		label(mem, rect{178, 578, 966, 611}, s, smallFont, color, 0x8000)
+		label(mem, rect{178, 578 + u.dy, 966 + u.dx, 611 + u.dy}, s, smallFont, color, 0x8000)
 	}
-	gdi.NewProc("BitBlt").Call(dc, 0, 0, studioW, studioH, mem, uintptr(u.offset.X), uintptr(u.offset.Y), 0x00cc0020)
+	gdi.NewProc("BitBlt").Call(dc, 0, 0, uintptr(studioW+u.dx), uintptr(studioH+u.dy), mem, uintptr(u.offset.X), uintptr(u.offset.Y), 0x00cc0020)
 }
 
 func (u *studioUI) paintRail(dc uintptr) {
-	box(dc, rect{0, 0, 160, studioH}, studioNavy, studioNavy, 0)
+	box(dc, rect{0, 0, 160, studioH + u.dy}, flowRail(), flowRail(), 0)
 	drawBrand(dc, 11, 13)
-	label(dc, rect{56, 9, 157, 37}, tr("智能分析"), boldFont, white, 0x8000)
-	label(dc, rect{56, 34, 157, 55}, "WallpaperFlow", smallFont, studioSoft, 0)
-	box(dc, rect{16, 65, 144, 66}, 0x304356, 0x304356, 0)
+	label(dc, rect{56, 9, 157, 37}, tr("智能分析"), boldFont, ink, 0x8000)
+	box(dc, rect{16, 65, 144, 66}, studioLine, studioLine, 0)
 	s := u.status
 	state := "本地分析"
 	if s.Running {
@@ -167,18 +155,18 @@ func (u *studioUI) paintRail(dc uintptr) {
 	if s.Paused {
 		state = "已暂停"
 	}
-	box(dc, rect{10, 450, 150, 595}, 0x1b3146, 0x29445b, 15)
-	label(dc, rect{21, 458, 145, 489}, tr(state), font, studioTeal, 0x8000)
-	label(dc, rect{21, 489, 144, 525}, fmt.Sprint(s.Indexed), desk.number, white, 0x8000)
-	label(dc, rect{21, 524, 145, 549}, tr("已索引图片"), smallFont, studioSoft, 0x8000)
+	box(dc, rect{10, 450, 150, 595}, white, studioLine, 15)
+	label(dc, rect{21, 458, 145, 489}, tr(state), font, teal, 0x8000)
+	label(dc, rect{21, 489, 144, 525}, fmt.Sprint(s.Indexed), desk.number, ink, 0x8000)
+	label(dc, rect{21, 524, 145, 549}, tr("已索引图片"), smallFont, muted, 0x8000)
 	if (s.Running || s.Paused) && s.Total > 0 {
-		studioBar(dc, rect{21, 565, 138, 571}, s.Done, s.Total, 0x38536b, studioTeal)
+		studioBar(dc, rect{21, 565, 138, 571}, s.Done, s.Total, studioLine, teal)
 	} else {
 		policy := "标准模式"
 		if s.Economy {
 			policy = "节能模式"
 		}
-		label(dc, rect{21, 554, 145, 582}, tr(policy), smallFont, studioTeal, 0x8000)
+		label(dc, rect{21, 554, 145, 582}, tr(policy), smallFont, teal, 0x8000)
 	}
 }
 
@@ -201,22 +189,22 @@ func (u *studioUI) picture(dc uintptr, c aiCard, b rect) {
 		if im := u.thumbs.get(studioThumb(c)); im != nil {
 			drawGalleryImage(dc, im, b)
 		} else {
-			box(dc, b, 0x203142, 0x203142, 0)
-			label(dc, b, "\ueb9f", desk.symbol, studioSoft, 1)
+			box(dc, b, bg, studioLine, 0)
+			label(dc, b, "\ueb9f", desk.symbol, muted, 1)
 		}
 	})
 }
 func (u *studioUI) paintGrid(dc uintptr) {
-	box(dc, rect{706, 0, studioW, 591}, white, white, 0)
+	box(dc, rect{706 + u.dx, 0, studioW + u.dx, 591 + u.dy}, white, white, 0)
 	if u.editing {
 		u.paintEditor(dc)
 		u.paintDetails(dc, u.cards[u.pick])
 		return
 	}
 	if u.tab == adSearch {
-		label(dc, rect{178, 64, 245, 102}, tr("描述"), smallFont, muted, 0)
+		label(dc, rect{178 + u.dx/2, 64, 245 + u.dx/2, 102}, tr("描述"), smallFont, muted, 0)
 	}
-	label(dc, rect{178, 539, 245, 575}, tr("相册名"), smallFont, muted, 0)
+	label(dc, rect{178 + u.dx/2, 539 + u.dy, 245 + u.dx/2, 575 + u.dy}, tr("相册名"), smallFont, muted, 0)
 	sub := u.subtitle()
 	if len(u.cards) > 0 {
 		sub += fmt.Sprintf(tr("   ·   %d 张"), len(u.cards))
@@ -225,9 +213,9 @@ func (u *studioUI) paintGrid(dc uintptr) {
 	if u.tab == adSearch {
 		right = 445
 	}
-	label(dc, rect{337, 14, right, 55}, sub, smallFont, muted, 0x8000)
-	first := u.pick / studioPageSize * studioPageSize
-	for i := first; i < min(first+studioPageSize, len(u.cards)); i++ {
+	label(dc, rect{337, 14, right + u.dx, 55}, sub, smallFont, muted, 0x8000)
+	first := u.pick / u.pageSize() * u.pageSize()
+	for i := first; i < min(first+u.pageSize(), len(u.cards)); i++ {
 		c := u.cards[i]
 		b := u.tileBounds(i - first)
 		fill, edge, name := uintptr(white), uintptr(studioLine), uintptr(ink)
@@ -262,14 +250,16 @@ func (u *studioUI) paintGrid(dc uintptr) {
 		if u.notice != "" {
 			description = ""
 		}
-		box(dc, rect{178, 119, 688, 488}, white, studioLine, 17)
+		box(dc, rect{178, 119, 688 + u.dx, 488 + u.dy}, white, studioLine, 17)
+		studioOrigin(dc, u.dx/2, u.dy/2)
 		label(dc, rect{190, 208, 674, 244}, "\ue721", desk.symbol, teal, 1)
 		label(dc, rect{190, 244, 674, 290}, tr(title), desk.title, ink, 1)
 		label(dc, rect{190, 295, 674, 329}, tr(description), smallFont, muted, 1|0x8000)
+		studioOrigin(dc, u.dx, 0)
 		label(dc, rect{724, 7, 879, 38}, tr("图片详情"), boldFont, ink, 0)
 		return
 	}
-	label(dc, rect{232, 499, 633, 532}, fmt.Sprintf("%d   /   %d", 1+first/studioPageSize, (len(u.cards)+studioPageSize-1)/studioPageSize), smallFont, muted, 1)
+	label(dc, rect{232, 499 + u.dy, 633 + u.dx, 532 + u.dy}, fmt.Sprintf("%d   /   %d", 1+first/u.pageSize(), (len(u.cards)+u.pageSize()-1)/u.pageSize()), smallFont, muted, 1)
 	u.paintDetails(dc, u.cards[u.pick])
 }
 func studioScoreText(c aiCard) string {
@@ -297,8 +287,14 @@ func studioRanking(c aiCard) string {
 var studioDetailPhoto = rect{724, 44, 963, 166}
 
 func (u *studioUI) paintDetails(dc uintptr, c aiCard) {
+	studioOrigin(dc, u.dx, 0)
 	label(dc, rect{724, 8, 875, 41}, filepath.Base(c.Item.Path), boldFont, ink, 0x8000)
-	u.picture(dc, c, studioDetailPhoto)
+	studioOrigin(dc, 0, 0)
+	photo := studioDetailPhoto
+	photo.Left += u.dx
+	photo.Right += u.dx
+	u.picture(dc, c, photo)
+	studioOrigin(dc, u.dx, 0)
 	box(dc, rect{732, 129, 805, 157}, studioNavy, studioNavy, 12)
 	label(dc, rect{732, 128, 805, 157}, studioScoreText(c), boldFont, studioTeal, 1)
 	label(dc, rect{724, 167, 966, 196}, fmt.Sprintf("%d × %d", c.Item.Width, c.Item.Height), smallFont, muted, 0)
@@ -332,51 +328,56 @@ func studioCard(dc uintptr, b rect, title string) {
 }
 
 func (u *studioUI) paintTaste(dc uintptr) {
-	studioCard(dc, rect{178, 71, 966, 566}, "你偏好的主题与风格")
+	pane := u.settingsLayout()
+
+	studioCard(dc, pane.mapRect(rect{178, 71, 966, 566}), "你偏好的主题与风格")
 	if len(u.interests) == 0 {
-		label(dc, rect{215, 200, 933, 256}, tr("还没有偏好记录"), desk.title, ink, 1)
-		label(dc, rect{215, 252, 933, 312}, tr("开始审美训练，或在图片详情中告诉拾景你的喜好。"), font, muted, 1)
+		label(dc, pane.mapRect(rect{215, 200, 933, 256}), tr("还没有偏好记录"), desk.title, ink, 1)
+		label(dc, pane.mapRect(rect{215, 252, 933, 312}), tr("开始审美训练，或在图片详情中告诉拾景你的喜好。"), font, muted, 1)
 	}
 	for i, key := range u.interests[:min(5, len(u.interests))] {
 		y := int32(172 + i*31)
-		label(dc, rect{207, y, 400, y + 26}, studioTag(key), font, ink, 0x8000)
-		studioBar(dc, rect{403, y + 9, 863, y + 18}, u.profile[key], 100, studioLine, teal)
-		label(dc, rect{867, y, 937, y + 26}, fmt.Sprintf("%d%%", u.profile[key]), font, teal, 2)
+		label(dc, pane.mapRect(rect{207, y, 400, y + 26}), studioTag(key), font, ink, 0x8000)
+		studioBar(dc, pane.mapRect(rect{403, y + 9, 863, y + 18}), u.profile[key], 100, studioLine, teal)
+		label(dc, pane.mapRect(rect{867, y, 937, y + 26}), fmt.Sprintf("%d%%", u.profile[key]), font, teal, 2)
 	}
-	label(dc, rect{205, 104, 678, 136}, portraitReference.Load().summary(), smallFont, teal, 0x8000)
-	label(dc, rect{205, 136, 944, 166}, tr("样本")+"  "+portraitRoot(), smallFont, muted, 0x4000)
-	label(dc, rect{205, 335, 944, 368}, portraitMonthly(), smallFont, teal, 0x8000)
-	label(dc, rect{205, 389, 403, 423}, tr("推荐比例 · 合计 100%"), smallFont, ink, 0)
+	label(dc, pane.mapRect(rect{205, 104, 678, 136}), portraitReference.Load().summary(), smallFont, teal, 0x8000)
+	label(dc, pane.mapRect(rect{205, 136, 944, 166}), tr("样本")+"  "+portraitRoot(), smallFont, muted, 0x4000)
+	label(dc, pane.mapRect(rect{205, 335, 944, 368}), portraitMonthly(), smallFont, teal, 0x8000)
+	label(dc, pane.mapRect(rect{205, 389, 403, 423}), tr("推荐比例 · 合计 100%"), smallFont, ink, 0)
 	for i, name := range []string{"偏好 %", "相似 %", "全新 %"} {
 		x := int32(433 + i*119)
-		label(dc, rect{x, 389, x + 116, 423}, tr(name), smallFont, muted, 0)
+		label(dc, pane.mapRect(rect{x, 389, x + 116, 423}), tr(name), smallFont, muted, 0)
 	}
 }
 func (u *studioUI) paintPlay(dc uintptr) {
-	studioCard(dc, rect{178, 71, 966, 211}, "智能轮换")
-	studioWrap(dc, rect{205, 129, 581, 197}, tr("选择每日精选、猜你喜欢或探索发现，让推荐结果参与后续轮换。"), muted)
-	studioCard(dc, rect{178, 231, 966, 368}, "多屏搭配")
-	studioWrap(dc, rect{205, 290, 581, 356}, tr("选择多块屏幕的搭配方式，例如用相近的色调连接不同风景。"), muted)
-	studioCard(dc, rect{178, 388, 966, 561}, "虚拟相册")
-	studioWrap(dc, rect{205, 468, 670, 542}, tr("在精选、分类或搜索中保存本次结果。虚拟相册只记录图片位置，不会额外复制原图。"), muted)
+	pane := u.settingsLayout()
+
+	studioCard(dc, pane.mapRect(rect{178, 71, 966, 211}), "智能轮换")
+	studioWrap(dc, pane.mapRect(rect{205, 129, 581, 197}), tr("选择每日精选、猜你喜欢或探索发现，让推荐结果参与后续轮换。"), muted)
+	studioCard(dc, pane.mapRect(rect{178, 231, 966, 368}), "多屏搭配")
+	studioWrap(dc, pane.mapRect(rect{205, 290, 581, 356}), tr("选择多块屏幕的搭配方式，例如用相近的色调连接不同风景。"), muted)
+	studioCard(dc, pane.mapRect(rect{178, 388, 966, 561}), "虚拟相册")
+	studioWrap(dc, pane.mapRect(rect{205, 468, 670, 542}), tr("在精选、分类或搜索中保存本次结果。虚拟相册只记录图片位置，不会额外复制原图。"), muted)
 }
 func (u *studioUI) paintModels(dc uintptr) {
+	pane := u.settingsLayout()
 
-	box(dc, rect{178, 67, 966, 283}, white, studioLine, 15)
+	box(dc, pane.mapRect(rect{178, 67, 966, 283}), white, studioLine, 15)
 	for i, t := range []string{"CLIP  ·  ViT-B/32", "NIMA  ·  MobileNet", "Chinese-CLIP  ·  RN50"} {
 		y := int32(76 + i*68)
-		label(dc, rect{205, y, 509, y + 32}, t, boldFont, ink, 0)
-		label(dc, rect{205, y + 29, 469, y + 57}, tr([]string{"图像理解 · 89 MB", "技术画质评估 · 13 MB", "中文语义搜索 · 79 MB"}[i]), smallFont, muted, 0x8000)
+		label(dc, pane.mapRect(rect{205, y, 509, y + 32}), t, boldFont, ink, 0)
+		label(dc, pane.mapRect(rect{205, y + 29, 469, y + 57}), tr([]string{"图像理解 · 89 MB", "技术画质评估 · 13 MB", "中文语义搜索 · 79 MB"}[i]), smallFont, muted, 0x8000)
 		text, fg := "未安装", uintptr(muted)
 		if u.ready[i] {
 			text, fg = "已就绪", teal
 		}
-		label(dc, rect{476, y + 12, 589, y + 49}, tr(text), font, fg, 1)
+		label(dc, pane.mapRect(rect{476, y + 12, 589, y + 49}), tr(text), font, fg, 1)
 		if i > 0 {
-			box(dc, rect{205, y - 1, 940, y}, studioLine, studioLine, 0)
+			box(dc, pane.mapRect(rect{205, y - 1, 940, y}), studioLine, studioLine, 0)
 		}
 	}
-	box(dc, rect{178, 296, 966, 419}, white, studioLine, 15)
+	box(dc, pane.mapRect(rect{178, 296, 966, 419}), white, studioLine, 15)
 	s := u.status
 	summary := s.Message
 	if strings.HasPrefix(summary, "已识别 ") {
@@ -386,11 +387,11 @@ func (u *studioUI) paintModels(dc uintptr) {
 	} else if summary == "" {
 		summary = tr("仅分析本地图片，原图不会移动。")
 	}
-	label(dc, rect{206, 299, 683, 338}, tr(summary), smallFont, ink, 0x8000)
-	label(dc, rect{684, 299, 940, 338}, fmt.Sprintf(tr("%d / %d 步   ·   失败 %d"), s.Done, s.Total, s.Failed), smallFont, muted, 2)
-	studioBar(dc, rect{206, 340, 940, 347}, s.Done, s.Total, studioLine, teal)
-	box(dc, rect{178, 432, 966, 560}, white, studioLine, 15)
-	label(dc, rect{207, 435, 935, 466}, tr("后台资源控制"), boldFont, ink, 0)
+	label(dc, pane.mapRect(rect{206, 299, 683, 338}), tr(summary), smallFont, ink, 0x8000)
+	label(dc, pane.mapRect(rect{684, 299, 940, 338}), fmt.Sprintf(tr("%d / %d 步   ·   失败 %d"), s.Done, s.Total, s.Failed), smallFont, muted, 2)
+	studioBar(dc, pane.mapRect(rect{206, 340, 940, 347}), s.Done, s.Total, studioLine, teal)
+	box(dc, pane.mapRect(rect{178, 432, 966, 560}), white, studioLine, 15)
+	label(dc, pane.mapRect(rect{207, 435, 935, 466}), tr("后台资源控制"), boldFont, ink, 0)
 }
 
 func studioReason(reason string) string {
@@ -407,24 +408,26 @@ func studioReason(reason string) string {
 }
 
 func (u *studioUI) paintEditor(dc uintptr) {
+	pane := u.editorLayout()
+
 	c := u.cards[u.pick]
-	studioCard(dc, rect{178, 62, 688, 575}, "画面描述与标签")
+	studioCard(dc, pane.mapRect(rect{178, 62, 688, 575}), "画面描述与标签")
 	mine := "—"
 	if c.Rated {
 		mine = fmt.Sprint(c.Score)
 	}
-	label(dc, rect{205, 119, 664, 150}, fmt.Sprintf("美学 %d   ·   预测 %d   ·   我的 %s   ·   适配 %d", c.Aesthetic, c.Personal, mine, c.Fit), boldFont, teal, 0)
-	studioWrap(dc, rect{205, 155, 664, 211}, sceneDescription(c), ink)
+	label(dc, pane.mapRect(rect{205, 119, 664, 150}), fmt.Sprintf("美学 %d   ·   预测 %d   ·   我的 %s   ·   适配 %d", c.Aesthetic, c.Personal, mine, c.Fit), boldFont, teal, 0)
+	studioWrap(dc, pane.mapRect(rect{205, 155, 664, 211}), sceneDescription(c), ink)
 	evidence := "正在读取本机特征…"
 	if u.evidence == nil {
 		evidence = tagEvidence(c.Tags, u.evidenceVector)
 	}
-	studioWrap(dc, rect{205, 214, 664, 281}, evidence, teal)
-	box(dc, rect{205, 287, 664, 288}, studioLine, studioLine, 0)
-	label(dc, rect{205, 301, 664, 334}, tr("AI 标签"), boldFont, ink, 0)
-	label(dc, rect{205, 333, 664, 363}, tr("使用逗号分隔标签。可直接调整 AI 判断的分类。"), smallFont, muted, 0x8000)
-	label(dc, rect{205, 430, 664, 462}, tr("手动标签"), boldFont, ink, 0)
-	label(dc, rect{205, 523, 664, 551}, tr("构图与光影为估计。匹配强度不代表识别概率。"), smallFont, muted, 0)
+	studioWrap(dc, pane.mapRect(rect{205, 214, 664, 281}), evidence, teal)
+	box(dc, pane.mapRect(rect{205, 287, 664, 288}), studioLine, studioLine, 0)
+	label(dc, pane.mapRect(rect{205, 301, 664, 334}), tr("AI 标签"), boldFont, ink, 0)
+	label(dc, pane.mapRect(rect{205, 333, 664, 363}), tr("使用逗号分隔标签。可直接调整 AI 判断的分类。"), smallFont, muted, 0x8000)
+	label(dc, pane.mapRect(rect{205, 430, 664, 462}), tr("手动标签"), boldFont, ink, 0)
+	label(dc, pane.mapRect(rect{205, 523, 664, 551}), tr("构图与光影为估计。匹配强度不代表识别概率。"), smallFont, muted, 0)
 }
 
 func init() {

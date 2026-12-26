@@ -150,7 +150,7 @@ func (u *studyUI) paintInspection(dc uintptr) {
 		r := v.button(i)
 		fg, bg := uintptr(studyText), uintptr(studyRaised)
 		if i < 11 && u.layers&(1<<i) != 0 || i == 11 && v.hist {
-			fg, bg = studyNight, studyMint
+			fg, bg = accentText(), studyMint
 		}
 		box(dc, r, bg, bg, 10)
 		label(dc, r, tr(name), smallFont, fg, 1)

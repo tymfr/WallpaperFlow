@@ -78,8 +78,8 @@ func (v *reviewWindow) picture(dc uintptr, path string, b rect) {
 		if im := v.thumbs.get(path); im != nil {
 			drawGalleryImage(dc, im, b)
 		} else {
-			box(dc, b, 0x162c41, 0x162c41, 0)
-			label(dc, b, "\ueb9f", desk.symbol, studioSoft, 1)
+			box(dc, b, bg, studioLine, 0)
+			label(dc, b, "\ueb9f", desk.symbol, muted, 1)
 		}
 	})
 }
@@ -91,10 +91,7 @@ func reviewButton(l uintptr, primary bool) uintptr {
 func drawReviewButton(d drawItem, primary bool) {
 	fill, edge, fg := uintptr(white), uintptr(studioLine), uintptr(ink)
 	if primary {
-		fill, edge, fg = 0x087968, 0x087968, white
-		if darkUI {
-			fill, edge, fg = studioTeal, studioTeal, studioNavy
-		}
+		fill, edge, fg = teal, teal, accentText()
 	}
 	if d.State&0x210 == 0x10 {
 		edge = teal

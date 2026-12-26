@@ -173,7 +173,7 @@ func pollPhotoViewer(h uintptr) {
 }
 
 func (job *viewerLoad) paint(dc uintptr, v catViewport) {
-	box(dc, rect{0, 0, v.w, v.h}, 0x080d10, 0x080d10, 0)
+	box(dc, rect{0, 0, v.w, v.h}, bg, bg, 0)
 	if im := job.thumb; im != nil {
 		_, fit := renderLayout(renderSize{im.Rect.Dx(), im.Rect.Dy()}, renderSize{int(v.w), int(v.h)}, "fit")
 		drawGalleryImage(dc, im, rect{int32(fit.x), int32(fit.y), int32(fit.x + fit.w), int32(fit.y + fit.h)})
@@ -183,8 +183,8 @@ func (job *viewerLoad) paint(dc uintptr, v catViewport) {
 		msg = tr("原图无法打开，按 Esc 返回")
 	}
 	b := rect{20, 20, min(v.w-20, 340), 60}
-	box(dc, b, studioNavy, studioNavy, 18)
-	label(dc, b, msg, smallFont, studioTeal, 1)
+	box(dc, b, white, studioLine, 18)
+	label(dc, b, msg, smallFont, teal, 1)
 }
 
 func init() {

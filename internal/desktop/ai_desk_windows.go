@@ -96,6 +96,7 @@ const (
 	adDevice
 	adEngine
 	adDynamic
+	adFullscreen
 )
 
 var studioNav = []string{"AI 精选", "虚拟分类", "智能搜索", "推荐权重", "智能播放", "模型管理", "批量甄选", "本地影像助理", "审美模型"}
@@ -112,32 +113,40 @@ type studioResult struct {
 }
 type studioQuery func(context.Context, string, string) ([]aiCard, error)
 type studioUI struct {
-	evidenceWorkers     sync.WaitGroup
-	evidence            <-chan [512]int8
-	evidenceVector      [512]int8
-	find                studioQuery
-	chooseModelDir      func(uintptr, string) (string, error)
-	h, tab              uintptr
-	controls            map[uintptr]uintptr
-	thumbs              *galleryThumbs
-	cancel              context.CancelFunc
-	incoming            <-chan studioResult
-	cards               []aiCard
-	mode, param, notice string
-	pick                int
-	restorePath         string
-	restoreIndex        int
-	ratingDirty         bool
-	status              aiState
-	ready               [3]bool
-	categories          map[string][]string
-	profile             map[string]int
-	interests           []string
-	press               overviewPress
-	nextCheck           time.Time
-	poll, editing       bool
-	offset, limit       point
-	names               map[string]string
+	panels               [3]*analysisPanel
+	mounting, savedStyle uintptr
+	savedBounds          rect
+	wasZoomed            bool
+	settingsBounds       map[uintptr]rect
+	dx, dy               int32
+	resizing             bool
+	base                 map[uintptr]point
+	evidenceWorkers      sync.WaitGroup
+	evidence             <-chan [512]int8
+	evidenceVector       [512]int8
+	find                 studioQuery
+	chooseModelDir       func(uintptr, string) (string, error)
+	h, tab               uintptr
+	controls             map[uintptr]uintptr
+	thumbs               *galleryThumbs
+	cancel               context.CancelFunc
+	incoming             <-chan studioResult
+	cards                []aiCard
+	mode, param, notice  string
+	pick                 int
+	restorePath          string
+	restoreIndex         int
+	ratingDirty          bool
+	status               aiState
+	ready                [3]bool
+	categories           map[string][]string
+	profile              map[string]int
+	interests            []string
+	press                overviewPress
+	nextCheck            time.Time
+	poll, editing        bool
+	offset, limit        point
+	names                map[string]string
 }
 
 var studio *studioUI
@@ -169,7 +178,7 @@ func openAnalysisTab(tab uintptr) error {
 	}
 	if studio == nil {
 		w, height := int32(studioW), int32(studioH)
-		style := uintptr(0x02ca0000)
+		style := uintptr(studioStyle)
 		if target, ok := popupLocation(); ok {
 			work := target.work
 			w = min(w, max(320, work.Right-work.Left-22))
@@ -223,6 +232,7 @@ func setupStudio(h uintptr, find studioQuery, tab uintptr) {
 	for i, name := range studioNav {
 		btn(adPicks+uintptr(i), name, 10, 74+int32(i)*41, 140, 36)
 	}
+	btn(adFullscreen, iqText("全屏 F11", "Full F11"), 54, 32, 101, 27)
 	btn(adSetup, "打开模型管理", 341, 355, 184, 40)
 	btn(adRefresh, "刷新", 608, 17, 80, 34)
 	for i, s := range studioRotation[1:] {
@@ -280,6 +290,7 @@ func setupStudio(h uintptr, find studioQuery, tab uintptr) {
 		id := adEco + uintptr(i)
 		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x10003, 207+int32(i%3)*242, 466+int32(i/3)*39, 238, 32, id)
 	}
+	u.rememberControls()
 	u.setTab(tab)
 }
 
@@ -337,9 +348,12 @@ func (u *studioUI) setOptions() {
 	u.enable(adDropChinese, u.ready[2] && !s.Running)
 }
 func (u *studioUI) layout() {
+	u.positionControls()
 	for id, h := range u.controls {
 		var show bool
 		switch {
+		case id == adFullscreen:
+			show = true
 		case id == adDynamic:
 			show = u.tab == adSearch && !u.editing
 		case id == adDevice || id == adEngine:
@@ -377,6 +391,7 @@ func (u *studioUI) layout() {
 		}
 		deskShow(h, show)
 	}
+	u.layoutPanels()
 	u.syncSelection()
 	if u.tab == adModels {
 		u.setOptions()
@@ -398,9 +413,9 @@ func (u *studioUI) enable(id uintptr, enabled bool) {
 
 // Queue only visible images. A large query never retains off-screen pixels.
 func (u *studioUI) requestThumbnails() {
-	first := u.pick / studioPageSize * studioPageSize
-	paths := make([]string, 0, studioPageSize)
-	for i := first; i < min(first+studioPageSize, len(u.cards)); i++ {
+	first := u.pick / u.pageSize() * u.pageSize()
+	paths := make([]string, 0, u.pageSize())
+	for i := first; i < min(first+u.pageSize(), len(u.cards)); i++ {
 		paths = append(paths, studioThumb(u.cards[i]))
 	}
 	if u.thumbs.update(paths) {
@@ -430,8 +445,8 @@ func (u *studioUI) syncSelection() {
 	for id := uintptr(adSave); id <= adApply; id++ {
 		u.enable(id, some)
 	}
-	u.enable(adPrev, u.pick >= studioPageSize)
-	u.enable(adNext, (u.pick/studioPageSize+1)*studioPageSize < len(u.cards))
+	u.enable(adPrev, u.pick >= u.pageSize())
+	u.enable(adNext, (u.pick/u.pageSize()+1)*u.pageSize() < len(u.cards))
 	fav := "收藏"
 	if some && pathIndex(prefs.Favorites, u.cards[u.pick].Item.Path) >= 0 {
 		fav = "取消收藏"
@@ -733,6 +748,25 @@ func (u *studioUI) action(id uintptr) error {
 	if privateMode() {
 		return nil
 	}
+	if id == adFullscreen {
+		u.toggleFullscreen()
+		return nil
+	}
+	if id >= adCurate && id <= adScoring {
+		if vaultLocked() {
+			return nil
+		}
+		u.mounting = id
+		defer func() { u.mounting = 0 }()
+		switch id {
+		case adCurate:
+			return openCuration()
+		case adAssistant:
+			return openAssistant95()
+		case adScoring:
+			return openTaste6()
+		}
+	}
 	if id >= adPicks && id <= adModels {
 		u.setTab(id)
 		return nil
@@ -834,12 +868,6 @@ func (u *studioUI) action(id uintptr) error {
 			}
 			aiDeskTick()
 		}
-	case adAssistant:
-		return command(idAssistant95)
-	case adScoring:
-		return command(idModel6)
-	case adCurate:
-		return openCuration()
 	case adRefresh:
 		if u.mode != "" {
 			u.query(u.mode, u.param)
@@ -876,9 +904,9 @@ func (u *studioUI) action(id uintptr) error {
 			return u.openPreview(catFullScreen())
 		}
 	case adPrev:
-		u.selectCard((u.pick/studioPageSize - 1) * studioPageSize)
+		u.selectCard((u.pick/u.pageSize() - 1) * u.pageSize())
 	case adNext:
-		u.selectCard((u.pick/studioPageSize + 1) * studioPageSize)
+		u.selectCard((u.pick/u.pageSize() + 1) * u.pageSize())
 	case adSave, adSavePlay:
 		if len(u.cards) > 0 {
 			return u.saveAlbum(id == adSavePlay)
@@ -1026,14 +1054,14 @@ func (u *studioUI) photoAt(p point) int {
 	if u.tab > adSearch || len(u.cards) == 0 {
 		return -1
 	}
-	if studioDetailPhoto.contains(p) {
+	if studioDetailPhoto.contains(point{p.X - u.dx, p.Y}) {
 		return u.pick
 	}
 	if u.editing {
 		return -1
 	}
-	for n := range studioPageSize {
-		i := u.pick/studioPageSize*studioPageSize + n
+	for n := range u.pageSize() {
+		i := u.pick/u.pageSize()*u.pageSize() + n
 		if i >= len(u.cards) {
 			break
 		}
@@ -1071,7 +1099,21 @@ func studioProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			u.press = overviewPress{}
 		}
 		switch msg {
+		case 0x24:
+			if l != 0 {
+				r := rect{Right: studioW, Bottom: studioH}
+				user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&r)), studioStyle, 0)
+				m := *(**[5]point)(unsafe.Pointer(&l))
+				m[3] = point{min(r.Right-r.Left, m[1].X), min(r.Bottom-r.Top, m[1].Y)}
+				return 0
+			}
+		case wmSize:
+			if w != 1 {
+				u.resizeStudio()
+			}
+			return 0
 		case wmDestroy:
+			u.releaseBatch()
 			user.NewProc("KillTimer").Call(h, studioTimer)
 			u.stopQuery()
 			u.evidenceWorkers.Wait()
@@ -1104,7 +1146,7 @@ func studioProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			err = u.click(point{int32(int16(l)), int32(int16(l >> 16))}, uint32(tick), msg == 0x203)
 		case 0x20a:
 			if u.tab <= adSearch && !u.editing {
-				if int16(w>>16) < 0 && (u.pick/studioPageSize+1)*studioPageSize < len(u.cards) {
+				if int16(w>>16) < 0 && (u.pick/u.pageSize()+1)*u.pageSize() < len(u.cards) {
 					err = u.action(adNext)
 				} else if int16(w>>16) > 0 {
 					err = u.action(adPrev)
@@ -1129,9 +1171,9 @@ func studioProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				case 40:
 					u.selectCard(u.pick + u.columns())
 				case 33:
-					u.selectCard(u.pick - studioPageSize)
+					u.selectCard(u.pick - u.pageSize())
 				case 34:
-					u.selectCard(u.pick + studioPageSize)
+					u.selectCard(u.pick + u.pageSize())
 				}
 			}
 		case wmCommand:
@@ -1264,6 +1306,7 @@ func (u *studioUI) fit() {
 	var b rect
 	user.NewProc("GetClientRect").Call(u.h, uintptr(unsafe.Pointer(&b)))
 	if b.Right >= studioW && b.Bottom >= studioH {
+		user.NewProc("ShowScrollBar").Call(u.h, 3, 0)
 		return
 	}
 	for axis, size := range []int{studioW, studioH} {

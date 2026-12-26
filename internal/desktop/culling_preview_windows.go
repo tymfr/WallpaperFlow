@@ -147,17 +147,14 @@ func cullDetail(px []byte, width int) float64 {
 	return float64(sum) / float64(max(1, n))
 }
 func (u *cullStudio) tile(i int) rect {
+	cols := 2
 	if u.cols == 9 {
-		x, y := int32(18+246*(i%3)), int32(89+143*(i/3))
-		return rect{x, y, x + 238, y + 137}
+		cols = 3
 	}
-	x, y := int32(18+i%2*370), int32(89)
-	h := int32(423)
-	if u.cols == 4 {
-		h = 208
-		y += int32(i/2) * 215
-	}
-	return rect{x, y, x + 362, y + h}
+	rows := u.cols / cols
+	w, h := (730+u.dx+8)/int32(cols)-8, (423+u.dy+6)/int32(rows)-6
+	x, y := 18+int32(i%cols)*(w+8), 89+int32(i/cols)*(h+6)
+	return rect{x, y, x + w, y + h}
 }
 func (u *cullStudio) index(i int) int {
 	j := u.first + i

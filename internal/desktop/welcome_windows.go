@@ -510,10 +510,7 @@ func drawWelcomeButton(d *drawItem) {
 	f, align := font, uintptr(1)
 	switch id {
 	case hubApply:
-		fill, fg = 0x087968, white
-		if darkUI {
-			fill, fg = 0x65e4d4, 0x0a252d
-		}
+		fill, fg = teal, accentText()
 		if d.State&4 != 0 {
 			fill, fg = 0xdce6ea, muted
 		}

@@ -350,11 +350,11 @@ func (u *privacyUI) paint(dc uintptr) {
 	box(dc, rect{24, 74, 740, 457}, white, studioLine, 17)
 	switch u.page {
 	case pvOverview:
-		box(dc, rect{24, 74, 740, 217}, 0x112f39, 0x112f39, 17)
-		label(dc, rect{45, 95, 103, 151}, "\ue72e", desk.symbol, studioTeal, 1)
-		label(dc, rect{108, 90, 531, 138}, tr(privacyModes[p.Mode]), desk.title, studioTeal, 0x8000)
-		label(dc, rect{108, 138, 531, 174}, tr("图片与个性化分析保留在本机"), boldFont, 0xe8fafa, 0x8000)
-		label(dc, rect{108, 171, 699, 201}, tr("不上传图库、搜索词、审美特征或使用记录"), smallFont, 0xb1d8d3, 0x8000)
+		box(dc, rect{24, 74, 740, 217}, white, studioLine, 17)
+		label(dc, rect{45, 95, 103, 151}, "\ue72e", desk.symbol, teal, 1)
+		label(dc, rect{108, 90, 531, 138}, tr(privacyModes[p.Mode]), desk.title, teal, 0x8000)
+		label(dc, rect{108, 138, 531, 174}, tr("图片与个性化分析保留在本机"), boldFont, ink, 0x8000)
+		label(dc, rect{108, 171, 699, 201}, tr("不上传图库、搜索词、审美特征或使用记录"), smallFont, muted, 0x8000)
 		for i, txt := range []string{"AI 推理", "配置与定时备份", "个人数据外发"} {
 			x := int32(46 + i*227)
 			text(txt, x, 246, 213, smallFont, muted)
@@ -448,10 +448,10 @@ func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				base = bg
 			}
 			if id == pvOffline {
-				base = 0x112f39
+				base = white
 			}
 			if id == u.page || id == pvLock || d.State&1 != 0 {
-				fill, fg, edge = 0x087968, white, 0x087968
+				fill, fg, edge = teal, accentText(), teal
 			}
 			if id == pvReset || id == pvErase {
 				fg = 0xcd5b52

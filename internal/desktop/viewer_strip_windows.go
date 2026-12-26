@@ -96,9 +96,9 @@ func (d *viewerDeck) paint(dc uintptr) {
 		return
 	}
 	for _, tool := range d.tools() {
-		color, edge, ink := uintptr(0x101d2c), uintptr(0x375362), uintptr(0xf2f7fc)
+		color, edge, ink := uintptr(white), uintptr(studioLine), uintptr(ink)
 		if tool.action == 0x74 || tool.action == 'L' && d.strip {
-			color, edge, ink = 0x163832, 0x407665, 0x91f4dc
+			color, edge, ink = pale, teal, readable95(teal, pale)
 		}
 		box(dc, tool.box, color, edge, 19)
 		label(dc, tool.box, tool.text, smallFont, ink, 1|0x8000)
@@ -114,7 +114,7 @@ func (d *viewerDeck) paint(dc uintptr) {
 	if d.thumbs == nil {
 		d.thumbs = newGalleryThumbs()
 	}
-	box(dc, area, 0x0c1827, 0x375362, 18)
+	box(dc, area, white, studioLine, 18)
 	// The sequence is immutable. Resolve eligible thumbnail keys only when
 	// the visible slice changes, never once per drag or playback repaint.
 	if d.firstThumb != first || len(d.thumbKeys) != len(cells) {
@@ -139,9 +139,9 @@ func (d *viewerDeck) paint(dc uintptr) {
 	for i, cell := range cells {
 		index := first + i
 		path := s.paths[index]
-		color := uintptr(0x23374a)
+		color := uintptr(studioLine)
 		if index == s.index {
-			color = 0x75ead5
+			color = teal
 		}
 		box(dc, cell, color, color, 7)
 		inner := rect{cell.Left + 3, cell.Top + 3, cell.Right - 3, cell.Bottom - 3}
@@ -154,16 +154,16 @@ func (d *viewerDeck) paint(dc uintptr) {
 				continue
 			}
 		}
-		box(dc, inner, 0x17273b, 0x17273b, 2)
-		label(dc, inner, fmt.Sprint(index+1), smallFont, 0xb1c4d8, 1)
+		box(dc, inner, bg, bg, 2)
+		label(dc, inner, fmt.Sprint(index+1), smallFont, muted, 1)
 	}
 	if d.thumbs.update(keys) {
 		user.NewProc("SetTimer").Call(catViewer.window, viewerPanelTimer, 120, 0)
 	}
 	track.Top += 6
 	track.Bottom = track.Top + 3
-	box(dc, track, 0x334a61, 0x334a61, 2)
+	box(dc, track, studioLine, studioLine, 2)
 	x := track.Left + int32(float64(s.index)*float64(track.Right-track.Left-7)/float64(len(s.paths)-1))
-	box(dc, rect{track.Left, track.Top, x + 7, track.Bottom}, 0x77ebd4, 0x77ebd4, 2)
-	box(dc, rect{x, track.Top - 2, x + 7, track.Bottom + 2}, 0xadfff0, 0xadfff0, 4)
+	box(dc, rect{track.Left, track.Top, x + 7, track.Bottom}, teal, teal, 2)
+	box(dc, rect{x, track.Top - 2, x + 7, track.Bottom + 2}, teal, teal, 4)
 }

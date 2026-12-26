@@ -13,6 +13,29 @@ import (
 	"photo-rotator/internal/culling"
 )
 
+func TestCullLayout(t *testing.T) {
+	const resizeAndMaximize = 0x40000 | 0x10000
+	if cullStyle&resizeAndMaximize != resizeAndMaximize {
+		t.Fatal("missing resize or maximize style")
+	}
+	for _, cols := range []int{2, 4, 9} {
+		for _, extra := range []int32{0, 1, 381, 940} {
+			u := cullStudio{cols: cols, dx: extra, dy: extra}
+			for i := 0; i < cols; i++ {
+				r := u.tile(i)
+				if r.Left < 18 || r.Top < 89 || r.Right > 748+extra || r.Bottom > 512+extra || r.Bottom-r.Top <= 65 {
+					t.Fatal(cols, i, r)
+				}
+				for j := 0; j < i; j++ {
+					b := u.tile(j)
+					if r.Left < b.Right && r.Top < b.Bottom {
+						t.Fatal("overlap", r, b)
+					}
+				}
+			}
+		}
+	}
+}
 func TestCullViewport(t *testing.T) {
 	a := cullViewport(renderSize{3000, 1500}, renderSize{360, 200}, 1, 0)
 	if a != (renderBox{2640, 0, 360, 200}) {
@@ -84,6 +107,21 @@ func TestCullNativeIntegration(t *testing.T) {
 		mainWindow = h
 		defer func() { mainWindow = old }()
 		capturePlayer(t, filepath.Join(dest, "culling.png"), cullW, cullH)
+	}
+	before := u.tile(0)
+	for _, delta := range []int{320, 0} {
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, uintptr(cullW+delta), uintptr(cullH+delta), 6)
+		wait()
+		if dest := os.Getenv("WF_CULL_PREVIEW"); dest != "" && delta > 0 {
+			old := mainWindow
+			mainWindow = h
+			user.NewProc("RedrawWindow").Call(h, 0, 0, 0x185)
+			capturePlayer(t, filepath.Join(dest, "culling-large.png"), cullW+delta, cullH+delta)
+			mainWindow = old
+		}
+		if u.dx != int32(delta) || u.dy != int32(delta) || u.tile(0).Right != before.Right+int32(delta/2) || len(u.view.frames[0].pixels) == 0 {
+			t.Fatal("resize", delta, u.tile(0))
+		}
 	}
 	cmd := func(id uintptr) { send(h, wmCommand, id, 0) }
 	cmd(cuRate)

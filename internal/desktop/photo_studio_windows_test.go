@@ -203,6 +203,19 @@ func TestPhotoStudioNativeIntegration(t *testing.T) {
 		last = box.Right
 	}
 	capture("01-analysis")
+	func() {
+		old := appearance
+		defer func() { appearance = old; repaintTheme() }()
+		for _, i := range []int{0, 1, 3, 4, 7} {
+			appearance.choosePreset(i)
+			user.NewProc("ValidateRect").Call(h, 0)
+			repaintTheme()
+			if pending, _, _ := user.NewProc("GetUpdateRect").Call(h, 0, 0); pending == 0 {
+				t.Fatalf("no live repaint for %s", visualPresets[i].Name)
+			}
+			capture(fmt.Sprintf("theme-%d", i))
+		}
+	}()
 	cmd(spot18)
 	capture("26-spot")
 	cmd(spot18)

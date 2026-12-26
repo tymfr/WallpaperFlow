@@ -63,14 +63,14 @@ func viewerTools(w, h int32, undo bool) []viewerTool {
 func drawViewerTools(dc uintptr) {
 	v := catViewer.canvas
 	for _, a := range viewerTools(v.w, v.h, catViewer.sequence.undo != nil || catViewer.sequence.lastPick != nil) {
-		color := viewerActionColor(a.action, 0xf2f7fc)
+		color := viewerActionColor(a.action, ink)
 		if a.action == viewFavorite && pathIndex(prefs.Favorites, catViewer.rating.path) >= 0 {
-			color = 0xffd58a
+			color = studyGold
 		}
 		if a.action == viewTwo && len(catViewer.sequence.paths) < 2 || a.action == viewFour && len(catViewer.sequence.paths) < 4 {
-			color = 0x8897ab
+			color = muted
 		}
-		box(dc, a.box, 0x101d2c, 0x35465b, 19)
+		box(dc, a.box, white, studioLine, 19)
 		label(dc, a.box, a.text, smallFont, color, 1|0x8000)
 	}
 }
@@ -125,9 +125,9 @@ func viewerFaces() string {
 func viewerActionColor(action, normal uintptr) uintptr {
 	switch action {
 	case viewRecycle:
-		return 0xffaaa6
+		return readable95(0xbc3530, white)
 	case viewExclude:
-		return 0xffd58a
+		return studyGold
 	}
 	return normal
 }

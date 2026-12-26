@@ -72,10 +72,10 @@ func (f *viewerFrame) paint(dc uintptr) {
 	}
 	v := catViewer.canvas
 	save, reset, note := frameControlRects(v.w)
-	box(dc, save, 0x77ebd4, 0x77ebd4, 22)
-	label(dc, save, tr("记住构图")+"  ·  S", smallFont, 0x09211f, 1)
-	box(dc, reset, 0x101d2c, 0x35465b, 22)
-	label(dc, reset, tr("默认构图")+"  ·  D", smallFont, 0xf2f7fc, 1)
+	box(dc, save, teal, teal, 22)
+	label(dc, save, tr("记住构图")+"  ·  S", smallFont, accentText(), 1)
+	box(dc, reset, white, studioLine, 22)
+	label(dc, reset, tr("默认构图")+"  ·  D", smallFont, ink, 1)
 	info := f.notice
 	if info == "" {
 		info = tr("Ctrl + 滚轮缩放")
@@ -83,8 +83,8 @@ func (f *viewerFrame) paint(dc uintptr) {
 			info = tr("放大较多，清晰度可能下降")
 		}
 	}
-	box(dc, note, 0x101d2c, 0x35465b, 17)
-	label(dc, note, fmt.Sprintf(tr("显示器 %d"), f.index+1)+fmt.Sprintf("   ·   %.0f%%   ·   ", v.zoom*100)+info, smallFont, 0xd4e6f6, 1|0x8000)
+	box(dc, note, white, studioLine, 17)
+	label(dc, note, fmt.Sprintf(tr("显示器 %d"), f.index+1)+fmt.Sprintf("   ·   %.0f%%   ·   ", v.zoom*100)+info, smallFont, ink, 1|0x8000)
 }
 func init() {
 	for zh, en := range map[string]string{

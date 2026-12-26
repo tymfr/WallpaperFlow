@@ -248,7 +248,7 @@ func drawCatalogViewer(dc uintptr) error {
 		return nil
 	}
 	if frame := catViewer.cached; frame.view == v && len(frame.pixels) > 0 {
-		box(dc, rect{0, 0, v.w, v.h}, 0x080d10, 0x080d10, 0)
+		box(dc, rect{0, 0, v.w, v.h}, bg, bg, 0)
 		_, to := v.clipped()
 		flowBlit(dc, int32(to.x), int32(to.y), int32(to.w), int32(to.h), frame.pixels)
 		return nil
@@ -259,7 +259,7 @@ func drawCatalogViewer(dc uintptr) error {
 		return fmt.Errorf(tr("无法打开图片画布 (%d)"), rc)
 	}
 	defer catFreeCtx.Call(g)
-	catClear.Call(g, 0xff080d10)
+	catClear.Call(g, 0xff000000|themeColor(bg))
 	catInterpolate.Call(g, 3)
 	from, to := v.clipped()
 	rc, _, _ = gdip.NewProc("GdipDrawImageRectRectI").Call(g, catViewer.image,

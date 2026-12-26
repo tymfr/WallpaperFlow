@@ -63,7 +63,7 @@ type galleryView struct {
 func setupGallery(h uintptr) {
 	v := &galleryView{thumbs: newGalleryThumbs(), hover: -1}
 	gallery.view = v
-	gallery.filter = formCombo(h, 18, 19, 145, append(galleryFilters, "当前相册", iqText("收藏篮", "Basket"), iqText("尚无标签", "Untagged")), gFilter)
+	gallery.filter = formCombo(h, 18, 19, 145, append(galleryFilters, "当前相册", iqText("临时篮", "Basket"), iqText("尚无标签", "Untagged")), gFilter)
 	gallery.sort = formCombo(h, 173, 19, 145, gallerySort, gOrder)
 	gallery.query = formControl(h, "EDIT", "", 0x810080, 328, 19, 200, 28, gSearch)
 	cue := func(ctrl uintptr, text string) {
@@ -103,7 +103,7 @@ func setupGallery(h uintptr) {
 	gallery.target = formCombo(h, 0, 138, 250, []string{"屏幕 1"}, gTarget)
 	gallery.tags = formControl(h, "EDIT", "", 0x810080, 0, 360, 250, 28, 0)
 	cue(gallery.tags, "标签用逗号分隔")
-	v.actions = []uintptr{gallery.title, gallery.desc, gallery.target, gallery.tags, btn(gBasket, iqText("收藏篮 ▾", "Basket ▾"), 0, 14, 124)}
+	v.actions = []uintptr{gallery.title, gallery.desc, gallery.target, gallery.tags, btn(gBasket, iqText("临时篮 ▾", "Basket ▾"), 0, 14, 124)}
 	for _, spec := range []struct {
 		id   uintptr
 		name string

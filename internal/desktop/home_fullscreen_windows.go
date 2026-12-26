@@ -15,6 +15,12 @@ func homeMaximized() bool {
 // Handle the key before IsDialogMessage, including focus on a child button.
 // The viewer handles its own F11, so unsaved edits still get a prompt.
 func fullscreenMessage(m message) bool {
+	if studio != nil && m.ID == 0x100 && (m.WParam == vkFullscreen || m.WParam == 27 && studio.savedStyle != 0) && belongs(studio.h, m.Window) && !keyPressed(17) && !keyPressed(18) && !keyPressed(16) {
+		if m.LParam&(1<<30) == 0 {
+			studio.toggleFullscreen()
+		}
+		return true
+	}
 	if m.ID != 0x100 || m.WParam != vkFullscreen || mini.active || desk.settings ||
 		!belongs(mainWindow, m.Window) || keyPressed(17) || keyPressed(18) || keyPressed(16) {
 		return false

@@ -10,6 +10,11 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.10.5", []string{"摄影工作台跟随主界面主题，切换后无需重新打开。", "智能分析、图库和看图工具统一使用主题配色。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"19.10.4", []string{"智能分析的九个页面均在右侧切换，支持 F11 全屏。", "批量甄选、影像助理和审美模型随窗口展开。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"19.10.3", []string{"智能分析支持最大化、还原和拖动缩放。", "照片网格随窗口调整，翻页和评分跟随选中照片。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"19.10.2", []string{"智能图库支持最大化和多图排名预览。", "我的收藏显示数量，临时篮单独计数。", "在此离线查看更新历史，无需下载额外组件。"}},
+	{"19.10.1", []string{"专业选片跟随主界面配色，支持最大化和拖动缩放。", "双图、四图和九图预览随窗口大小调整。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.10.0", []string{"个人审美首页可直接调整推荐权重。", "训练、评测和审美报告统一从个人审美打开。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.9.0", []string{"选片菜单将四个入口合并为智能分析。", "搜索旧名称仍可直达工具，打开模型管理时跳过每日选片。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.8.0", []string{"桌面总览可直接评分和查看选中壁纸的拍摄参数。", "多屏同览时工具跟随选中照片，评分期间换图会取消本次写入。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -137,6 +142,16 @@ func (entry releaseEntry) notes() string {
 
 func init() {
 	for zh, en := range map[string]string{
+		"摄影工作台跟随主界面主题，切换后无需重新打开。":              "Photography updates immediately when you switch themes.",
+		"智能分析、图库和看图工具统一使用主题配色。":                "Analysis, the library and photo viewer share the selected palette.",
+		"智能分析的九个页面均在右侧切换，支持 F11 全屏。":           "All nine Analysis pages open in place. Press F11 for full screen.",
+		"批量甄选、影像助理和审美模型随窗口展开。":                 "Batch selection, Assistant and Taste model adapt to the window.",
+		"智能分析支持最大化、还原和拖动缩放。":                   "Maximize, restore and resize the Analysis window.",
+		"照片网格随窗口调整，翻页和评分跟随选中照片。":               "The grid adapts while keeping your selected photo and scores in view.",
+		"智能图库支持最大化和多图排名预览。":                    "Maximize Smart library to browse a grid of ranked photos.",
+		"我的收藏显示数量，临时篮单独计数。":                    "Favorites and temporary picks have separate counts.",
+		"专业选片跟随主界面配色，支持最大化和拖动缩放。":              "Culling uses the app theme and supports maximizing and resizing.",
+		"双图、四图和九图预览随窗口大小调整。":                   "Compare two, four or nine photos in a responsive grid.",
 		"个人审美首页可直接调整推荐权重。":                     "Access recommendation weights from Personal taste.",
 		"训练、评测和审美报告统一从个人审美打开。":                 "Find training, evaluation and reports in Personal taste.",
 		"选片菜单将四个入口合并为智能分析。":                    "Analysis brings four tools together in the culling menu.",

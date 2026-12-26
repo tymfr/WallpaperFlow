@@ -12,15 +12,15 @@ import (
 )
 
 const (
-	studyNight  = 0x151719
-	studyWell   = 0x101113
-	studyCard   = 0x22262a
-	studyRaised = 0x292a2d
-	studyLine   = 0x3a4047
-	studyMint   = 0x82b8f5
-	studyGold   = 0xffcb87
-	studyText   = 0xf1f6fa
-	studyDim    = 0xb0c2d2
+	studyNight  = bg
+	studyWell   = bg
+	studyCard   = white
+	studyRaised = white
+	studyLine   = studioLine
+	studyMint   = teal
+	studyGold   = 1 << 24 // Secondary series, resolved by themeColor.
+	studyText   = ink
+	studyDim    = muted
 )
 
 func (u *studyUI) draw(d drawItem) {
@@ -30,19 +30,19 @@ func (u *studyUI) draw(d drawItem) {
 		fill, line, fg = studyNight, studyNight, studyDim
 	}
 	if id == psChecklist85 || id == psCritique85 || id == psMentor || id == idPhotoDaily || id == idPhotoChat || id == psDone || id == psLike || id == psCompare {
-		fill, line, fg = 0x203247, 0x39536f, studyMint
+		fill, line, fg = pale, studyLine, readable95(teal, pale)
 	}
 	if id == psInspire && (u.tab == workBoard || u.tab == prep15) || id == psGrowth && u.tab == year18 || id == u.tab || (u.tab == psShoot110 && u.shoot.mark != 0 && id == u.shoot.mark) || (u.tab == psMentor && id == u.mentor.page) || (id >= psLayers && id < psLayers+9 && u.layers&(1<<(id-psLayers)) != 0) {
-		fill, line, fg = studyMint, studyMint, studyNight
+		fill, line, fg = studyMint, studyMint, accentText()
 	}
 	if d.State&1 != 0 {
-		fill, line, fg = studyGold, studyGold, studyNight
+		fill, line, fg = pale, teal, ink
 	}
 	if d.State&0x210 == 0x10 {
 		line = studyGold
 	}
 	if d.State&4 != 0 {
-		fill, line, fg = studyCard, studyCard, 0x78909f
+		fill, line, fg = studyCard, studyCard, muted
 	}
 	base := uintptr(studyNight)
 	if u.pages[id] != 0 {
@@ -331,7 +331,7 @@ func (u *studyUI) paintLight(dc uintptr, v photolab.Vision) {
 		for i, n := range v.Histogram {
 			x := 648 + int32(i)
 			if h := height(n); h > 0 {
-				box(dc, rect{x, 244 - h, x + 1, 245}, 0x536c80, 0x536c80, 0)
+				box(dc, rect{x, 244 - h, x + 1, 245}, muted, muted, 0)
 			}
 			for k, q := range [3]uint32{v.Red[i], v.Green[i], v.Blue[i]} {
 				if q > 0 {
