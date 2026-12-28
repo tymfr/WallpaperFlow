@@ -620,5 +620,5 @@ func init() {
 }
 func init() {
 	english["个人审美"] = "Personal taste"
-	english["批量甄选"] = "Batch selection"
+	english["批量甄选"] = "Batch picks"
 }
