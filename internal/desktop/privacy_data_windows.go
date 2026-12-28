@@ -192,6 +192,14 @@ func privacyLogText() string {
 	for i := len(netGate.events) - 1; i >= 0; i-- {
 		event := netGate.events[i]
 		what := "下载通用模型"
+		if event.Purpose == networkSync {
+			state := "已阻止"
+			if event.Allowed {
+				state = "已授权"
+			}
+			lines = append(lines, event.At.Local().Format(time.DateTime)+"     FTP / SFTP     "+tr("文件同步")+"     "+tr(state))
+			continue
+		}
 		if event.Purpose == networkUpdate {
 			what = "版本检查与更新"
 		}

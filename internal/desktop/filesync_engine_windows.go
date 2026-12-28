@@ -19,6 +19,7 @@ const syncArchive = ".shijing-history"
 const syncImages = "jpg jpeg jpe png gif bmp tif tiff webp avif heic heif jxl raw cr2 cr3 arw dng nef nrw orf raf rw2 pef srw psd"
 
 type syncTask struct {
+	Ends                    [2]syncEndpoint
 	Name, A, B, Extensions  string
 	Both, Recursive, Delete bool
 	Kind, Frequency         int
@@ -64,11 +65,17 @@ func (t syncTask) filter() map[string]bool {
 	return m
 }
 func (t syncTask) validate() error {
-	if strings.TrimSpace(t.Name) == "" || !filepath.IsAbs(t.A) || !filepath.IsAbs(t.B) {
+	if strings.TrimSpace(t.Name) == "" || t.A == "" || t.B == "" {
 		return fmt.Errorf("请填写任务名并选择两个文件夹")
 	}
 	if t.Kind < 0 || t.Kind > 2 || t.Frequency < 0 || t.Frequency > 3 || t.Kind == 2 && len(t.filter()) == 0 {
 		return fmt.Errorf("请检查文件类型和同步频率")
+	}
+	if t.remote() {
+		return t.validateEndpoints()
+	}
+	if !filepath.IsAbs(t.A) || !filepath.IsAbs(t.B) {
+		return fmt.Errorf("请选择两个本地文件夹")
 	}
 	a, b := strings.ToLower(filepath.Clean(t.A)), strings.ToLower(filepath.Clean(t.B))
 	for _, p := range [][2]string{{a, b}, {b, a}} {

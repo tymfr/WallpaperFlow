@@ -1,6 +1,8 @@
 # 拾景 · WallpaperFlow
 
-**Windows x64 19.11.3 · 文件同步**
+**Windows x64 19.12.0 · FTP 与 SFTP 文件同步**
+
+- 同步任务两端可独立选择本地、FTP 或 SFTP。可测试连接、浏览远程目录，直接在两个服务器之间通过本机流式中转。默认离线，首次使用请在「网络权限」中授权。
 
 - 在「常用工具 → [文件同步](docs/file-sync.md)」保存照片或其他文件的单向、双向同步任务。可重新扫描、重新启动、定时运行或实时监听。
 
@@ -322,7 +324,7 @@ Hover over the new toolbar icons to check the target display. Exclude keeps the 
 
 ## 快速构建
 
-使用 Windows x64、PowerShell 7、Git 和 Go 1.22 或更新版本。首次构建需要联网下载 Go 依赖。
+使用 Windows x64、PowerShell 7、Git 和 Go 1.26 或更新版本。首次构建需要联网下载 Go 依赖。
 
 ~~~powershell
 git clone https://github.com/tymfr/WallpaperFlow.git
@@ -590,7 +592,7 @@ Beta 3 对新建的图库和甄选数据库使用 UTF-8，减少索引与报告�
 
 ## 从源码构建
 
-在 Windows x64 上安装 Go 1.22 或更高版本。在项目目录的 PowerShell 中运行 `.\release.ps1`，在 dist 目录生成带图标和版本信息的 EXE、SCR、MSI、更新清单和便携包。首次构建需要 Go 模块 golang.org/x/sys。详见[发布与验证](docs/release.md)。
+在 Windows x64 上安装 Go 1.26 或更高版本。在项目目录的 PowerShell 中运行 `.\release.ps1`，在 dist 目录生成带图标和版本信息的 EXE、SCR、MSI、更新清单和便携包。首次构建需下载 go.mod 中的依赖。详见[发布与验证](docs/release.md)。
 
 普通测试使用临时配置目录和模拟壁纸调用。要同时检查默认目录的图片加载、抽样绘制和隐藏窗口预览，可执行以下命令。
 

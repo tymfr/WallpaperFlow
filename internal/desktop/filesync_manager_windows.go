@@ -105,11 +105,26 @@ func (s *syncService) schedule(i int) {
 	s.due[i] = time.Now().Add(time.Hour)
 }
 func (s *syncService) start(i int, preview bool, plan *syncPreview) {
+	s.launch(i, preview, plan, true)
+}
+func (s *syncService) launch(i int, preview bool, plan *syncPreview, manual bool) {
+	t := s.Tasks[i]
+	var grant networkPermit
+	if t.remote() {
+		var err error
+		grant, err = syncPermission(t, manual)
+		if err != nil {
+			if syncUI != nil {
+				syncUI.notice = err.Error()
+				syncUI.refresh()
+			}
+			return
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan syncResult, 1)
 	s.cancel = cancel
 	s.result = ch
-	t := s.Tasks[i]
 	if !preview {
 		s.schedule(i)
 	}
@@ -126,6 +141,14 @@ func (s *syncService) start(i int, preview bool, plan *syncPreview) {
 	}
 	go func() {
 		r := syncResult{preview: preview, index: i}
+		if t.remote() {
+			r.err = t.runRemote(ctx, grant, plan, &r)
+			if ctx.Err() != nil {
+				r.err = ctx.Err()
+			}
+			ch <- r
+			return
+		}
 		if plan == nil && !preview {
 			r.plan, r.err = t.compare(ctx, &r)
 		} else if plan == nil {
@@ -187,7 +210,7 @@ func (s *syncService) tick() {
 		s.stop()
 		return
 	}
-	if s.dialog || s.load() != nil {
+	if s.dialog || endpointUI != nil || s.load() != nil {
 		return
 	}
 	if s.result != nil {
@@ -200,7 +223,7 @@ func (s *syncService) tick() {
 	}
 	now := time.Now()
 	for i, t := range s.Tasks {
-		if t.Frequency == 0 {
+		if t.Frequency == 0 || t.remote() && !networkPolicy().allows(networkSync, false) {
 			continue
 		}
 		if u := syncUI; u != nil && u.index == i && (u.plan != nil || u.dirty) {
@@ -220,12 +243,15 @@ func (s *syncService) tick() {
 			}
 		}
 		if !now.Before(s.due[i]) {
-			s.start(i, false, nil)
+			s.launch(i, false, nil, false)
 			return
 		}
 	}
 }
 func syncRelative(t syncTask, c syncChange) string {
+	if t.remote() {
+		return c.Left.Path
+	}
 	rel, _ := filepath.Rel(t.A, c.Left.Path)
 	return rel
 }

@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.12.0", []string{"文件同步两端可选本地、FTP 或 SFTP 目录。", "支持测试连接、浏览远程目录和定时同步。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.3", []string{"优先复制缺失文件，仅校验同名同大小文件。", "连续更新同一文件时，每个旧版本单独归档。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.2", []string{"优先复制缺失文件，仅校验同名同大小文件。", "同步时显示进度，保留双方时自动添加版本号。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.1", []string{"文件同步支持保存、重启单向和双向任务。", "修复英文首页的批量甄选标签显示不全。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -145,6 +146,8 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["文件同步两端可选本地、FTP 或 SFTP 目录。"] = "Select local, FTP or SFTP folders on either side of a sync task."
+	english["支持测试连接、浏览远程目录和定时同步。"] = "Test connections, browse remote folders and schedule transfers."
 	english["连续更新同一文件时，每个旧版本单独归档。"] = "Keep each previous version when a file changes in quick succession."
 	english["优先复制缺失文件，仅校验同名同大小文件。"] = "Copy missing files first. Hash only matching names and sizes."
 	english["同步时显示进度，保留双方时自动添加版本号。"] = "Show sync progress and number both versions when keeping both."

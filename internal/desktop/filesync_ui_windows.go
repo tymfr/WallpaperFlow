@@ -85,6 +85,9 @@ func openFileSync() error {
 	field(25, 664, 156, 240)
 	btn(26, "更改", 492, 152, 60, 31)
 	btn(27, "更改", 912, 152, 60, 31)
+	btn(28, "本地 ▾", 435, 120, 117, 28)
+	btn(29, "本地 ▾", 855, 120, 117, 28)
+	btn(38, "网络权限", 719, 16, 131, 38)
 	for i, name := range []string{"仅图片", "全部文件", "自定义"} {
 		btn(30+i, name, 324+int32(i)*92, 214, 90, 32)
 	}
@@ -123,13 +126,24 @@ func (u *syncWindow) selectTask(i int) {
 	for id, s := range map[int]string{20: t.Name, 24: t.A, 25: t.B, 33: t.Extensions} {
 		setText(u.controls[id], s)
 	}
-	send(u.controls[35], 0x14e, uintptr(t.Frequency), 0)
+	u.frequencyOptions(t.Frequency)
 	u.notice = "启动同步会直接复制，重新扫描仅预览差异"
 	if i >= 0 {
 		u.notice = "先复制缺失文件，再比对同名文件，冲突将跳过"
 	}
 	u.loading = false
 	u.refresh()
+}
+func (u *syncWindow) frequencyOptions(current int) {
+	choices := syncFrequencies
+	if u.draft.remote() {
+		choices = choices[:3]
+	}
+	if current >= len(choices) {
+		current = 0
+	}
+	setChoices(u.controls[35], choices)
+	setSelection(u.controls[35], current)
 }
 func (u *syncWindow) save() error {
 	t := u.draft
@@ -141,9 +155,9 @@ func (u *syncWindow) save() error {
 	if e := t.validate(); e != nil {
 		return e
 	}
-	t.A = filepath.Clean(t.A)
-	t.B = filepath.Clean(t.B)
-	if !privacyLocalPath(t.A) || !privacyLocalPath(t.B) {
+	t.A = t.Ends[0].clean(t.A)
+	t.B = t.Ends[1].clean(t.B)
+	if !t.remote() && (!privacyLocalPath(t.A) || !privacyLocalPath(t.B)) {
 		return fmt.Errorf("请选择本地磁盘上的普通文件夹")
 	}
 	d := syncManager.syncSettingsData
@@ -159,7 +173,7 @@ func (u *syncWindow) save() error {
 		d.Tasks = append(d.Tasks, t)
 	} else {
 		old := d.Tasks[idx]
-		if !strings.EqualFold(t.A, old.A) || !strings.EqualFold(t.B, old.B) {
+		if t.A != old.A || t.B != old.B || !t.sameServers(old) {
 			t.Base = nil
 		} else {
 			t.Base = old.Base
@@ -201,6 +215,13 @@ func (u *syncWindow) refresh() {
 		return
 	}
 	busy := syncManager.meter != nil
+	for side, e := range u.draft.Ends {
+		s := "本地"
+		if e.Protocol != "" {
+			s = e.Protocol
+		}
+		setText(u.controls[28+side], s+" ▾")
+	}
 	deskShow(u.controls[37], !busy)
 	deskShow(u.controls[47], busy || u.plan != nil)
 	if busy {
@@ -227,7 +248,7 @@ func (u *syncWindow) refresh() {
 	for i := 0; i < 4; i++ {
 		j := u.page*4 + i
 		show := !busy && !u.history && u.plan != nil && j < len(u.plan.Rows)
-		if show {
+		if show && !u.draft.remote() {
 			a, b := u.plan.Rows[j].pair()
 			if !a.exists() {
 				a = b
@@ -374,7 +395,14 @@ func (u *syncWindow) action(id int) error {
 	case id == 22 || id == 23:
 		u.draft.Both = id == 23
 		u.changed()
+	case id == 38:
+		return openSyncPermissions()
+	case id == 28 || id == 29:
+		return u.chooseEndpoint(id - 28)
 	case id == 26 || id == 27:
+		if u.draft.Ends[id-26].Protocol != "" {
+			return u.editEndpoint(id-26, u.draft.Ends[id-26].Protocol)
+		}
 		path, e := chooseFolder(u.h, "选择同步文件夹")
 		if e != nil {
 			return e
@@ -399,6 +427,9 @@ func (u *syncWindow) action(id int) error {
 			if e := u.save(); e != nil {
 				return e
 			}
+		}
+		if u.draft.remote() && !networkPolicy().allows(networkSync, true) {
+			return fmt.Errorf("请在「网络权限」选择每次询问或允许 FTP / SFTP 同步")
 		}
 		u.history = false
 		if id == 47 || id == 48 && u.plan == nil {
@@ -493,7 +524,10 @@ func (u *syncWindow) paint(dc uintptr) {
 		box(dc, rect{x, 116, x + 332, 197}, syncPanel, syncEdge, 10)
 		box(dc, rect{x + 16, 128, x + 27, 135}, syncMint, syncMint, 3)
 		box(dc, rect{x + 16, 131, x + 38, 145}, 0x36bdc2, syncMint, 4)
-		txt(x+50, 120, 240, s, syncText)
+		if ep := u.draft.Ends[i]; ep.Protocol != "" {
+			s = ep.Host
+		}
+		txt(x+50, 120, 146, s, syncText)
 	}
 	label(dc, rect{564, 120, 652, 194}, arrow, headingFont, syncMint, 1)
 	txt(232, 215, 90, "文件类型", syncText)
@@ -575,7 +609,9 @@ func (u *syncWindow) paint(dc uintptr) {
 				a = b
 			}
 			y := int32(389 + i*44)
-			drawGalleryImage(dc, u.thumbs.get(a.Path), rect{244, y, 296, y + 33})
+			if !u.draft.remote() {
+				drawGalleryImage(dc, u.thumbs.get(a.Path), rect{244, y, 296, y + 33})
+			}
 			txt(310, y, 310, syncRelative(u.draft, c), syncText)
 			txt(638, y, 115, assetSize(a.Size), syncMuted)
 			dir := "→  "
@@ -595,7 +631,11 @@ func (u *syncWindow) paint(dc uintptr) {
 	} else {
 		txt(232, 368, 742, "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。", syncMuted)
 		txt(232, 410, 742, "单向同步时大小不同会更新目标并归档旧版。双向冲突可选择保留两个编号版本。", syncMuted)
-		txt(232, 452, 742, "自定义扩展名用逗号分隔。定时和实时任务在拾景运行时生效。", syncMuted)
+		hint := "点击文件夹右上角的「本地」可切换到 SFTP 或 FTP。"
+		if u.draft.remote() {
+			hint = "远程任务支持手动和定时同步。首次使用请点击「网络权限」授权。"
+		}
+		txt(232, 452, 742, hint, syncMuted)
 	}
 	txt(232, 593, 476, u.notice, syncText)
 }

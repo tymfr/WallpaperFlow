@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='优先复制缺失文件，仅校验同名同大小文件。增加同步进度和冲突版本编号。'
+ [string]$Notes='文件同步两端可选本地、FTP 或 SFTP，支持测试连接、浏览远程目录及定时同步。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

@@ -60,7 +60,7 @@ Beta 2 起，启动新版本时会在应用数据目录下的 Backups 保存原�
 
 ## 构建和验证
 
-在 Windows x64 上使用 PowerShell 7 和 Go 1.22 以上版本，从源码目录运行以下命令。
+在 Windows x64 上使用 PowerShell 7 和 Go 1.26 以上版本，从源码目录运行以下命令。
 
 ~~~powershell
 .\release.ps1

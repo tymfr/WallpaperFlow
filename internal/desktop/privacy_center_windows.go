@@ -25,6 +25,7 @@ const (
 	pvModels
 	pvUpdates
 	pvAuto
+	pvSync
 	pvDays
 	pvLog
 	pvForgetLog
@@ -117,9 +118,9 @@ func setupPrivacy(h uintptr) {
 	btn(pvLock, "立即保护", 604, 371, 118)
 	u.controls[pvMode] = formCombo(h, 46, 128, 238, privacyModes, pvMode)
 	u.controls[pvDays] = formCombo(h, 417, 245, 159, []string{"1 天", "7 天", "30 天"}, pvDays)
-	for i, s := range []string{"模型下载", "版本检查与更新", "允许后台检查"} {
+	for i, s := range []string{"模型下载", "版本检查与更新", "允许后台检查", "FTP / SFTP 同步"} {
 		id := pvModels + uintptr(i)
-		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x10003, 46+int32(i)*222, 174, 218, 29, id)
+		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x10003, 46+int32(i)*169, 174, 168, 29, id)
 	}
 	u.controls[pvLog] = formControl(h, "EDIT", "", 0x210844, 46, 290, 674, 137, pvLog)
 	btn(pvForgetLog, "清空记录", 589, 241, 132)
@@ -164,7 +165,7 @@ func (u *privacyUI) refresh() {
 	user.NewProc("EnableWindow").Call(u.controls[pvMode], state)
 	setText(u.controls[pvPin], tr(title))
 	setSelection(u.controls[pvDays], slices.Index([]int{1, 7, 30}, p.Days))
-	for i, b := range []bool{p.Models, p.Updates, p.Automatic} {
+	for i, b := range []bool{p.Models, p.Updates, p.Automatic, p.FileSync} {
 		id := pvModels + uintptr(i)
 		enabled := uintptr(0)
 		if p.Mode == 2 && (id != pvAuto || p.Updates) {
@@ -231,7 +232,7 @@ func (u *privacyUI) action(id uintptr) error {
 		if id == pvData && product.sizing == nil {
 			productMeasure(false)
 		}
-	case pvPin, pvOffline, pvMode, pvModels, pvUpdates, pvAuto, pvDays:
+	case pvPin, pvOffline, pvMode, pvModels, pvUpdates, pvAuto, pvSync, pvDays:
 		unlock := false
 		if id == pvPin {
 			if p.Pinned {
@@ -249,6 +250,7 @@ func (u *privacyUI) action(id uintptr) error {
 		p.Models = ticked(u.controls[pvModels])
 		p.Updates = ticked(u.controls[pvUpdates])
 		p.Automatic = ticked(u.controls[pvAuto])
+		p.FileSync = ticked(u.controls[pvSync])
 		p.Days = []int{1, 7, 30}[selected(u.controls[pvDays])]
 		if e := saveNetworkPolicy(p, unlock); e != nil {
 			return e
@@ -353,18 +355,23 @@ func (u *privacyUI) paint(dc uintptr) {
 		box(dc, rect{24, 74, 740, 217}, white, studioLine, 17)
 		label(dc, rect{45, 95, 103, 151}, "\ue72e", desk.symbol, teal, 1)
 		label(dc, rect{108, 90, 531, 138}, tr(privacyModes[p.Mode]), desk.title, teal, 0x8000)
-		label(dc, rect{108, 138, 531, 174}, tr("图片与个性化分析保留在本机"), boldFont, ink, 0x8000)
-		label(dc, rect{108, 171, 699, 201}, tr("不上传图库、搜索词、审美特征或使用记录"), smallFont, muted, 0x8000)
-		for i, txt := range []string{"AI 推理", "配置与定时备份", "个人数据外发"} {
+		label(dc, rect{108, 138, 531, 174}, tr("个性化分析保留在本机"), boldFont, ink, 0x8000)
+		label(dc, rect{108, 171, 699, 201}, tr("远程同步仅向你授权的服务器传输任务所选文件。"), smallFont, muted, 0x8000)
+		syncStatus := "已阻止"
+		if p.Mode == 1 {
+			syncStatus = "每次询问"
+		} else if p.allows(networkSync, true) {
+			syncStatus = "已授权"
+		}
+		for i, txt := range []string{"AI 推理", "配置与定时备份", "FTP / SFTP 同步"} {
 			x := int32(46 + i*227)
 			text(txt, x, 246, 213, smallFont, muted)
-			text([]string{"本地执行", "Windows 账户加密", "始终禁止"}[i], x, 278, 215, boldFont, teal)
+			text([]string{"本地执行", "Windows 账户加密", syncStatus}[i], x, 278, 215, boldFont, teal)
 		}
 		text("系统壁纸缓存和第三方云盘由相应服务管理，请检查同步设置。", 46, 322, 663, smallFont, muted)
 		text("立即保护会切换安全壁纸并隐藏窗口。可在私人空间设置应用锁。", 46, 414, 674, smallFont, muted)
 	case pvNetwork:
 		text("联网权限", 46, 88, 490, boldFont, ink)
-		text("GitHub", 300, 126, 84, smallFont, teal)
 		box(dc, rect{46, 222, 719, 223}, studioLine, studioLine, 0)
 		text("本机授权记录", 46, 246, 228, boldFont, ink)
 		text("保留时间", 305, 246, 105, smallFont, muted)
@@ -478,6 +485,9 @@ func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 }
 
 func init() {
+	english["个性化分析保留在本机"] = "Analysis stays on this device"
+	english["远程同步仅向你授权的服务器传输任务所选文件。"] = "File sync sends selected files to servers you approve."
+	english["FTP / SFTP 同步"] = "FTP / SFTP sync"
 	english["锁定离线"] = "Lock offline"
 	english["解除离线锁"] = "Unlock offline"
 	english["学习样本"] = "Samples"

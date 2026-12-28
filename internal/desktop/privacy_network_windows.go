@@ -3,7 +3,9 @@ package desktop
 import (
 	"context"
 	"errors"
+	"github.com/jlaffaye/ftp"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +18,7 @@ import (
 const (
 	networkModel  = 1
 	networkUpdate = 2
+	networkSync   = 3
 )
 
 var errOffline = errors.New("当前为完全离线模式，请在隐私中心调整网络权限，或使用离线文件。")
@@ -24,6 +27,7 @@ type privacyPolicy struct {
 	Pinned                     bool `json:",omitempty"`
 	Mode                       int  // 0 offline, 1 ask every time, 2 individual permissions
 	Models, Updates, Automatic bool
+	FileSync                   bool `json:",omitempty"`
 	Days                       int
 }
 type privacyEvent struct {
@@ -55,13 +59,13 @@ func (p privacyPolicy) valid() bool {
 	return (!p.Pinned || p.Mode == 0) && p.Mode >= 0 && p.Mode < 3 && slices.Contains([]int{1, 7, 30}, p.Days)
 }
 func (p privacyPolicy) allows(kind int, manual bool) bool {
-	if p.Pinned || kind != networkModel && kind != networkUpdate {
+	if p.Pinned || kind != networkModel && kind != networkUpdate && kind != networkSync {
 		return false
 	}
 	if p.Mode == 1 {
 		return manual
 	}
-	return p.Mode == 2 && (kind == networkModel && manual && p.Models || kind == networkUpdate && p.Updates && (manual || p.Automatic))
+	return p.Mode == 2 && (kind == networkSync && p.FileSync || kind == networkModel && manual && p.Models || kind == networkUpdate && p.Updates && (manual || p.Automatic))
 }
 func privacyStart(base string) {
 	p := defaultPrivacy()
@@ -90,7 +94,7 @@ func setNetworkLocked(p privacyPolicy) {
 func trimAuditLocked() {
 	cutoff := time.Now().AddDate(0, 0, -netGate.prefs.Days)
 	netGate.events = slices.DeleteFunc(netGate.events, func(e privacyEvent) bool {
-		return e.At.Before(cutoff) || e.Purpose != networkModel && e.Purpose != networkUpdate
+		return e.At.Before(cutoff) || e.Purpose != networkModel && e.Purpose != networkUpdate && e.Purpose != networkSync
 	})
 	if len(netGate.events) > 512 {
 		netGate.events = slices.Clone(netGate.events[len(netGate.events)-512:])
@@ -113,6 +117,7 @@ func saveNetworkPolicy(p privacyPolicy, unlock bool) error {
 		return errOffline
 	}
 	if p.Mode != 2 {
+		p.FileSync = false
 		p.Models = false
 		p.Updates = false
 		p.Automatic = false
@@ -220,7 +225,7 @@ type privacyStream struct {
 
 func (s *privacyStream) Close() error { defer s.end(); return s.ReadCloser.Close() }
 
-// The only transport in a release build accepts grants originating at a UI
+// The HTTP transport accepts grants originating at a UI
 // action or the explicit update scheduler. No caller-provided bodies or cookies.
 func privateRoundTrip(rt http.RoundTripper, r *http.Request) (*http.Response, error) {
 	grant, _ := r.Context().Value(permitContext{}).(networkPermit)
@@ -289,4 +294,52 @@ func privacyClearAudit() error {
 		return nil
 	}
 	return e
+}
+
+// File transfers use an independent, revocable grant. FTP data connections
+// use the same lifetime as the control connection, including during cancellation.
+func syncNetworkContext(parent context.Context, grant networkPermit) (context.Context, context.CancelFunc, error) {
+	netGate.Lock()
+	defer netGate.Unlock()
+	if grant.purpose != networkSync || netGate.ctx == nil || grant.epoch != netGate.epoch {
+		return nil, nil, errOffline
+	}
+	ctx, cancel := context.WithCancel(grant.bind(parent))
+	stop := context.AfterFunc(netGate.ctx, cancel)
+	return ctx, func() { stop(); cancel() }, nil
+}
+
+type syncConn struct {
+	net.Conn
+	stop func() bool
+}
+type interfaceAddr = net.Addr
+
+func (c *syncConn) Read(b []byte) (int, error) {
+	c.SetReadDeadline(time.Now().Add(90 * time.Second))
+	return c.Conn.Read(b)
+}
+func (c *syncConn) Write(b []byte) (int, error) {
+	c.SetWriteDeadline(time.Now().Add(90 * time.Second))
+	return c.Conn.Write(b)
+}
+func (c *syncConn) Close() error { c.stop(); return c.Conn.Close() }
+func syncDial(ctx context.Context, addr string) (net.Conn, error) {
+	g, _ := ctx.Value(permitContext{}).(networkPermit)
+	netGate.Lock()
+	ok := netGate.ctx != nil && g.epoch == netGate.epoch && g.purpose == networkSync
+	netGate.Unlock()
+	if !ok {
+		return nil, errOffline
+	}
+	d := net.Dialer{Timeout: 12 * time.Second}
+	c, e := d.DialContext(ctx, "tcp", addr)
+	if e != nil {
+		return nil, e
+	}
+	return &syncConn{c, context.AfterFunc(ctx, func() { c.Close() })}, nil
+}
+func syncAddress(host, port string) string { return net.JoinHostPort(strings.Trim(host, "[]"), port) }
+func syncFTP(ctx context.Context, addr string) (*ftp.ServerConn, error) {
+	return ftp.Dial(addr, ftp.DialWithTrustPasvIP(false), ftp.DialWithDialFunc(func(_, target string) (net.Conn, error) { return syncDial(ctx, target) }))
 }

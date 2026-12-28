@@ -341,6 +341,9 @@ func layoutMonitors() {
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
+	if endpointUI != nil && belongs(endpointUI.h, child) {
+		return endpointUI.h
+	}
 	if syncUI != nil && belongs(syncUI.h, child) {
 		return syncUI.h
 	}
