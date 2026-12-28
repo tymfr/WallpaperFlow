@@ -537,14 +537,20 @@ func syncCopy(ctx context.Context, src *syncFile, dst syncFile, remove bool) err
 			}
 		}
 		var e error
-		archive := filepath.Join(dir, syncArchive, time.Now().Format("20060102-150405.000000000"))
+		archive := filepath.Join(dir, syncArchive)
 		if e = syncParents(archive); e != nil {
 			return e
 		}
 		if e = os.MkdirAll(archive, 0755); e != nil {
 			return e
 		}
-		backup = filepath.Join(archive, filepath.Base(dst.Path))
+		// A Windows clock tick can cover multiple changes to the same file.
+		// Reserve a unique directory atomically even on coarse clocks.
+		version, e := os.MkdirTemp(archive, time.Now().Format("20060102-150405.000-"))
+		if e != nil {
+			return e
+		}
+		backup = filepath.Join(version, filepath.Base(dst.Path))
 		if remove {
 			if _, e = os.Lstat(src.Path); !os.IsNotExist(e) {
 				return fmt.Errorf("来源已变化，请重新扫描")

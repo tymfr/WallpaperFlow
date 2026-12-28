@@ -67,6 +67,10 @@ func TestFileSyncChanges(t *testing.T) {
 		t.Fatal(e)
 	}
 	run("删除", true)
+	backups, err := filepath.Glob(filepath.Join(a, syncArchive, "*", "a.JPG"))
+	if err != nil || len(backups) != 2 {
+		t.Fatal("expected distinct update and deletion archives", backups, err)
+	}
 	run("", false)
 	if _, e := os.Stat(x); !os.IsNotExist(e) {
 		t.Fatal(e)
