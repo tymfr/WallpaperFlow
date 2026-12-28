@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.11.2", []string{"优先复制缺失文件，仅校验同名同大小文件。", "同步时显示进度，保留双方时自动添加版本号。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.1", []string{"文件同步支持保存、重启单向和双向任务。", "修复英文首页的批量甄选标签显示不全。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.0", []string{"文件同步支持保存、重启单向和双向任务。", "同名文件按 SHA-256 校验，内容相同自动跳过。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.10.5", []string{"摄影工作台跟随主界面主题，切换后无需重新打开。", "智能分析、图库和看图工具统一使用主题配色。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -143,6 +144,8 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["优先复制缺失文件，仅校验同名同大小文件。"] = "Copy missing files first. Hash only matching names and sizes."
+	english["同步时显示进度，保留双方时自动添加版本号。"] = "Show sync progress and number both versions when keeping both."
 	english["修复英文首页的批量甄选标签显示不全。"] = "Fixed clipping of Batch picks on the English home screen."
 	english["文件同步"] = "File sync"
 	english["文件同步支持保存、重启单向和双向任务。"] = "Save and restart one-way or two-way file sync tasks."

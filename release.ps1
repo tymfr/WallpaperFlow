@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增文件同步，支持保存任务、单向及双向同步、同名哈希校验、重新扫描与定时执行。'
+ [string]$Notes='优先复制缺失文件，仅校验同名同大小文件。增加同步进度和冲突版本编号。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

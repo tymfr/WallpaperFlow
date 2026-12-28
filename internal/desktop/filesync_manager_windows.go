@@ -34,6 +34,7 @@ type syncService struct {
 	result  chan syncResult
 	cancel  context.CancelFunc
 	dialog  bool
+	meter   *syncMeter
 }
 
 func (s *syncService) load() error {
@@ -112,20 +113,31 @@ func (s *syncService) start(i int, preview bool, plan *syncPreview) {
 	if !preview {
 		s.schedule(i)
 	}
+	m := &syncMeter{stats: syncStats{Task: t.Name, Preview: preview, Phase: "比对目录", Started: time.Now()}}
+	if plan != nil {
+		m.stats.Found = len(plan.Rows) + syncIdenticalCount(plan.Same)
+		m.stats.Same = syncIdenticalCount(plan.Same)
+	}
+	s.meter = m
+	ctx = context.WithValue(ctx, syncMeterKey{}, m)
 	if u := syncUI; u != nil {
-		u.notice = "正在校验 SHA-256 · " + t.Name
+		u.notice = "正在比对目录 · " + t.Name
 		u.refresh()
 	}
 	go func() {
 		r := syncResult{preview: preview, index: i}
-		if plan == nil {
+		if plan == nil && !preview {
+			r.plan, r.err = t.compare(ctx, &r)
+		} else if plan == nil {
 			r.plan, r.err = t.scan(ctx)
 		} else {
 			r.plan = *plan
+			r.identical = syncIdenticalCount(plan.Same)
 		}
 		if !preview && r.err == nil {
-			r.identical = len(r.plan.Same)
-			r.done, r.skip, r.err = r.plan.apply(ctx, t)
+			n, skip, err := r.plan.apply(ctx, t)
+			r.done += n
+			r.skip, r.err = skip, err
 		}
 		ch <- r
 	}()
@@ -134,9 +146,13 @@ func (s *syncService) finish(r syncResult) {
 	s.cancel()
 	s.cancel = nil
 	s.result = nil
+	s.meter = nil
 	msg := fmt.Sprintf("完成 %d 项 · 相同 %d · 跳过 %d", r.done, r.identical, r.skip)
 	if r.err != nil {
 		msg = fmt.Sprintf("已完成 %d 项 · %v", r.done, r.err)
+	}
+	if r.err == context.Canceled {
+		msg = fmt.Sprintf("已取消 · 已完成 %d 项", r.done)
 	}
 	if !r.preview {
 		d := s.syncSettingsData
@@ -156,7 +172,7 @@ func (s *syncService) finish(r syncResult) {
 			u.page = 0
 			if r.preview && r.err == nil {
 				u.plan = &r.plan
-				msg = fmt.Sprintf("已跳过 %d 个内容相同的文件", len(r.plan.Same))
+				msg = fmt.Sprintf("已跳过 %d 个内容相同的文件", syncIdenticalCount(r.plan.Same))
 			}
 			if !r.preview && r.skip > 0 {
 				msg += " · 重新扫描可处理冲突"

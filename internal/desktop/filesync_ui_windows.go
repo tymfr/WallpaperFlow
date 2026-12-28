@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 )
 
@@ -98,7 +99,7 @@ func openFileSync() error {
 	btn(45, "‹", 733, 314, 34, 31)
 	btn(46, "›", 811, 314, 34, 31)
 	btn(47, "重新启动", 720, 589, 122, 39)
-	btn(48, "开始同步", 854, 589, 130, 39)
+	btn(48, "启动同步", 854, 589, 130, 39)
 	u.selectTask(min(0, len(syncManager.Tasks)-1))
 	user.NewProc("SetTimer").Call(h, 1, 250, 0)
 	displayForm(h)
@@ -123,9 +124,9 @@ func (u *syncWindow) selectTask(i int) {
 		setText(u.controls[id], s)
 	}
 	send(u.controls[35], 0x14e, uintptr(t.Frequency), 0)
-	u.notice = "选择两个文件夹后，先扫描查看差异"
+	u.notice = "启动同步会直接复制，重新扫描仅预览差异"
 	if i >= 0 {
-		u.notice = "重新启动会从头扫描并同步，冲突将跳过"
+		u.notice = "先复制缺失文件，再比对同名文件，冲突将跳过"
 	}
 	u.loading = false
 	u.refresh()
@@ -199,6 +200,14 @@ func (u *syncWindow) refresh() {
 	if u != syncUI {
 		return
 	}
+	busy := syncManager.meter != nil
+	deskShow(u.controls[37], !busy)
+	deskShow(u.controls[47], busy || u.plan != nil)
+	if busy {
+		setText(u.controls[47], "取消")
+	} else {
+		setText(u.controls[47], "重新启动")
+	}
 	tasks := syncManager.Tasks
 	for i := 0; i < 7; i++ {
 		j := u.offset + i
@@ -217,10 +226,10 @@ func (u *syncWindow) refresh() {
 	paths := []string{}
 	for i := 0; i < 4; i++ {
 		j := u.page*4 + i
-		show := !u.history && u.plan != nil && j < len(u.plan.Rows)
+		show := !busy && !u.history && u.plan != nil && j < len(u.plan.Rows)
 		if show {
 			a, b := u.plan.Rows[j].pair()
-			if a.Hash == "" {
+			if !a.exists() {
 				a = b
 			}
 			if strings.Contains(" "+syncImages+" ", " "+strings.TrimPrefix(strings.ToLower(filepath.Ext(a.Path)), ".")+" ") {
@@ -231,14 +240,14 @@ func (u *syncWindow) refresh() {
 	}
 	u.thumbs.update(paths)
 	for _, id := range []int{45, 46} {
-		deskShow(u.controls[id], u.pages() > 1)
+		deskShow(u.controls[id], !busy && u.pages() > 1)
 	}
-	title := "开始同步"
-	if u.plan == nil {
-		title = "扫描预览"
-	}
-	if syncManager.result != nil {
-		title = "停止任务"
+	title := "启动同步"
+	if busy {
+		title = "同步中"
+		if syncManager.meter.snapshot().Preview {
+			title = "扫描中"
+		}
 	}
 	setText(u.controls[48], title)
 	if u.history {
@@ -265,23 +274,25 @@ func (u *syncWindow) resolve(id int) {
 	defer user.NewProc("DestroyMenu").Call(menu)
 	for i, f := range []syncFile{c.Left, c.Right} {
 		detail := "不存在"
-		if f.Hash != "" {
+		if f.Pending {
+			detail = fmt.Sprintf("%s    %s    无需哈希", assetSize(f.Size), f.Time.Format("2006-01-02 15:04:05"))
+		} else if f.Hash != "" {
 			detail = fmt.Sprintf("%s    %s    SHA-256 %s…", assetSize(f.Size), f.Time.Format("2006-01-02 15:04:05"), f.Hash[:12])
 		}
 		menuItem(menu, 0, []string{"左侧    ", "右侧    "}[i]+detail, 1)
 	}
 	menuItem(menu, 0, "", 0x800)
-	if c.Left.Hash != "" {
+	if c.Left.exists() {
 		menuItem(menu, 1, "使用左侧版本 →", 0)
 	}
-	if u.draft.Both && c.Right.Hash != "" {
+	if u.draft.Both && c.Right.exists() {
 		menuItem(menu, 2, "使用右侧版本 ←", 0)
 	}
-	if c.Left.Hash != "" && c.Right.Hash != "" {
-		menuItem(menu, 3, "保留双方（右侧另存副本）", 0)
+	if c.Left.exists() && c.Right.exists() {
+		menuItem(menu, 3, "保留双方（左侧 _v1，右侧 _v2，已有编号顺延）", 0)
 	}
 	menuItem(menu, 4, "跳过此文件", 0)
-	if u.draft.Delete && (c.Left.Hash == "" || c.Right.Hash == "") && u.draft.Base[strings.ToLower(syncRelative(u.draft, *c))] != "" && (u.draft.Both || c.Left.Hash == "") {
+	if u.draft.Delete && (!c.Left.exists() || !c.Right.exists()) && u.draft.Base[strings.ToLower(syncRelative(u.draft, *c))] != "" && (u.draft.Both || !c.Left.exists()) {
 		menuItem(menu, 5, "移入历史目录", 0)
 	}
 	b := windowBounds(u.controls[id])
@@ -292,7 +303,7 @@ func (u *syncWindow) resolve(id int) {
 	c.Reverse = n == 2
 	c.KeepBoth = n == 3
 	c.Action = "更新"
-	if c.Left.Hash == "" || c.Right.Hash == "" {
+	if !c.Left.exists() || !c.Right.exists() {
 		c.Action = "新增"
 	}
 	switch n {
@@ -302,7 +313,7 @@ func (u *syncWindow) resolve(id int) {
 		c.Action = "跳过"
 	case 5:
 		c.Action = "删除"
-		c.Reverse = c.Right.Hash == ""
+		c.Reverse = !c.Right.exists()
 	}
 	u.refresh()
 }
@@ -314,7 +325,7 @@ func (u *syncWindow) action(id int) error {
 	s.dialog = true
 	defer func() { s.dialog = false }()
 	if s.result != nil {
-		if id == 48 {
+		if id == 47 {
 			s.cancel()
 			u.notice = "正在停止…"
 			u.refresh()
@@ -390,13 +401,13 @@ func (u *syncWindow) action(id int) error {
 			}
 		}
 		u.history = false
-		if id == 47 {
-			if !albumConfirm(u.h, "从头扫描并立即同步？会跳过同名冲突，旧版本移入 .shijing-history。") {
+		if id == 47 || id == 48 && u.plan == nil {
+			if (u.draft.Delete || id == 47) && !albumConfirm(u.h, "立即从头同步？先复制缺失文件，再校验同名同大小文件。冲突将跳过，旧版本移入 .shijing-history。") {
 				return nil
 			}
 			u.plan = nil
 			s.start(u.index, false, nil)
-		} else if id == 37 || u.plan == nil {
+		} else if id == 37 {
 			u.plan = nil
 			s.start(u.index, true, nil)
 		} else {
@@ -493,6 +504,45 @@ func (u *syncWindow) paint(dc uintptr) {
 	txt(670, 261, 310, "旧版本保存在 .shijing-history", syncMuted)
 	line(302)
 	line(575)
+	if m := syncManager.meter; m != nil {
+		st := m.snapshot()
+		heading := "同步进度"
+		if st.Preview {
+			heading = "扫描进度"
+		}
+		title(232, 311, heading)
+		txt(390, 315, 585, st.Task, syncMuted)
+		txt(232, 360, 746, fmt.Sprintf("已发现 %d    ·    已完成 %d    ·    内容相同 %d    ·    跳过 %d", st.Found, st.Done, st.Same, st.Skip), syncText)
+		phase := st.Phase
+		if st.Applying {
+			phase += fmt.Sprintf("    ·    执行变更 %d / %d", st.Applied, st.Planned)
+		} else if st.Pairs > 0 {
+			phase += fmt.Sprintf("    ·    校验 %d / %d", st.Compared, st.Pairs)
+		}
+		txt(232, 402, 740, phase, syncMint)
+		label(dc, rect{232, 435, 980, 465}, st.Path, font, syncText, 0x8000|0x4000)
+		box(dc, rect{232, 478, 982, 487}, syncEdge, syncEdge, 4)
+		if st.Size > 0 {
+			fraction := min(1.0, float64(st.Current)/float64(st.Size))
+			if w := int32(750 * fraction); w > 0 {
+				box(dc, rect{232, 478, 232 + w, 487}, syncMint, syncMint, 4)
+			}
+			txt(232, 496, 730, fmt.Sprintf("当前文件   %s / %s    %.1f%%", assetSize(st.Current), assetSize(st.Size), fraction*100), syncMuted)
+		} else {
+			txt(232, 496, 730, "正在读取目录和文件信息…", syncMuted)
+		}
+		elapsed := time.Since(st.Started)
+		txt(232, 532, 750, fmt.Sprintf("已传输 %s    ·    平均 %s/s    ·    用时 %s", assetSize(st.Bytes), assetSize(int64(float64(st.Bytes)/max(0.1, elapsed.Seconds()))), elapsed.Truncate(time.Second)), syncText)
+		hint := "新增文件优先复制，仅校验同名同大小文件"
+		if st.Preview {
+			hint = "仅预览差异，不写入文件"
+		}
+		if u.notice == "正在停止…" {
+			hint = u.notice
+		}
+		txt(232, 593, 600, hint, syncMuted)
+		return
+	}
 	if u.history {
 		title(232, 311, "同步记录")
 	} else {
@@ -521,7 +571,7 @@ func (u *syncWindow) paint(dc uintptr) {
 		for i := 0; i < 4 && u.page*4+i < len(u.plan.Rows); i++ {
 			c := u.plan.Rows[u.page*4+i]
 			a, b := c.pair()
-			if a.Hash == "" {
+			if !a.exists() {
 				a = b
 			}
 			y := int32(389 + i*44)
@@ -543,8 +593,8 @@ func (u *syncWindow) paint(dc uintptr) {
 			txt(770, y, 128, dir+c.Action, color)
 		}
 	} else {
-		txt(232, 368, 742, "同一路径下的同名文件按 SHA-256 比较，内容一致时自动跳过。", syncMuted)
-		txt(232, 410, 742, "首次遇到内容不同的同名文件，或两边都修改过时，可选择版本或保留双方。", syncMuted)
+		txt(232, 368, 742, "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。", syncMuted)
+		txt(232, 410, 742, "单向同步时大小不同会更新目标并归档旧版。双向冲突可选择保留两个编号版本。", syncMuted)
 		txt(232, 452, 742, "自定义扩展名用逗号分隔。定时和实时任务在拾景运行时生效。", syncMuted)
 	}
 	txt(232, 593, 476, u.notice, syncText)
@@ -567,7 +617,7 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 1
 		case wmTimer:
-			if u.thumbs.changed() {
+			if u.thumbs.changed() || syncManager.meter != nil {
 				user.NewProc("InvalidateRect").Call(h, 0, 0)
 			}
 			return 0

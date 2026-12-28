@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -26,6 +28,7 @@ type syncFile struct {
 	Path, Hash string
 	Size       int64
 	Time       time.Time
+	Pending    bool
 }
 type syncChange struct {
 	Left, Right       syncFile
@@ -37,6 +40,7 @@ type syncPreview struct {
 	Same map[string]string
 }
 
+func (f syncFile) exists() bool { return f.Pending || f.Hash != "" }
 func (c syncChange) pair() (syncFile, syncFile) {
 	if c.Reverse {
 		return c.Right, c.Left
@@ -96,18 +100,59 @@ func syncParents(dir string) error {
 }
 
 type syncReader struct {
-	ctx context.Context
-	r   io.Reader
+	ctx     context.Context
+	r       io.Reader
+	meter   *syncMeter
+	copying bool
 }
 
 func (r syncReader) Read(b []byte) (int, error) {
 	if e := r.ctx.Err(); e != nil {
 		return 0, e
 	}
-	return r.r.Read(b)
+	n, e := r.r.Read(b)
+	r.meter.advance(n, r.copying)
+	return n, e
 }
-func syncDigest(ctx context.Context, path string, out io.Writer) (syncFile, error) {
+
+// Metadata covers transfers which did not require reading a second file.
+// Retain compatibility with legacy SHA-256-only baselines.
+func syncStamp(f syncFile) string {
+	return strconv.FormatInt(f.Size, 10) + ":" + strconv.FormatInt(f.Time.UnixNano(), 10)
+}
+func syncIdenticalCount(base map[string]string) int {
+	n := 0
+	for k := range base {
+		if !strings.HasPrefix(k, syncAlias) {
+			n++
+		}
+	}
+	return n
+}
+func syncBaseline(a, b syncFile) string { return syncStamp(a) + "|" + syncStamp(b) + "|" + a.Hash }
+func syncUnchanged(base string, f syncFile, right bool) bool {
+	if base == "" || !f.exists() {
+		return false
+	}
+	left, rest, ok := strings.Cut(base, "|")
+	if !ok {
+		return f.Hash != "" && f.Hash == base
+	}
+	other, digest, _ := strings.Cut(rest, "|")
+	if digest != "" && f.Hash != "" {
+		return digest == f.Hash
+	}
+	if right {
+		return other == syncStamp(f)
+	}
+	return left == syncStamp(f)
+}
+func syncRead(ctx context.Context, expected syncFile, out io.Writer, digest bool) (syncFile, error) {
+	path := expected.Path
 	i, e := os.Lstat(path)
+	if e == nil && (i.Size() != expected.Size || !i.ModTime().Equal(expected.Time)) {
+		return syncFile{}, fmt.Errorf("文件已变化，请重新扫描：%s", path)
+	}
 	if e != nil {
 		return syncFile{}, e
 	}
@@ -119,13 +164,30 @@ func syncDigest(ctx context.Context, path string, out io.Writer) (syncFile, erro
 		return syncFile{}, e
 	}
 	defer f.Close()
-	h := sha256.New()
-	if out != nil {
-		out = io.MultiWriter(h, out)
-	} else {
-		out = h
+	meter := syncMeterFor(ctx)
+	copying := out != nil
+	phase := "校验同名文件"
+	if copying {
+		phase = "复制文件"
 	}
-	n, e := io.Copy(out, syncReader{ctx, f})
+	meter.begin(phase, path, i.Size())
+	var h hash.Hash
+	if digest {
+		h = sha256.New()
+		if out == nil {
+			out = h
+		} else {
+			out = io.MultiWriter(h, out)
+		}
+	}
+	reader := syncReader{ctx, f, meter, copying}
+	var n int64
+	if dest, ok := out.(*os.File); ok && i.Size() >= 8<<20 && !strings.EqualFold(filepath.VolumeName(dest.Name()), filepath.VolumeName(path)) {
+		n, e = syncPipeline(reader, out, meter.buffer())
+	} else {
+		// Hide os.File.ReadFrom so the reusable buffer is actually used.
+		n, e = io.CopyBuffer(struct{ io.Writer }{out}, reader, meter.buffer())
+	}
 	if e != nil {
 		return syncFile{}, e
 	}
@@ -136,121 +198,273 @@ func syncDigest(ctx context.Context, path string, out io.Writer) (syncFile, erro
 	if n != i.Size() || !i.ModTime().Equal(after.ModTime()) || !os.SameFile(i, after) {
 		return syncFile{}, fmt.Errorf("文件正在变化：%s", path)
 	}
-	return syncFile{path, fmt.Sprintf("%x", h.Sum(nil)), n, i.ModTime()}, nil
+	if h != nil {
+		expected.Hash = fmt.Sprintf("%x", h.Sum(nil))
+		expected.Pending = false
+	}
+	return expected, nil
 }
 func (t syncTask) scan(ctx context.Context) (syncPreview, error) {
+	return t.compare(ctx, nil)
+}
+
+// Enumerate one directory pair at a time. Publish additions immediately,
+// deferring all full-file comparisons until new files have been transferred.
+func (t syncTask) compare(ctx context.Context, result *syncResult) (syncPreview, error) {
 	p := syncPreview{Same: map[string]string{}}
 	if e := t.validate(); e != nil {
 		return p, e
 	}
-	filter := t.filter()
-	files := map[string]syncChange{}
-	for side, root := range []string{t.A, t.B} {
+	for _, root := range []string{t.A, t.B} {
 		if !privacyLocalPath(root) {
 			return p, fmt.Errorf("请选择本地磁盘上的普通文件夹：%s", root)
 		}
 		if e := syncParents(root); e != nil {
 			return p, e
 		}
-		e := filepath.WalkDir(root, func(path string, d os.DirEntry, e error) error {
-			if e != nil {
-				return e
-			}
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if path == root {
-				if !d.IsDir() {
-					return fmt.Errorf("请选择文件夹：%s", path)
-				}
-				return nil
-			}
-			i, e := d.Info()
-			if e != nil {
-				return e
-			}
-			if syncLink(i) || strings.EqualFold(d.Name(), syncArchive) || strings.HasPrefix(d.Name(), ".shijing-tmp-") {
-				if d.IsDir() {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if d.IsDir() {
-				if !t.Recursive {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if filter != nil && !filter[strings.ToLower(filepath.Ext(path))] {
-				return nil
-			}
-			rel, e := filepath.Rel(root, path)
-			if e != nil {
-				return e
-			}
-			key := strings.ToLower(rel)
-			c := files[key]
-			if side == 0 && c.Left.Hash != "" || side == 1 && c.Right.Hash != "" {
-				return fmt.Errorf("存在仅大小写不同的同名文件：%s", rel)
-			}
-			if side == 1 && c.Left.Hash == "" && !t.Both && (!t.Delete || t.Base[key] == "") {
-				return nil
-			}
-			v, e := syncDigest(ctx, path, nil)
-			if e != nil {
-				return e
-			}
-			if side == 0 {
-				c.Left = v
-				c.Right.Path = filepath.Join(t.B, rel)
-			} else {
-				c.Right = v
-				if c.Left.Path == "" {
-					c.Left.Path = filepath.Join(t.A, rel)
-				}
-			}
-			files[key] = c
-			return nil
-		})
-		if e != nil {
-			return p, e
+		if i, e := os.Stat(root); e != nil || !i.IsDir() {
+			return p, fmt.Errorf("文件夹已不可用：%s", root)
 		}
 	}
-	for k, c := range files {
-		a, b, old := c.Left.Hash, c.Right.Hash, t.Base[k]
-		switch {
-		case a == b:
-			p.Same[k] = a
-			continue
-		case a == "" || b == "":
-			c.Reverse = a == ""
-			if old != "" && t.Delete && (a == "" || t.Both) {
-				if a+b != old {
-					c.Action = "冲突"
-				} else {
-					c.Action = "删除"
-					c.Reverse = b == ""
-				}
-			} else {
-				c.Action = "新增"
+	meter := syncMeterFor(ctx)
+	filter := t.filter()
+	dirs := []string{""}
+	var pending, differing []syncChange
+	for len(dirs) > 0 {
+		rel := dirs[len(dirs)-1]
+		dirs = dirs[:len(dirs)-1]
+		meter.begin("比对目录", filepath.Join(t.A, rel), 0)
+		type pair struct {
+			entries [2]os.DirEntry
+			blocked bool
+		}
+		entries := map[string]pair{}
+		var keys []string
+		for side, root := range []string{t.A, t.B} {
+			if err := ctx.Err(); err != nil {
+				return p, err
 			}
-		case old != "" && b == old:
+			dir := filepath.Join(root, rel)
+			// ReadDir on a file handle avoids sorting large directories.
+			f, e := os.Open(dir)
+			if os.IsNotExist(e) && rel != "" {
+				continue
+			}
+			if e != nil {
+				return p, e
+			}
+			list, e := f.ReadDir(-1)
+			f.Close()
+			if e != nil {
+				return p, e
+			}
+			for _, d := range list {
+				if err := ctx.Err(); err != nil {
+					return p, err
+				}
+				key := strings.ToLower(d.Name())
+				if key == syncArchive || strings.HasPrefix(key, ".shijing-tmp-") {
+					continue
+				}
+				item, ok := entries[key]
+				if !ok {
+					keys = append(keys, key)
+				}
+				if item.entries[side] != nil {
+					return p, fmt.Errorf("存在仅大小写不同的同名文件：%s", d.Name())
+				}
+				item.entries[side] = d
+				if d.Type()&os.ModeSymlink != 0 || !d.IsDir() && !d.Type().IsRegular() {
+					item.blocked = true
+				}
+				entries[key] = item
+			}
+		}
+		for _, name := range keys {
+			if e := ctx.Err(); e != nil {
+				return p, e
+			}
+			item := entries[name]
+			if item.blocked {
+				continue
+			}
+			a, b := item.entries[0], item.entries[1]
+			if a == nil && !t.Both && !t.Delete {
+				continue
+			}
+			first := a
+			if first == nil {
+				first = b
+			}
+			path := filepath.Join(rel, first.Name())
+			if !t.Both && a != nil && b == nil && !a.IsDir() {
+				// Reuse the target chosen by a previous one-way "keep both".
+				key := strings.ToLower(path)
+				alias := t.Base[syncAlias+key]
+				if alias != "" && filepath.IsLocal(alias) && filepath.Base(alias) == alias {
+					aliased := entries[strings.ToLower(alias)]
+					if !aliased.blocked && aliased.entries[0] == nil && aliased.entries[1] != nil && !aliased.entries[1].IsDir() {
+						b = aliased.entries[1]
+						item.entries[1] = b
+						p.Same[syncAlias+key] = alias
+					}
+				}
+			}
+			if a != nil && b != nil && a.IsDir() != b.IsDir() {
+				return p, fmt.Errorf("文件与文件夹重名：%s", path)
+			}
+			if first.IsDir() {
+				if t.Recursive {
+					safe := true
+					for _, d := range item.entries {
+						if d != nil {
+							i, e := d.Info()
+							if e != nil {
+								return p, e
+							}
+							if syncLink(i) {
+								safe = false
+							}
+						}
+					}
+					if safe {
+						dirs = append(dirs, path)
+					}
+				}
+				continue
+			}
+			if filter != nil && !filter[filepath.Ext(name)] {
+				continue
+			}
+			key := strings.ToLower(path)
+			old := t.Base[key]
+			if a == nil && !t.Both && old == "" {
+				continue
+			}
+			c := syncChange{Left: syncFile{Path: filepath.Join(t.A, path)}, Right: syncFile{Path: filepath.Join(t.B, path)}}
+			if b != nil {
+				c.Right.Path = filepath.Join(t.B, rel, b.Name())
+			}
+			blocked := false
+			for side, entry := range item.entries {
+				if entry == nil {
+					continue
+				}
+				info, e := entry.Info()
+				if e != nil {
+					return p, e
+				}
+				if syncLink(info) {
+					blocked = true
+					break
+				}
+				v := &c.Left
+				if side == 1 {
+					v = &c.Right
+				}
+				v.Size = info.Size()
+				v.Time = info.ModTime()
+				v.Pending = true
+			}
+			if blocked {
+				continue
+			}
+			meter.discovered()
+			if a != nil && b != nil || old != "" && t.Delete && (a == nil || t.Both) {
+				if a != nil && b != nil && c.Left.Size == c.Right.Size {
+					pending = append(pending, c)
+				} else {
+					differing = append(differing, c)
+				}
+				continue
+			}
+			c.Action = "新增"
+			c.Reverse = a == nil
+			src := &c.Left
+			if c.Reverse {
+				src = &c.Right
+			}
+
+			if result == nil {
+				p.Rows = append(p.Rows, c)
+				continue
+			}
+			_, dst := c.pair()
+			if e := syncCopy(ctx, src, dst, false); e != nil {
+				return p, fmt.Errorf("%s：%w", path, e)
+			}
+			p.Same[key] = syncBaseline(*src, *src)
+			result.done++
+			meter.completed(false)
+		}
+	}
+	meter.comparing(len(pending) + len(differing))
+	for _, c := range append(differing, pending...) {
+		if err := ctx.Err(); err != nil {
+			return p, err
+		}
+		key := strings.ToLower(syncRelative(t, c))
+		old := t.Base[key]
+		both := c.Left.exists() && c.Right.exists()
+		if both && c.Left.Size == c.Right.Size {
+			for _, f := range []*syncFile{&c.Left, &c.Right} {
+				v, e := syncRead(ctx, *f, nil, true)
+				if e != nil {
+					return p, e
+				}
+				*f = v
+			}
+			if c.Left.Hash == c.Right.Hash {
+				p.Same[key] = syncBaseline(c.Left, c.Right)
+				meter.checked()
+				meter.matched()
+				if result != nil {
+					result.identical++
+				}
+				continue
+			}
+		}
+		meter.checked()
+		leftSame, rightSame := syncUnchanged(old, c.Left, false), syncUnchanged(old, c.Right, true)
+		switch {
+		case !both:
+			c.Reverse = !c.Right.exists()
+			if leftSame || rightSame {
+				c.Action = "删除"
+			} else {
+				c.Action = "冲突"
+			}
+		case !t.Both && c.Left.Size != c.Right.Size:
 			c.Action = "更新"
-		case old != "" && a == old && t.Both:
+		case rightSame && !leftSame:
+			c.Action = "更新"
+		case t.Both && leftSame && !rightSame:
 			c.Action = "更新"
 			c.Reverse = true
 		default:
 			c.Action = "冲突"
 		}
+		if result != nil && c.Action == "更新" {
+			src, dst := c.pair()
+			if e := syncCopy(ctx, &src, dst, false); e != nil {
+				return p, e
+			}
+			p.Same[key] = syncBaseline(src, src)
+			result.done++
+			meter.completed(false)
+			continue
+		}
 		p.Rows = append(p.Rows, c)
 	}
-	sort.Slice(p.Rows, func(i, j int) bool {
-		a, b := p.Rows[i], p.Rows[j]
-		if (a.Action == "冲突") != (b.Action == "冲突") {
-			return a.Action == "冲突"
-		}
-		return a.Left.Path < b.Left.Path
-	})
+	if result == nil {
+		sort.Slice(p.Rows, func(i, j int) bool {
+			a, b := p.Rows[i], p.Rows[j]
+			if (a.Action == "冲突") != (b.Action == "冲突") {
+				return a.Action == "冲突"
+			}
+			return a.Left.Path < b.Left.Path
+		})
+	}
 	return p, nil
 }
 
@@ -266,7 +480,7 @@ func syncMove(a, b string) error {
 	}
 	return syscall.MoveFile(from, to)
 }
-func syncCopy(ctx context.Context, src, dst syncFile, remove bool) error {
+func syncCopy(ctx context.Context, src *syncFile, dst syncFile, remove bool) error {
 	dir := filepath.Dir(dst.Path)
 	if e := syncParents(dir); e != nil {
 		return e
@@ -285,8 +499,8 @@ func syncCopy(ctx context.Context, src, dst syncFile, remove bool) error {
 		}
 		temp = f.Name()
 		defer os.Remove(temp)
-		actual, e := syncDigest(ctx, src.Path, f)
-		if e == nil {
+		actual, e := syncRead(ctx, *src, f, src.Hash != "" && dst.exists() && src.Size == dst.Size)
+		if e == nil && dst.exists() {
 			e = f.Sync()
 		}
 		if err := f.Close(); e == nil {
@@ -295,22 +509,34 @@ func syncCopy(ctx context.Context, src, dst syncFile, remove bool) error {
 		if e != nil {
 			return e
 		}
-		if actual.Hash != src.Hash {
+		if src.Pending && (actual.Size != src.Size || !actual.Time.Equal(src.Time)) || !src.Pending && actual.Hash != src.Hash {
 			return fmt.Errorf("来源已变化，请重新扫描")
 		}
+		*src = actual
 		if e = os.Chtimes(temp, actual.Time, actual.Time); e != nil {
 			return e
 		}
 	}
+	if e := ctx.Err(); e != nil {
+		return e
+	}
 	var backup string
-	if dst.Hash != "" {
-		check, e := syncDigest(ctx, dst.Path, nil)
-		if e != nil {
-			return e
+	if dst.exists() {
+		if dst.Hash != "" && !remove && src.Size == dst.Size {
+			check, e := syncRead(ctx, dst, nil, true)
+			if e != nil {
+				return e
+			}
+			if check.Hash != dst.Hash {
+				return fmt.Errorf("目标已变化，请重新扫描")
+			}
+		} else {
+			i, e := os.Lstat(dst.Path)
+			if e != nil || !i.Mode().IsRegular() || syncLink(i) || i.Size() != dst.Size || !i.ModTime().Equal(dst.Time) {
+				return fmt.Errorf("目标已变化，请重新扫描")
+			}
 		}
-		if check.Hash != dst.Hash {
-			return fmt.Errorf("目标已变化，请重新扫描")
-		}
+		var e error
 		archive := filepath.Join(dir, syncArchive, time.Now().Format("20060102-150405.000000000"))
 		if e = syncParents(archive); e != nil {
 			return e
@@ -353,6 +579,8 @@ func (p syncPreview) apply(ctx context.Context, t syncTask) (int, int, error) {
 			return 0, 0, fmt.Errorf("文件夹已不可用：%s", root)
 		}
 	}
+	meter := syncMeterFor(ctx)
+	meter.applying(len(p.Rows))
 	done, skip := 0, 0
 	for _, c := range p.Rows {
 		if e := ctx.Err(); e != nil {
@@ -365,6 +593,7 @@ func (p syncPreview) apply(ctx context.Context, t syncTask) (int, int, error) {
 		k := strings.ToLower(rel)
 		if c.Action == "冲突" || c.Action == "跳过" {
 			skip++
+			meter.completed(true)
 			if t.Base[k] != "" {
 				p.Same[k] = t.Base[k]
 			}
@@ -372,25 +601,67 @@ func (p syncPreview) apply(ctx context.Context, t syncTask) (int, int, error) {
 		}
 		src, dst := c.pair()
 		if c.KeepBoth {
-			ext := filepath.Ext(rel)
-			copyName := strings.TrimSuffix(rel, ext) + time.Now().Format(" (副本 20060102-150405.000)") + ext
-			if e = syncCopy(ctx, dst, syncFile{Path: filepath.Join(t.B, copyName)}, false); e != nil {
-				return done, skip, e
+			if e = p.keepVersions(ctx, t, c, rel); e != nil {
+				return done, skip, fmt.Errorf("%s：%w", rel, e)
 			}
-			if t.Both {
-				if e = syncCopy(ctx, dst, syncFile{Path: filepath.Join(t.A, copyName)}, false); e != nil {
-					return done, skip, e
-				}
-				p.Same[strings.ToLower(copyName)] = dst.Hash
-			}
+			done++
+			meter.completed(false)
+			continue
 		}
-		if e = syncCopy(ctx, src, dst, c.Action == "删除"); e != nil {
+		if e = syncCopy(ctx, &src, dst, c.Action == "删除"); e != nil {
 			return done, skip, fmt.Errorf("%s：%w", rel, e)
 		}
 		if c.Action != "删除" {
-			p.Same[k] = src.Hash
+			p.Same[k] = syncBaseline(src, src)
 		}
 		done++
+		meter.completed(false)
 	}
 	return done, skip, nil
+}
+
+// Alternate between two bounded buffers on different volumes. Join the
+// outstanding write before reusing its buffer, including on error/cancel.
+func syncPipeline(r io.Reader, w io.Writer, buf []byte) (int64, error) {
+	half := len(buf) / 2
+	blocks := [2][]byte{buf[:half], buf[half:]}
+	writes := make(chan []byte)
+	result := make(chan error, 1)
+	go func() {
+		for b := range writes {
+			n, e := w.Write(b)
+			if e == nil && n != len(b) {
+				e = io.ErrShortWrite
+			}
+			result <- e
+		}
+	}()
+	defer close(writes)
+	var total int64
+	for i := 0; ; i++ {
+		b := blocks[i%2]
+		n, e := r.Read(b)
+		if i > 0 {
+			if err := <-result; err != nil {
+				return total, err
+			}
+		}
+		if n > 0 {
+			writes <- b[:n]
+			total += int64(n)
+		}
+		if e != nil || n == 0 {
+			if n > 0 {
+				if err := <-result; err != nil {
+					return total, err
+				}
+			}
+			if e == io.EOF {
+				e = nil
+			} else if e == nil {
+				e = io.ErrNoProgress
+			}
+			return total, e
+		}
+	}
 }
