@@ -186,6 +186,7 @@ func runPanel(mode string) error {
 		}
 		shellWallpaperPath = ""
 	}
+	user.NewProc("SetTimer").Call(mainWindow, idFileSync, 500, 0)
 	loop()
 	return nil
 }
@@ -668,6 +669,10 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 			alert(err.Error())
 		}
 	case wmTimer:
+		if w == idFileSync {
+			syncManager.tick()
+			return 0
+		}
 		if w == screenNoticeTimer {
 			dismissScreenNotice()
 			return 0
@@ -729,6 +734,7 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		checkpoint()
 		return 1
 	case wmDestroy:
+		syncManager.stop()
 		dismissScreenNotice()
 		checkpoint()
 		unregisterSafetyKeys()

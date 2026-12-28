@@ -67,7 +67,7 @@ var navigation = map[int][]navSection{
 		{"作品欣赏", "Showcase", []navItem{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idArtGallery, "艺术画廊"}, {idMemoryRoom, "那年今日"}, {idSalon, "私人策展人"}}}},
 	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idRecycle85, "拾景回收站"}}},
 		{"搜索与分类", "Find and organize", []navItem{{idSmartShelf, "智能分类"}, {idSeries105, "摄影系列"}}},
-		{"文件与版本", "Files and versions", []navItem{{idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
+		{"文件与版本", "Files and versions", []navItem{{idFileSync, "文件同步"}, {idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
 	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}, {idAIStudio, "智能分析"}}},
 		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}}}},
 	6: {{"", "", []navItem{{idLayout, "设置中心"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
@@ -476,6 +476,8 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openSpot()
 	case idTaste5:
 		return true, openTaste5("")
+	case idFileSync:
+		return true, openFileSync()
 	case idOrganizer:
 		return true, openOrganizer()
 	}

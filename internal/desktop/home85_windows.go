@@ -29,6 +29,7 @@ var extraTools = []deskLink{
 	{idRecycle85, "拾景回收站", "\ue74d"},
 	{idTrain85, "审美对练", "\ue8b3"},
 	{idPhoto85, "双图点评", "\ue91b"},
+	{idFileSync, "文件同步", "\ue895"},
 }
 
 func (r railLayout) primary() [7]uint8 {
@@ -167,6 +168,10 @@ func (r railLayout) place(show bool) {
 				moveHome(id, x, pos+40+int32(j)*39, w, 37)
 				visible = true
 			}
+		}
+		if id == idFileSync && !visible && pos+40+5*39 < board.Bottom-58 {
+			moveHome(id, x, pos+40+4*39, w, 37)
+			visible = true
 		}
 		deskShow(controlID(id), show && visible)
 	}

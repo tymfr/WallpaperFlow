@@ -1,0 +1,268 @@
+package desktop
+
+import (
+	"context"
+	"image/color"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func syncTestWrite(t *testing.T, path, data string) {
+	t.Helper()
+	if e := os.WriteFile(path, []byte(data), 0600); e != nil {
+		t.Fatal(e)
+	}
+}
+func syncTestRead(t *testing.T, path, want string) {
+	t.Helper()
+	if b, e := os.ReadFile(path); e != nil || string(b) != want {
+		t.Fatal(path, string(b), e)
+	}
+}
+func TestFileSyncChanges(t *testing.T) {
+	ctx := context.Background()
+	a, b := t.TempDir(), t.TempDir()
+	task := syncTask{Name: "测试", A: a, B: b, Recursive: true}
+	x, y := filepath.Join(a, "a.JPG"), filepath.Join(b, "a.JPG")
+	syncTestWrite(t, x, "initial")
+	syncTestWrite(t, filepath.Join(a, "skip.txt"), "skip")
+	run := func(action string, reverse bool) {
+		t.Helper()
+		p, e := task.scan(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if action == "" {
+			if len(p.Rows) != 0 {
+				t.Fatal(p.Rows)
+			}
+		} else if len(p.Rows) != 1 || p.Rows[0].Action != action || p.Rows[0].Reverse != reverse {
+			t.Fatal(p.Rows)
+		}
+		if _, _, e = p.apply(ctx, task); e != nil {
+			t.Fatal(e)
+		}
+		task.Base = p.Same
+	}
+	run("新增", false)
+	syncTestRead(t, y, "initial")
+	run("", false)
+	task.Both = true
+	syncTestWrite(t, y, "changed")
+	run("更新", true)
+	syncTestRead(t, x, "changed")
+	syncTestWrite(t, x, "left")
+	syncTestWrite(t, y, "rght")
+	run("冲突", false)
+	syncTestRead(t, x, "left")
+	syncTestRead(t, y, "rght")
+	syncTestWrite(t, y, "left")
+	run("", false)
+	task.Delete = true
+	if e := os.Remove(y); e != nil {
+		t.Fatal(e)
+	}
+	run("删除", true)
+	run("", false)
+	if _, e := os.Stat(x); !os.IsNotExist(e) {
+		t.Fatal(e)
+	}
+	task.Kind = 2
+	task.Extensions = "*.TXT, png"
+	run("新增", false)
+	syncTestRead(t, filepath.Join(b, "skip.txt"), "skip")
+}
+func TestFileSyncStalePreview(t *testing.T) {
+	ctx := context.Background()
+	a, b := t.TempDir(), t.TempDir()
+	task := syncTask{Name: "测试", A: a, B: b, Kind: 1}
+	x, y := filepath.Join(a, "data"), filepath.Join(b, "data")
+	syncTestWrite(t, x, "first")
+	p, e := task.scan(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	syncTestWrite(t, y, "later")
+	if _, _, e = p.apply(ctx, task); e == nil {
+		t.Fatal("stale write")
+	}
+	syncTestRead(t, y, "later")
+	p, e = task.scan(ctx)
+	if e != nil || len(p.Rows) != 1 || p.Rows[0].Action != "冲突" {
+		t.Fatal(p, e)
+	}
+	p.Rows[0].Action = "更新"
+	syncTestWrite(t, y, "newer")
+	if _, _, e = p.apply(ctx, task); e == nil {
+		t.Fatal("stale overwrite")
+	}
+	syncTestRead(t, y, "newer")
+	task.B = filepath.Join(a, "sub")
+	if _, e = task.scan(ctx); e == nil {
+		t.Fatal("nested folders")
+	}
+}
+func TestFileSyncNative(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	privateTest(t)
+	initStyle()
+	defer freeStyle()
+	old := syncManager
+	syncManager = syncService{}
+	defer func() { syncManager.stop(); syncManager = old }()
+	if ok, e := navCommand(idFileSync); !ok || e != nil {
+		t.Fatal(ok, e)
+	}
+	u := syncUI
+	a, b := t.TempDir(), t.TempDir()
+	for i, name := range []string{"雪山.jpg", "湖畔.png", "极光.jpg"} {
+		catTestPNG(t, a, name, 88+i, 64, color.RGBA{80, 155, 185, 255})
+	}
+	syncTestWrite(t, filepath.Join(b, "极光.jpg"), "different")
+	setText(u.controls[24], a)
+	setText(u.controls[25], b)
+	send(u.h, wmCommand, 21, 0)
+	if len(syncManager.Tasks) != 1 {
+		t.Fatal(u.notice)
+	}
+	syncManager.stop()
+	syncManager = syncService{}
+	if e := openFileSync(); e != nil {
+		t.Fatal(e)
+	}
+	u = syncUI
+	if u.index != 0 || editText(u.controls[24]) != a {
+		t.Fatal("task not restored")
+	}
+	send(u.h, wmCommand, 37, 0)
+	waitPhotoLibrary(t, func() bool { syncManager.tick(); return syncManager.result == nil })
+	if u.plan == nil || len(u.plan.Rows) != 3 {
+		t.Fatal(u.notice, u.plan)
+	}
+	if path := os.Getenv("WF_SYNC_CAPTURE"); path != "" {
+		time.Sleep(250 * time.Millisecond)
+		oldWindow := mainWindow
+		mainWindow = u.h
+		defer func() { mainWindow = oldWindow }()
+		capturePlayer(t, path, syncWidth, syncHeight)
+	}
+	syncManager.start(0, false, nil)
+	waitPhotoLibrary(t, func() bool { syncManager.tick(); return syncManager.result == nil })
+	if len(syncManager.History) != 1 || len(syncManager.Tasks[0].Base) != 2 {
+		t.Fatal(u.notice)
+	}
+	syncTestRead(t, filepath.Join(b, "极光.jpg"), "different")
+}
+func TestFileSyncDeleteAndModify(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		task := syncTask{Name: "照片", A: t.TempDir(), B: t.TempDir(), Both: both, Delete: true}
+		ctx := context.Background()
+		a, b := filepath.Join(task.A, "a.jpg"), filepath.Join(task.B, "a.jpg")
+		syncTestWrite(t, a, "image")
+		syncTestWrite(t, b, "image")
+		p, e := task.scan(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		task.Base = p.Same
+		if e = os.Remove(a); e != nil {
+			t.Fatal(e)
+		}
+		syncTestWrite(t, b, "edited")
+		p, e = task.scan(ctx)
+		if e != nil || len(p.Rows) != 1 || p.Rows[0].Action != "冲突" {
+			t.Fatal(p, e)
+		}
+		if _, skip, e := p.apply(ctx, task); e != nil || skip != 1 {
+			t.Fatal(skip, e)
+		}
+		syncTestRead(t, b, "edited")
+		syncTestWrite(t, b, "image")
+		p, e = task.scan(ctx)
+		if e != nil || len(p.Rows) != 1 || p.Rows[0].Action != "删除" {
+			t.Fatal(p, e)
+		}
+		if _, _, e = p.apply(ctx, task); e != nil {
+			t.Fatal(e)
+		}
+		files, e := filepath.Glob(filepath.Join(task.B, syncArchive, "*", "a.jpg"))
+		if e != nil || len(files) != 1 {
+			t.Fatal(files, e)
+		}
+		syncTestRead(t, files[0], "image")
+	}
+}
+func TestFileSyncRestart(t *testing.T) {
+	task := syncTask{Name: "全部", A: t.TempDir(), B: t.TempDir(), Recursive: true, Kind: 1, Both: true}
+	ctx := context.Background()
+	for _, root := range []string{task.A, task.B} {
+		if e := os.Mkdir(filepath.Join(root, "子目录"), 0755); e != nil {
+			t.Fatal(e)
+		}
+	}
+	a, b := filepath.Join(task.A, "子目录", "test.txt"), filepath.Join(task.B, "子目录", "test.txt")
+	syncTestWrite(t, a, "version A")
+	syncTestWrite(t, b, "version B")
+	p, e := task.scan(ctx)
+	if e != nil || len(p.Rows) != 1 {
+		t.Fatal(p, e)
+	}
+	p.Rows[0].KeepBoth = true
+	p.Rows[0].Action = "保留双方"
+	if _, _, e = p.apply(ctx, task); e != nil {
+		t.Fatal(e)
+	}
+	task.Base = p.Same
+	syncTestRead(t, b, "version A")
+	p, e = task.scan(ctx)
+	if e != nil || len(p.Rows) != 0 || len(p.Same) != 2 {
+		t.Fatal(p, e)
+	}
+	syncTestWrite(t, a, "modified")
+	p, e = task.scan(ctx)
+	if e != nil || len(p.Rows) != 1 || p.Rows[0].Action != "更新" {
+		t.Fatal(p, e)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, e = p.apply(canceled, task); e == nil {
+		t.Fatal("canceled task executed")
+	}
+	syncTestRead(t, b, "version A")
+}
+func TestFileSyncSchedule(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	privateTest(t)
+	s := syncService{}
+	if e := s.load(); e != nil {
+		t.Fatal(e)
+	}
+	defer s.stop()
+	task := syncTask{Name: "定时同步", A: t.TempDir(), B: t.TempDir(), Kind: 1, Frequency: 1}
+	s.Tasks = []syncTask{task}
+	s.schedule(0)
+	syncTestWrite(t, filepath.Join(task.A, "a.txt"), "one")
+	s.tick()
+	if s.result != nil {
+		t.Fatal("ran before due")
+	}
+	s.due[0] = time.Now().Add(-time.Second)
+	s.tick()
+	waitPhotoLibrary(t, func() bool { s.tick(); return s.result == nil })
+	syncTestRead(t, filepath.Join(task.B, "a.txt"), "one")
+	s.Tasks[0].Frequency = 3
+	s.schedule(0)
+	if len(s.watches[0]) != 2 {
+		t.Fatal("notifications not registered")
+	}
+	syncTestWrite(t, filepath.Join(task.A, "a.txt"), "two")
+	waitPhotoLibrary(t, func() bool { s.tick(); return s.due[0].Before(time.Now().Add(5 * time.Second)) })
+	s.due[0] = time.Now().Add(-time.Second)
+	waitPhotoLibrary(t, func() bool { s.tick(); return s.result == nil && len(s.History) >= 2 })
+	syncTestRead(t, filepath.Join(task.B, "a.txt"), "two")
+}

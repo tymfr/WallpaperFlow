@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.11.0", []string{"文件同步支持保存、重启单向和双向任务。", "同名文件按 SHA-256 校验，内容相同自动跳过。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.10.5", []string{"摄影工作台跟随主界面主题，切换后无需重新打开。", "智能分析、图库和看图工具统一使用主题配色。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.10.4", []string{"智能分析的九个页面均在右侧切换，支持 F11 全屏。", "批量甄选、影像助理和审美模型随窗口展开。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.10.3", []string{"智能分析支持最大化、还原和拖动缩放。", "照片网格随窗口调整，翻页和评分跟随选中照片。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -141,6 +142,9 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["文件同步"] = "File sync"
+	english["文件同步支持保存、重启单向和双向任务。"] = "Save and restart one-way or two-way file sync tasks."
+	english["同名文件按 SHA-256 校验，内容相同自动跳过。"] = "Skip matching files after comparing SHA-256 hashes."
 	for zh, en := range map[string]string{
 		"摄影工作台跟随主界面主题，切换后无需重新打开。":              "Photography updates immediately when you switch themes.",
 		"智能分析、图库和看图工具统一使用主题配色。":                "Analysis, the library and photo viewer share the selected palette.",

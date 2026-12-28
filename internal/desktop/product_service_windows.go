@@ -90,6 +90,7 @@ func productPrivate() {
 	closeReport105()
 	closeJourney110()
 	closeMatch111()
+	syncManager.stop()
 	closeRemap111()
 	closeShoot110()
 	closeAssistant95()

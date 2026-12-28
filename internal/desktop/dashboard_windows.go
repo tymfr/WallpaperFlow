@@ -341,6 +341,9 @@ func layoutMonitors() {
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
+	if syncUI != nil && belongs(syncUI.h, child) {
+		return syncUI.h
+	}
 	for _, h := range v5Windows() {
 		if h != 0 && belongs(h, child) {
 			return h

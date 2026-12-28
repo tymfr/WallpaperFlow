@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='新增离线校样册、客户选择码、项目阶段、作品年鉴、沉浸胶片条、局部检查与系统 RAW 解码。'
+ [string]$Notes='新增文件同步，支持保存任务、单向及双向同步、同名哈希校验、重新扫描与定时执行。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -53,6 +53,7 @@ try {
  Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'PhotoRotator.scr')
  # Curated public files only. Do not collect screenshots, logs or settings by wildcard.
  $docs=@(
+  'file-sync.md',
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
   'guide-111.md','plan-111.md','guide-110.md','plan-110.md','guide-105.md','plan-105.md','people-95.md','study-95.md','desktop-95.md','gallery-95.md','assistant-95.md','assets-95.md',
