@@ -12,19 +12,13 @@ const (
 	syncClass  = "ShijingFileSync"
 	syncWidth  = 1010
 	syncHeight = 646
-	syncBG     = 0x0b1826
-	syncPanel  = 0x112539
-	syncEdge   = 0x2d495e
-	syncMint   = 0x70ecd5
-	syncText   = 0xeaf4fa
-	syncMuted  = 0xa8c1d3
 )
 
 var syncRegistered bool
 var syncUI *syncWindow
 
 type syncWindow struct {
-	h, brush                uintptr
+	h                       uintptr
 	controls                map[int]uintptr
 	index, offset, page     int
 	draft                   syncTask
@@ -49,7 +43,7 @@ func openFileSync() error {
 		return e
 	}
 	if !syncRegistered {
-		if e := register(syncClass, fileSyncProc, 0); e != nil {
+		if e := register(syncClass, fileSyncProc, whiteBrush); e != nil {
 			return e
 		}
 		syncRegistered = true
@@ -60,9 +54,8 @@ func openFileSync() error {
 	}
 	u := &syncWindow{h: h, controls: map[int]uintptr{}, thumbs: newGalleryThumbs(), loading: true}
 	syncUI = u
-	u.brush, _, _ = gdi.NewProc("CreateSolidBrush").Call(rgb(syncPanel))
 	setWindowIcons(h)
-	themeFrame(h)
+
 	btn := func(id int, s string, x, y, w, height int32) {
 		u.controls[id] = formControl(h, "BUTTON", s, 0x1000b, x, y, w, height, uintptr(id))
 	}
@@ -464,17 +457,17 @@ func (u *syncWindow) draw(d drawItem) {
 	b := d.Bounds
 	dc := d.DC
 	active := id == 22 && !u.draft.Both || id == 23 && u.draft.Both || id == 30+u.draft.Kind || id == 34 && u.draft.Recursive || id == 36 && u.draft.Delete || id >= 100 && id-100+u.offset == u.index
-	fill, edge, fg := uintptr(syncPanel), uintptr(syncEdge), uintptr(syncText)
+	fill, edge, fg := uintptr(white), uintptr(0xdce6ea), uintptr(ink)
 	if active || d.State&1 != 0 {
-		fill, edge, fg = 0x145047, syncMint, syncMint
+		fill, edge, fg = pale, teal, readable95(teal, pale)
 	}
 	if id == 48 {
-		fill, edge, fg = syncMint, syncMint, syncBG
+		fill, edge, fg = teal, teal, accentText()
 	}
 	if d.State&16 != 0 {
-		edge = syncMint
+		edge = teal
 	}
-	box(dc, b, syncBG, syncBG, 0)
+	box(dc, b, bg, bg, 0)
 	box(dc, b, fill, edge, 8)
 	s := editText(d.Window)
 	if id >= 100 {
@@ -490,7 +483,7 @@ func (u *syncWindow) draw(d drawItem) {
 		b.Left += 12
 		b.Right -= 6
 		label(dc, rect{b.Left, 2, b.Right, 29}, t.Name, font, fg, 0x8800)
-		label(dc, rect{b.Left, 27, b.Right, 51}, mode+"  ·  "+syncFrequencies[t.Frequency], smallFont, syncMuted, 0)
+		label(dc, rect{b.Left, 27, b.Right, 51}, mode+"  ·  "+syncFrequencies[t.Frequency], smallFont, muted, 0)
 		return
 	}
 	if id == 34 || id == 36 {
@@ -503,39 +496,39 @@ func (u *syncWindow) draw(d drawItem) {
 	label(dc, b, s, font, fg, 1)
 }
 func (u *syncWindow) paint(dc uintptr) {
-	box(dc, rect{0, 0, syncWidth, syncHeight}, syncBG, syncBG, 0)
-	box(dc, rect{204, 0, 205, syncHeight}, syncEdge, syncEdge, 0)
-	line := func(y int32) { box(dc, rect{205, y, syncWidth, y + 1}, syncEdge, syncEdge, 0) }
+	box(dc, rect{0, 0, syncWidth, syncHeight}, bg, bg, 0)
+	box(dc, rect{204, 0, 205, syncHeight}, 0xdce6ea, 0xdce6ea, 0)
+	line := func(y int32) { box(dc, rect{205, y, syncWidth, y + 1}, 0xdce6ea, 0xdce6ea, 0) }
 	txt := func(x, y, w int32, s string, color uintptr) {
 		label(dc, rect{x, y, x + w, y + 30}, s, font, color, 0x8800)
 	}
-	title := func(x, y int32, s string) { label(dc, rect{x, y, x + 184, y + 36}, s, headingFont, syncText, 0) }
+	title := func(x, y int32, s string) { label(dc, rect{x, y, x + 184, y + 36}, s, headingFont, ink, 0) }
 	title(18, 16, "同步任务")
-	box(dc, rect{232, 16, 532, 56}, syncPanel, syncEdge, 7)
+	box(dc, rect{232, 16, 532, 56}, white, 0xdce6ea, 7)
 	arrow, hint := "→", "仅从左侧复制到右侧"
 	names := []string{"来源文件夹", "目标文件夹"}
 	if u.draft.Both {
 		arrow, hint = "⇄", "两侧互相同步，双方都修改时保留待处理"
 		names = []string{"文件夹 A", "文件夹 B"}
 	}
-	txt(480, 71, 500, hint, syncMuted)
+	txt(480, 71, 500, hint, muted)
 	for i, s := range names {
 		x := int32(232 + 420*i)
-		box(dc, rect{x, 116, x + 332, 197}, syncPanel, syncEdge, 10)
-		box(dc, rect{x + 16, 128, x + 27, 135}, syncMint, syncMint, 3)
-		box(dc, rect{x + 16, 131, x + 38, 145}, 0x36bdc2, syncMint, 4)
+		box(dc, rect{x, 116, x + 332, 197}, white, 0xdce6ea, 10)
+		box(dc, rect{x + 16, 128, x + 27, 135}, teal, teal, 3)
+		box(dc, rect{x + 16, 131, x + 38, 145}, pale, teal, 4)
 		if ep := u.draft.Ends[i]; ep.Protocol != "" {
 			s = ep.Host
 		}
-		txt(x+50, 120, 146, s, syncText)
+		txt(x+50, 120, 146, s, ink)
 	}
-	label(dc, rect{564, 120, 652, 194}, arrow, headingFont, syncMint, 1)
-	txt(232, 215, 90, "文件类型", syncText)
-	txt(232, 260, 90, "同步频率", syncText)
+	label(dc, rect{564, 120, 652, 194}, arrow, headingFont, teal, 1)
+	txt(232, 215, 90, "文件类型", ink)
+	txt(232, 260, 90, "同步频率", ink)
 	if u.draft.Kind == 2 {
-		box(dc, rect{610, 213, 802, 247}, syncPanel, syncEdge, 6)
+		box(dc, rect{610, 213, 802, 247}, white, 0xdce6ea, 6)
 	}
-	txt(670, 261, 310, "旧版本保存在 .shijing-history", syncMuted)
+	txt(670, 261, 310, "旧版本保存在 .shijing-history", muted)
 	line(302)
 	line(575)
 	if m := syncManager.meter; m != nil {
@@ -545,28 +538,28 @@ func (u *syncWindow) paint(dc uintptr) {
 			heading = "扫描进度"
 		}
 		title(232, 311, heading)
-		txt(390, 315, 585, st.Task, syncMuted)
-		txt(232, 360, 746, fmt.Sprintf("已发现 %d    ·    已完成 %d    ·    内容相同 %d    ·    跳过 %d", st.Found, st.Done, st.Same, st.Skip), syncText)
+		txt(390, 315, 585, st.Task, muted)
+		txt(232, 360, 746, fmt.Sprintf("已发现 %d    ·    已完成 %d    ·    内容相同 %d    ·    跳过 %d", st.Found, st.Done, st.Same, st.Skip), ink)
 		phase := st.Phase
 		if st.Applying {
 			phase += fmt.Sprintf("    ·    执行变更 %d / %d", st.Applied, st.Planned)
 		} else if st.Pairs > 0 {
 			phase += fmt.Sprintf("    ·    校验 %d / %d", st.Compared, st.Pairs)
 		}
-		txt(232, 402, 740, phase, syncMint)
-		label(dc, rect{232, 435, 980, 465}, st.Path, font, syncText, 0x8000|0x4000)
-		box(dc, rect{232, 478, 982, 487}, syncEdge, syncEdge, 4)
+		txt(232, 402, 740, phase, teal)
+		label(dc, rect{232, 435, 980, 465}, st.Path, font, ink, 0x8000|0x4000)
+		box(dc, rect{232, 478, 982, 487}, 0xdce6ea, 0xdce6ea, 4)
 		if st.Size > 0 {
 			fraction := min(1.0, float64(st.Current)/float64(st.Size))
 			if w := int32(750 * fraction); w > 0 {
-				box(dc, rect{232, 478, 232 + w, 487}, syncMint, syncMint, 4)
+				box(dc, rect{232, 478, 232 + w, 487}, teal, teal, 4)
 			}
-			txt(232, 496, 730, fmt.Sprintf("当前文件   %s / %s    %.1f%%", assetSize(st.Current), assetSize(st.Size), fraction*100), syncMuted)
+			txt(232, 496, 730, fmt.Sprintf("当前文件   %s / %s    %.1f%%", assetSize(st.Current), assetSize(st.Size), fraction*100), muted)
 		} else {
-			txt(232, 496, 730, "正在读取目录和文件信息…", syncMuted)
+			txt(232, 496, 730, "正在读取目录和文件信息…", muted)
 		}
 		elapsed := time.Since(st.Started)
-		txt(232, 532, 750, fmt.Sprintf("已传输 %s    ·    平均 %s/s    ·    用时 %s", assetSize(st.Bytes), assetSize(int64(float64(st.Bytes)/max(0.1, elapsed.Seconds()))), elapsed.Truncate(time.Second)), syncText)
+		txt(232, 532, 750, fmt.Sprintf("已传输 %s    ·    平均 %s/s    ·    用时 %s", assetSize(st.Bytes), assetSize(int64(float64(st.Bytes)/max(0.1, elapsed.Seconds()))), elapsed.Truncate(time.Second)), ink)
 		hint := "新增文件优先复制，仅校验同名同大小文件"
 		if st.Preview {
 			hint = "仅预览差异，不写入文件"
@@ -574,7 +567,7 @@ func (u *syncWindow) paint(dc uintptr) {
 		if u.notice == "正在停止…" {
 			hint = u.notice
 		}
-		txt(232, 593, 600, hint, syncMuted)
+		txt(232, 593, 600, hint, muted)
 		return
 	}
 	if u.history {
@@ -583,25 +576,25 @@ func (u *syncWindow) paint(dc uintptr) {
 		title(232, 311, "变更预览")
 	}
 	if u.pages() > 1 {
-		label(dc, rect{766, 313, 812, 346}, fmt.Sprintf("%d/%d", u.page+1, u.pages()), smallFont, syncMuted, 1)
+		label(dc, rect{766, 313, 812, 346}, fmt.Sprintf("%d/%d", u.page+1, u.pages()), smallFont, muted, 1)
 	}
 	if u.history {
 		if len(syncManager.History) == 0 {
-			txt(232, 360, 700, "暂无同步记录", syncMuted)
+			txt(232, 360, 700, "暂无同步记录", muted)
 		}
 		for i := 0; i < 4 && u.page*4+i < len(syncManager.History); i++ {
-			txt(232, 368+int32(i)*46, 748, syncManager.History[u.page*4+i], syncText)
+			txt(232, 368+int32(i)*46, 748, syncManager.History[u.page*4+i], ink)
 		}
 	} else if u.plan != nil {
 		counts := map[string]int{}
 		for _, c := range u.plan.Rows {
 			counts[c.Action]++
 		}
-		txt(376, 315, 352, fmt.Sprintf("新增 %d    更新 %d    冲突 %d    删除 %d", counts["新增"], counts["更新"]+counts["保留双方"], counts["冲突"], counts["删除"]), syncMint)
-		box(dc, rect{232, 354, 984, 384}, syncPanel, syncEdge, 4)
-		txt(246, 354, 300, "文件名 / 相对路径", syncMuted)
-		txt(638, 354, 100, "大小", syncMuted)
-		txt(770, 354, 120, "方向与状态", syncMuted)
+		txt(376, 315, 352, fmt.Sprintf("新增 %d    更新 %d    冲突 %d    删除 %d", counts["新增"], counts["更新"]+counts["保留双方"], counts["冲突"], counts["删除"]), teal)
+		box(dc, rect{232, 354, 984, 384}, white, 0xdce6ea, 4)
+		txt(246, 354, 300, "文件名 / 相对路径", muted)
+		txt(638, 354, 100, "大小", muted)
+		txt(770, 354, 120, "方向与状态", muted)
 		for i := 0; i < 4 && u.page*4+i < len(u.plan.Rows); i++ {
 			c := u.plan.Rows[u.page*4+i]
 			a, b := c.pair()
@@ -612,32 +605,32 @@ func (u *syncWindow) paint(dc uintptr) {
 			if !u.draft.remote() {
 				drawGalleryImage(dc, u.thumbs.get(a.Path), rect{244, y, 296, y + 33})
 			}
-			txt(310, y, 310, syncRelative(u.draft, c), syncText)
-			txt(638, y, 115, assetSize(a.Size), syncMuted)
+			txt(310, y, 310, syncRelative(u.draft, c), ink)
+			txt(638, y, 115, assetSize(a.Size), muted)
 			dir := "→  "
 			if c.Reverse {
 				dir = "←  "
 			}
-			color := uintptr(syncMint)
+			color := uintptr(teal)
 			if c.Action == "冲突" || c.Action == "跳过" {
 				dir = ""
-				color = 0xffbf65
+				color = studyGold
 			}
 			if c.Action == "删除" {
-				color = 0xff9672
+				color = readable95(0xb43c24, bg)
 			}
 			txt(770, y, 128, dir+c.Action, color)
 		}
 	} else {
-		txt(232, 368, 742, "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。", syncMuted)
-		txt(232, 410, 742, "单向同步时大小不同会更新目标并归档旧版。双向冲突可选择保留两个编号版本。", syncMuted)
+		txt(232, 368, 742, "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。", muted)
+		txt(232, 410, 742, "单向同步时大小不同会更新目标并归档旧版。双向冲突可选择保留两个编号版本。", muted)
 		hint := "点击文件夹右上角的「本地」可切换到 SFTP 或 FTP。"
 		if u.draft.remote() {
 			hint = "远程任务支持手动和定时同步。首次使用请点击「网络权限」授权。"
 		}
-		txt(232, 452, 742, hint, syncMuted)
+		txt(232, 452, 742, hint, muted)
 	}
-	txt(232, 593, 476, u.notice, syncText)
+	txt(232, 593, 476, u.notice, ink)
 }
 func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := syncUI; u != nil && h == u.h {
@@ -648,9 +641,9 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x14:
 			return 1
 		case 0x133, 0x138:
-			gdi.NewProc("SetTextColor").Call(w, rgb(syncText))
-			gdi.NewProc("SetBkColor").Call(w, rgb(syncPanel))
-			return u.brush
+			gdi.NewProc("SetTextColor").Call(w, rgb(ink))
+			gdi.NewProc("SetBkColor").Call(w, rgb(white))
+			return whiteBrush
 		case 0x2b:
 			if d := *(**drawItem)(unsafe.Pointer(&l)); d != nil {
 				u.draw(*d)
@@ -685,7 +678,6 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case wmDestroy:
 			close(u.thumbs.stop)
-			gdi.NewProc("DeleteObject").Call(u.brush)
 			syncUI = nil
 			return 0
 		}

@@ -153,6 +153,22 @@ func TestFileSyncNative(t *testing.T) {
 	if u.plan == nil || len(u.plan.Rows) != 3 {
 		t.Fatal(u.notice, u.plan)
 	}
+	if _, ok := themeWindows.Load(u.h); !ok {
+		t.Fatal("sync window does not receive theme changes")
+	}
+	previous := appearance
+	defer func() { appearance = previous; repaintTheme() }()
+	for _, theme := range []struct{ mode, preset int }{{2, 0}, {1, 1}, {1, 0}} {
+		appearance.Theme, appearance.Preset = theme.mode, theme.preset
+		repaintTheme()
+		dc, _, _ := user.NewProc("GetDC").Call(u.h)
+		brush := send(u.h, 0x133, dc, u.controls[24])
+		color, _, _ := gdi.NewProc("GetBkColor").Call(dc)
+		user.NewProc("ReleaseDC").Call(u.h, dc)
+		if brush == 0 || color != rgb(white) || darkUI != (theme.mode == 2) {
+			t.Fatalf("sync input did not follow theme %+v", theme)
+		}
+	}
 	if path := os.Getenv("WF_SYNC_CAPTURE"); path != "" {
 		time.Sleep(250 * time.Millisecond)
 		oldWindow := mainWindow
