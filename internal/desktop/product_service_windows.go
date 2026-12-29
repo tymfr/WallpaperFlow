@@ -91,6 +91,9 @@ func productPrivate() {
 	closeJourney110()
 	closeMatch111()
 	syncManager.stop()
+	if rtWindow != nil {
+		user.NewProc("DestroyWindow").Call(rtWindow.h)
+	}
 	closeRemap111()
 	closeShoot110()
 	closeAssistant95()

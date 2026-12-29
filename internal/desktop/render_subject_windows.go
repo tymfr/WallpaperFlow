@@ -51,6 +51,9 @@ type facePoints struct {
 }
 
 func detectSubjectPoints(src renderBitmap, s *clipSession, landmarks bool) ([]facePoints, error) {
+	return detectSubjectRegion(src, src.size.box(), s, landmarks, .78)
+}
+func detectSubjectRegion(src renderBitmap, areaBox renderBox, s *clipSession, landmarks bool, threshold float64) ([]facePoints, error) {
 	const side = 640
 	const area = side * side
 	var err error
@@ -66,8 +69,8 @@ func detectSubjectPoints(src renderBitmap, s *clipSession, landmarks bool) ([]fa
 	}
 	// Keep the aspect ratio. YuNet consumes BGR float pixels without
 	// normalization; padding on the right/bottom is black.
-	_, to := renderLayout(src.size, renderSize{side, side}, "fit")
-	sample, err := renderSample(src, src.size.box(), renderSize{to.w, to.h})
+	_, to := renderLayout(renderSize{areaBox.w, areaBox.h}, renderSize{side, side}, "fit")
+	sample, err := renderSample(src, areaBox, renderSize{to.w, to.h})
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +110,7 @@ func detectSubjectPoints(src renderBitmap, s *clipSession, landmarks bool) ([]fa
 		columns := side / stride
 		for i, cls := range buffers[k] {
 			score := math.Sqrt(float64(cls * buffers[k+3][i]))
-			if !(score >= .78) {
+			if !(score >= threshold) {
 				continue
 			}
 			b := buffers[k+6][4*i:]

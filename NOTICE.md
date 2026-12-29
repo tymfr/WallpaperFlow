@@ -459,3 +459,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~
+
+## MediaPipe Selfie Multiclass Segmenter
+
+© The MediaPipe Authors. The [official FP32 v1 model](https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite) is licensed under [Apache 2.0](tools/models/LICENSE-Apache-2.0.txt). See the [model card](https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass). Converted to ONNX with tools/models/skin.py for offline semantic segmentation. The graph format, layout operators and tensor names were changed. No retraining was performed. Input SHA-256 c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0. Converted SHA-256 7b272a04c542982a06d46d6663f04678571298ffbf3774ad4f693a595eadb86b.

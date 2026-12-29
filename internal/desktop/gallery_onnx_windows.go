@@ -59,6 +59,10 @@ func newClipSession(path string) (*clipSession, error) {
 }
 
 func openOrtGraph(path string, embedded []byte) (*clipSession, error) {
+	return openOrtDevice(path, embedded, -1)
+}
+func openOrtDevice(path string, embedded []byte, device int) (*clipSession, error) {
+	gpu := device >= 0
 	api, err := clipAPI()
 	if err != nil {
 		return nil, err
@@ -91,14 +95,34 @@ func openOrtGraph(path string, embedded []byte) (*clipSession, error) {
 	defer s.release(100, opt)
 	// Background indexing runs one image at a time. Avoid keeping a CPU
 	// arena and its peak allocation alive for the lifetime of a scan.
-	if err = s.call(19, opt); err != nil {
-		return nil, err
+	if !gpu {
+		if err = s.call(19, opt); err != nil {
+			return nil, err
+		}
+	} else {
+		if err = s.call(23, opt, 0); err != nil {
+			return nil, err
+		}
 	}
 	if err = s.call(24, opt, 1); err != nil {
 		return nil, err
 	}
 	if err = s.call(25, opt, 1); err != nil {
 		return nil, err
+	}
+	if gpu {
+		dml := windows.NewLazySystemDLL("onnxruntime.dll").NewProc("OrtSessionOptionsAppendExecutionProvider_DML")
+		if err = dml.Find(); err != nil {
+			return nil, err
+		}
+		if err = s.call(17, opt); err != nil {
+			return nil, err
+		} // DisableMemPattern; sequential execution is the default.
+		status, _, _ := dml.Call(opt, uintptr(device))
+		if status != 0 {
+			syscall.SyscallN(s.api[93], status)
+			return nil, fmt.Errorf("DirectML unavailable")
+		}
 	}
 	if len(embedded) > 0 {
 		pin.Pin(&embedded[0])

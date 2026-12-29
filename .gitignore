@@ -63,3 +63,5 @@ Desktop.ini
 !/internal/art/style.bin
 *.wfdiff
 !/internal/art/sface.bin
+
+!/internal/art/skin.bin

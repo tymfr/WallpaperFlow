@@ -23,20 +23,31 @@ const meshSide = 256
 // Crop with the same scale in both directions. Reject clipped faces;
 // don't manufacture landmarks by stretching a partial portrait.
 func meshPredict(img renderBitmap, faces []subjectBox) (empty meshShape, err error) {
+	return meshObserve(img, faces, nil)
+}
+func meshObserve(img renderBitmap, faces []subjectBox, observe func(*[478 * 3]float32, int, int, int)) (empty meshShape, err error) {
 	if len(faces) != 1 {
 		return
 	}
 	f := faces[0]
 	w, h := float64(img.size.w), float64(img.size.h)
-	if !(min(f.w*w, f.h*h) >= 64 && f.x > 0 && f.y > 0 && f.x+f.w < 1 && f.y+f.h < 1) {
+	if observe == nil && !(min(f.w*w, f.h*h) >= 64 && f.x > 0 && f.y > 0 && f.x+f.w < 1 && f.y+f.h < 1) {
 		return
 	}
 	side := min(int(math.Round(1.40*max(f.w*w, f.h*h))), img.size.w, img.size.h)
-	if float64(side) < max(f.w*w, f.h*h)*1.08 {
+	if observe == nil && float64(side) < max(f.w*w, f.h*h)*1.08 {
 		return
 	}
 	left := max(0, min(img.size.w-side, int((f.x+f.w/2)*w)-side/2))
 	top := max(0, min(img.size.h-side, int((f.y+f.h/2)*h)-side/2))
+	if observe != nil {
+		if min(f.w*w, f.h*h) < 48 {
+			return
+		}
+		side = int(math.Round(1.35 * max(f.w*w, f.h*h)))
+		left = int((f.x+f.w/2)*w) - side/2
+		top = int((f.y+f.h/2)*h) - side/2
+	}
 	pix, err := renderSample(img, renderBox{left, top, side, side}, renderSize{meshSide, meshSide})
 	if err != nil {
 		return
@@ -61,6 +72,9 @@ func meshPredict(img renderBitmap, faces []subjectBox) (empty meshShape, err err
 	err = session.runOutputs([]string{"landmarks", "presence"}, [][]float32{points[:], presence[:]}, clipInput{"image", unsafe.Pointer(&input[0]), uintptr(len(input) * 4), 1, []int64{1, 3, meshSide, meshSide}})
 	if err != nil {
 		return
+	}
+	if observe != nil && presence[0] >= 2.2 && presence[0] < 1e4 {
+		observe(&points, left, top, side)
 	}
 	return meshRatios(points, presence[0]), nil
 }

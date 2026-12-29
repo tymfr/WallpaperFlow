@@ -30,6 +30,7 @@ var extraTools = []deskLink{
 	{idTrain85, "审美对练", "\ue8b3"},
 	{idPhoto85, "双图点评", "\ue91b"},
 	{idFileSync, "文件同步", "\ue895"},
+	{idRetouch, "AI 人像精修", "\ue790"},
 }
 
 func (r railLayout) primary() [7]uint8 {
@@ -160,17 +161,26 @@ func (r railLayout) place(show bool) {
 	}
 	deskShow(controlID(idPeopleTop105), false)
 	order := r.tools()
+	step := min(int32(39), (board.Bottom-58-pos-40)/6)
+	if step < 28 {
+		step = 39
+	}
 	for i := 0; i < 4+len(extraTools); i++ {
 		id := toolAt(uint8(i)).id
 		visible := false
 		for j, k := range order {
 			if int(k) == i {
-				moveHome(id, x, pos+40+int32(j)*39, w, 37)
+				moveHome(id, x, pos+40+int32(j)*step, w, step-2)
 				visible = true
 			}
 		}
-		if id == idFileSync && !visible && pos+40+5*39 < board.Bottom-58 {
-			moveHome(id, x, pos+40+4*39, w, 37)
+		if (id == idFileSync || id == idRetouch) && !visible && pos+40+6*step <= board.Bottom-58 {
+			row := int32(4)
+			if id == idRetouch {
+				row = 5
+			}
+
+			moveHome(id, x, pos+40+row*step, w, step-2)
 			visible = true
 		}
 		deskShow(controlID(id), show && visible)

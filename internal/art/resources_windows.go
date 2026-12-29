@@ -16,6 +16,9 @@ var ContourModel []byte
 //go:embed mesh.bin
 var MeshModel []byte
 
+//go:embed skin.bin
+var SkinModel []byte
+
 //go:embed sface.bin
 var PeopleModel []byte
 

@@ -1,0 +1,332 @@
+package desktop
+
+import (
+	"fmt"
+	"path/filepath"
+	"unsafe"
+)
+
+func (u *rtUI) canvas() rect { return rect{12, 92, u.width - 338, u.height - 175} }
+
+func (u *rtUI) image(dc uintptr) {
+	p := u.photo
+	if p == nil || len(u.pixels) == 0 {
+		return
+	}
+	c := u.canvas()
+	w, h := int(c.Right-c.Left), int(c.Bottom-c.Top)
+	z := float64(u.zoom)
+	if z == 0 {
+		z = min(float64(w)/float64(p.size.w), float64(h)/float64(p.size.h))
+		u.panX = 0
+		u.panY = 0
+	}
+	u.factor = z
+	dw, dh := int(float64(p.size.w)*z), int(float64(p.size.h)*z)
+	dx, dy := (w-dw)/2, (h-dh)/2
+	if dw > w {
+		dx = max(w-dw, min(0, dx-int(float64(u.panX)*z)))
+		u.panX = ((w-dw)/2 - dx) / max(1, u.zoom)
+	}
+	if dh > h {
+		dy = max(h-dh, min(0, dy-int(float64(u.panY)*z)))
+		u.panY = ((h-dh)/2 - dy) / max(1, u.zoom)
+	}
+	x, y := c.Left+int32(dx), c.Top+int32(dy)
+	u.view = rect{x, y, x + int32(dw), y + int32(dh)}
+	div := x + int32(dw*u.split/100)
+	info := [10]int32{40, int32(p.size.w), -int32(p.size.h), 1 | 32<<16}
+	draw := func(pix []byte, right int32) {
+		gdi.NewProc("SaveDC").Call(dc)
+		gdi.NewProc("IntersectClipRect").Call(dc, uintptr(c.Left), uintptr(c.Top), uintptr(right), uintptr(c.Bottom))
+		gdi.NewProc("SetStretchBltMode").Call(dc, 4)
+		gdi.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
+		gdi.NewProc("StretchDIBits").Call(dc, uintptr(x), uintptr(y), uintptr(dw), uintptr(dh), 0, 0, uintptr(p.size.w), uintptr(p.size.h), uintptr(unsafe.Pointer(&pix[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
+		gdi.NewProc("RestoreDC").Call(dc, ^uintptr(0))
+	}
+	draw(u.pixels, c.Right)
+	if u.show && len(u.mask) > 0 {
+		// Composite only the visible area, not an additional full-resolution image.
+		a, b := max(c.Left, x), max(c.Top, y)
+		rw, rh := min(c.Right, u.view.Right)-a, min(c.Bottom, u.view.Bottom)-b
+		if rw > 0 && rh > 0 {
+			buf := make([]byte, 4*rw*rh)
+			for j := range rh {
+				for i := range rw {
+					idx := int(float64(j+b-y)/z)*p.size.w + int(float64(i+a-x)/z)
+					alpha := float64(u.mask[idx]) * float64(u.opacity) / 25500
+					for k, value := range []float64{170, 216, 24} {
+						buf[4*(j*rw+i)+int32(k)] = byte(float64(u.pixels[idx*4+k])*(1-alpha) + value*alpha)
+					}
+					buf[4*(j*rw+i)+3] = 255
+				}
+			}
+			flowBlit(dc, a, b, rw, rh, buf)
+		}
+	}
+	if u.mark && u.drag == 83 {
+		r := rect{min(u.anchor.X, u.pointer.X), min(u.anchor.Y, u.pointer.Y), max(u.anchor.X, u.pointer.X), max(u.anchor.Y, u.pointer.Y)}
+		for _, b := range []rect{{r.Left, r.Top, r.Right, r.Top + 2}, {r.Left, r.Bottom - 2, r.Right, r.Bottom}, {r.Left, r.Top, r.Left + 2, r.Bottom}, {r.Right - 2, r.Top, r.Right, r.Bottom}} {
+			box(dc, b, teal, teal, 0)
+		}
+	}
+	if !u.mark && !u.compare && u.tab >= rtLocal && c.contains(u.pointer) && u.view.contains(u.pointer) {
+		x, y := u.pointer.X, u.pointer.Y
+		r := int32(float64(u.brush) * max(1, z) / 2)
+		gdi.NewProc("SaveDC").Call(dc)
+		gdi.NewProc("IntersectClipRect").Call(dc, uintptr(c.Left), uintptr(c.Top), uintptr(c.Right), uintptr(c.Bottom))
+		for _, id := range []uintptr{5, 6} {
+			obj, _, _ := gdi.NewProc("GetStockObject").Call(id)
+			gdi.NewProc("SelectObject").Call(dc, obj)
+		}
+		gdi.NewProc("Ellipse").Call(dc, uintptr(x-r), uintptr(y-r), uintptr(x+r+1), uintptr(y+r+1))
+		gdi.NewProc("RestoreDC").Call(dc, ^uintptr(0))
+	}
+	if u.compare {
+		draw(p.src, min(div, c.Right))
+		if div >= c.Left && div < c.Right {
+			box(dc, rect{div - 1, c.Top, div + 1, c.Bottom}, white, white, 0)
+			box(dc, rect{div - 12, (c.Top+c.Bottom)/2 - 12, div + 12, (c.Top+c.Bottom)/2 + 12}, white, teal, 12)
+			label(dc, rect{div - 12, (c.Top+c.Bottom)/2 - 12, div + 12, (c.Top+c.Bottom)/2 + 12}, "↔", font, ink, 1)
+		}
+		for i, name := range []string{"原图", "精修"} {
+			x := 23 + int32(i)*(c.Right-94)
+			b := rect{x, 104, x + 55, 131}
+			box(dc, b, white, white, 5)
+			label(dc, b, name, smallFont, ink, 1)
+		}
+	}
+}
+func (u *rtUI) paint(dc uintptr) {
+	dx, dy := u.width-1100, u.height-660
+	u.hit = map[int]rect{}
+	const edge = 0xdce6ea
+	box(dc, rect{0, 0, u.width, u.height}, bg, bg, 0)
+	txt := func(x, y, w int32, s string, color uintptr) {
+		label(dc, rect{x, y, x + w, y + 28}, s, font, color, 0x8800)
+	}
+	btn := func(id int, x, y, w int32, s string, on bool) {
+		r := rect{x, y, x + w, y + 30}
+		u.hit[id] = r
+		fill, line, fg := uintptr(white), uintptr(edge), uintptr(ink)
+		if on {
+			fill, line, fg = pale, teal, readable95(teal, pale)
+		}
+		if id == 9 {
+			fill, line, fg = teal, teal, accentText()
+		}
+		box(dc, r, fill, line, 6)
+		label(dc, r, s, font, fg, 1)
+	}
+	btn(1, 12, 10, 120, "＋ 添加目录", true)
+	btn(2, 141, 10, 120, "＋ 添加照片", true)
+	btn(3, 271, 10, 130, rtCheck(u.deep)+"包含子目录", u.deep)
+	opts := u.defaults
+	if len(u.items) > 0 {
+		opts = u.items[u.index].Edit.Options
+	}
+	btn(46, 410, 10, 111, "识别 · "+opts.label()+" ▾", false)
+	btn(47, 526, 10, 79, "重新识别", false)
+	btn(48, 610, 10, 82, "框选人脸", u.mark)
+	btn(10, 698+dx, 10, 90, "清空列表", false)
+	btn(11, 821+dx, 10, 80, "撤销", false)
+	btn(12, 912+dx, 10, 80, "重做", false)
+	btn(13, 1004+dx, 10, 84, "重置", false)
+	box(dc, rect{10, 51, 764 + dx, 589 + dy}, white, edge, 9)
+	name := "照片预览"
+	if len(u.items) > 0 {
+		name = filepath.Base(u.items[u.index].Path)
+	}
+	txt(20, 57, 230+dx, name, ink)
+	for i, n := range []string{"适应", "100%", "200%", "400%"} {
+		btn(14+i, int32(260+i*72)+dx, 56, 67, n, u.zoom == []int{0, 1, 2, 4}[i])
+	}
+	btn(18, 553+dx, 56, 95, "左右对比", u.compare)
+	maskLabel := "显示蒙版"
+	if u.tab == rtLocal {
+		maskLabel = "编辑蒙版"
+	} else if u.tab == rtMask {
+		maskLabel = "查看效果"
+	}
+	btn(19, 654+dx, 56, 100, maskLabel, u.show)
+	box(dc, u.canvas(), bg, bg, 0)
+	if u.photo != nil {
+		u.image(dc)
+	} else {
+		title := "添加目录或选择多张照片"
+		if u.loading {
+			title = "正在读取照片…"
+		} else if len(u.items) > 0 {
+			title = u.notice
+		}
+		label(dc, rect{25, 216 + dy/2, 751 + dx, 275 + dy/2}, title, headingFont, ink, 1)
+		label(dc, rect{25, 280 + dy/2, 751 + dx, 316 + dy/2}, "本机处理  ·  调整一张样片，再批量应用到勾选的照片", font, muted, 1)
+	}
+	txt(19, 490+dy, 172, fmt.Sprintf("已选 %d / %d", u.selected(), len(u.items)), ink)
+	btn(20, 190, 489+dy, 92, "全选 / 取消", false)
+	txt(297, 490+dy, 368, "点缩略图预览 · 点勾选框选片 · 右键拖动平移", muted)
+	btn(21, 674+dx, 489+dy, 34, "‹", false)
+	btn(22, 717+dx, 489+dy, 34, "›", false)
+	for j := 0; j < 8 && u.offset+j < len(u.items); j++ {
+		i := u.offset + j
+		it := u.items[i]
+		x := int32(17+j*93) + dx/2
+		r := rect{x, 524 + dy, x + 87, 584 + dy}
+		line := uintptr(edge)
+		if i == u.index {
+			line = teal
+		}
+		box(dc, r, line, line, 4)
+		drawGalleryImage(dc, u.thumbs.get(it.Path), rect{x + 2, 526 + dy, x + 85, 582 + dy})
+		u.hit[60+j] = rect{x + 24, 524 + dy, x + 87, 584 + dy}
+		u.hit[70+j] = rect{x, 524 + dy, x + 24, 584 + dy}
+		check := rect{x + 2, 526 + dy, x + 23, 547 + dy}
+		box(dc, check, white, line, 3)
+		if it.Selected {
+			box(dc, check, teal, teal, 3)
+			label(dc, check, "✓", font, accentText(), 1)
+		}
+	}
+	box(dc, rect{776 + dx, 51, 1090 + dx, 589 + dy}, white, edge, 9)
+	label(dc, rect{792 + dx, 58, 1074 + dx, 95}, "人像精修", headingFont, ink, 0)
+	nf := 0
+	if u.photo != nil {
+		nf = len(u.photo.faces)
+	}
+	person := "未选择人脸"
+	if nf > 0 {
+		person = fmt.Sprintf("人物 %d / %d  ▾", u.face+1, nf)
+	}
+	btn(23, 791+dx, 101, 127, person, false)
+	if u.tab < rtLocal {
+		btn(24, 926+dx, 101, 149, rtCheck(u.only)+"仅当前人脸", u.only)
+	} else {
+		scope := "画笔 · 全图自由"
+		if u.scope.FaceOnly {
+			scope = "画笔 · 当前人脸"
+		} else if u.scope.SkinOnly {
+			scope = "画笔 · 皮肤区域"
+		} else if u.scope.Guard {
+			scope = "画笔 · 保护五官"
+		}
+		txt(929+dx, 101, 150, scope, teal)
+	}
+	s := u.settings()
+	preset := "自定义"
+	for i, v := range rtPresets {
+		if v == s.Values && s.Glow == rtGlowPresets[i] && s.Repair == rtRepairPresets[i] && !s.Protect {
+			preset = rtNames[i]
+		}
+	}
+	btn(25, 791+dx, 141, 163, preset+"    ▾", false)
+	btn(26, 962+dx, 141, 113, "保存预设", false)
+	for i, n := range []string{"整体", "分区", "局部精修", "蒙版编辑"} {
+		btn([]int{27, 28, 29, 41}[i], dx+int32(791+i*72), 183, 70, n, u.tab == i)
+	}
+	slider := func(i int, y int32, name string, value, percent int) {
+		txt(792+dx, y, 83, name, ink)
+		u.hit[50+i] = rect{881 + dx, y, 1021 + dx, y + 29}
+		box(dc, rect{881 + dx, y + 12, 1021 + dx, y + 16}, edge, edge, 2)
+		x := 881 + dx + int32(percent*140/100)
+		box(dc, rect{881 + dx, y + 12, x, y + 16}, teal, teal, 2)
+		box(dc, rect{x - 6, y + 8, x + 6, y + 20}, teal, teal, 6)
+		r := rect{1031 + dx, y, 1078 + dx, y + 28}
+		u.hit[90+i] = r
+		n := fmt.Sprint(value)
+		border := uintptr(edge)
+		if u.number == 90+i {
+			n = u.digits + "|"
+			border = teal
+		}
+		box(dc, r, white, border, 5)
+		label(dc, r, n, font, ink, 1)
+	}
+	switch u.tab {
+	case 0:
+		for i, n := range []string{"磨皮强度", "纹理保留", "肤色均匀", "光影修复", "瑕疵淡化", "细纹淡化"} {
+			slider(i, int32(220+i*31), n, s.Values[i], s.Values[i])
+		}
+		for i, n := range []string{"淡化痣", "雀斑淡化", "粗纹修复"} {
+			slider(6+i, int32(406+i*31), n, s.Repair[i], s.Repair[i])
+		}
+		slider(9, 499, "水润光泽", s.Glow, s.Glow)
+		btn(30, 925+dx, 60, 150, rtCheck(s.Protect)+"保护痣和雀斑", s.Protect)
+	case 1:
+		for i, n := range []string{"额头", "眼周", "双颊", "鼻翼", "法令纹", "下巴"} {
+			btn(32+i, dx+int32(791+96*(i%3)), int32(228+38*(i/3)), 92, n, u.zone == i)
+		}
+		slider(0, 314, "分区强度", s.Zone[u.zone], s.Zone[u.zone])
+		slider(1, 357, "边缘羽化", s.Feather, s.Feather)
+		slider(2, 400, "蒙版透明", u.opacity, u.opacity)
+		txt(792+dx, 448, 280, "绿色显示当前分区的处理范围", muted)
+		txt(792+dx, 481, 280, "分区强度与整体磨皮强度叠加", muted)
+	case rtLocal:
+		btn(38, 792+dx, 230, 133, "修复笔", !u.restore)
+		btn(39, 938+dx, 230, 137, "还原笔", u.restore)
+		if !u.restore {
+			slider(2, 275, "修复强度", u.strength, u.strength)
+		} else {
+			txt(792+dx, 275, 280, "还原笔直接恢复原始皮肤", muted)
+		}
+		slider(0, 315, "直径 px", u.brush, u.brush/2)
+		slider(1, 355, "羽化", u.soft, u.soft)
+		btn(42, 792+dx, 392, 174, rtCheck(!u.fixed)+"连续涂抹增强", !u.fixed)
+		txt(792+dx, 431, 280, "下方可限制范围 · 右键拖动平移", muted)
+		btn(40, 792+dx, 468, 200, "清除本图局部精修", false)
+	case rtMask:
+		btn(38, 792+dx, 235, 133, "补涂蒙版", !u.erase)
+		btn(39, 938+dx, 235, 137, "擦除蒙版", u.erase)
+		slider(0, 286, "直径 px", u.brush, u.brush/2)
+		slider(1, 330, "羽化", u.soft, u.soft)
+		slider(2, 374, "蒙版透明", u.opacity, u.opacity)
+		btn(40, 792+dx, 425, 208, "重置本图手绘蒙版", false)
+		txt(792+dx, 462, 280, "绿色表示自动精修范围", muted)
+	}
+	if u.tab >= rtLocal {
+		btn(43, 791+dx, 502, 92, rtCheck(u.scope.FaceOnly)+"仅人脸", u.scope.FaceOnly)
+		btn(44, 887+dx, 502, 92, rtCheck(u.scope.SkinOnly)+"仅皮肤", u.scope.SkinOnly)
+		btn(45, 983+dx, 502, 92, rtCheck(u.scope.Guard)+"护五官", u.scope.Guard)
+	}
+	btn(31, 791+dx, 540+dy, 284, "应用参数到选中照片", true)
+	dest := u.dest
+	if dest == "" {
+		dest = "原目录  /  精修"
+	}
+	txt(14, 593+dy, 335, "PNG  ·  "+dest, ink)
+	btn(4, 355, 593+dy, 64, "更改", false)
+	btn(5, 425, 593+dy, 68, "默认", false)
+	txt(507, 593+dy, 195, "无损导出  ·  保留原图", muted)
+	if u.failed > 0 && !u.running && !u.paused {
+		btn(7, 708+dx, 593+dy, 88, "失败详情", false)
+		btn(6, 801+dx, 593+dy, 94, "重试失败", false)
+	}
+	action := fmt.Sprintf("导出选中照片 (%d)", u.selected())
+	if u.paused {
+		action = "继续导出"
+	}
+	if u.running {
+		action = "暂停导出"
+		if u.paused {
+			action = "正在暂停…"
+		}
+	}
+	btn(9, 905+dx, 593+dy, 182, action, true)
+	note := u.notice
+	if u.loading && u.photo != nil {
+		note = "正在更新预览…"
+	}
+	if n := len(u.q.Items); n > 0 {
+		note = fmt.Sprintf("%d / %d  ·  %s", u.count, n, note)
+		box(dc, rect{715 + dx, 637 + dy, 1088 + dx, 645 + dy}, edge, edge, 4)
+		if u.count > 0 {
+			box(dc, rect{715 + dx, 637 + dy, 715 + dx + int32(373*u.count/n), 645 + dy}, teal, teal, 4)
+		}
+	}
+	txt(14, 626+dy, 690+dx, note, ink)
+}
+func rtCheck(v bool) string {
+	if v {
+		return "✓ "
+	}
+	return "□ "
+}
