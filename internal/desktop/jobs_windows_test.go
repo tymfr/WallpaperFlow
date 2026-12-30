@@ -302,7 +302,8 @@ func TestManagedCurationWindowAndRestart(t *testing.T) {
 		curationFixture(t, s.Source, string(rune('a'+i))+".png", byte(i))
 	}
 	jobs.Limit = 2
-	if err := beginCuration(); err != nil {
+	// Restart coverage needs every fixture copied, including near-identical images.
+	if err := startManagedPick(s); err != nil {
 		t.Fatal(err)
 	}
 	id := curateUI.managedID
@@ -334,6 +335,17 @@ func TestManagedCurationWindowAndRestart(t *testing.T) {
 	if files, err := os.ReadDir(s.Destination); err != nil || len(files) != 18 {
 		t.Fatal(files, err)
 	}
+	setSelection(curateUI.mode, 1)
+	setText(curateUI.count, "2")
+	if err := beginCuration(); err != nil {
+		t.Fatal(err)
+	}
+	id = curateUI.managedID
+	if j := jobs.find(id); j == nil || j.Spec.QuickPick != quickShoot || j.Spec.MaxPicks != 2 || j.Spec.Destination == s.Destination {
+		t.Fatal(j)
+	}
+	jobWait(t, id, jobDone)
+	managedCurationTick()
 }
 
 func TestJobReportPagingExportAndCleanup(t *testing.T) {

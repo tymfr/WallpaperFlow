@@ -185,7 +185,7 @@ func jobImage(path string, s jobSpec, screens []renderSize, r *jobRecord) error 
 	r.Reason = resultCandidate
 	if s.Kind == jobCuration && s.Approval == "" {
 		switch {
-		case s.Pipeline == nil && s.AI != pickPortrait && !curationRules[s.Rule].matches(img.size, screens):
+		case s.QuickPick != quickShoot && s.Pipeline == nil && s.AI != pickPortrait && !curationRules[s.Rule].matches(img.size, screens):
 			r.Reason = resultReject
 			r.Error = "分辨率或比例不符"
 		case s.SkipFlat && flat:
@@ -578,7 +578,7 @@ func (e *jobEngine) collect() ([]jobEntry, error) {
 			if e.spec.Pipeline != nil && !strings.EqualFold(src, path) && pathUnder(path, e.w.outputs) {
 				return fs.SkipDir
 			}
-			if (e.spec.Virtual || e.spec.Pipeline != nil) && strings.EqualFold(d.Name(), "甄选") || !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
+			if (e.spec.QuickPick != 0 || e.spec.Virtual || e.spec.Pipeline != nil) && strings.EqualFold(d.Name(), "甄选") || !privacyLocalPath(path) || strings.EqualFold(d.Name(), ".WallpaperFlow-Recycle") {
 				return fs.SkipDir
 			}
 			if destInfo != nil {
@@ -663,6 +663,11 @@ func (e *jobEngine) run() (jobStats, error) {
 		}
 		if err == nil && (r.Reason == resultCandidate || r.Reason == resultReview) {
 			e.vetoPick(&r)
+			if e.spec.QuickPick == quickShoot && r.Reason == resultCandidate {
+				if reason := shootingIssue(r); reason != "" {
+					r.Reason, r.Error = resultReject, reason
+				}
+			}
 		}
 		if err == nil && r.Reason == resultCandidate && !best {
 			err = e.publish(&r)

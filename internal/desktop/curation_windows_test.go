@@ -260,9 +260,14 @@ func TestCurationWindowAndGallery(t *testing.T) {
 	plan.Dirs = []string{t.TempDir()}
 	displays.screens = []monitor{{"screen", rect{0, 0, 320, 180}}}
 	setupCuration(h)
-	for _, id := range []uintptr{curateRules, curateReview} {
+	for _, id := range []uintptr{curateMode, curateMore, curateStart} {
 		if b, _, _ := user.NewProc("GetDlgItem").Call(h, id); b == 0 {
 			t.Fatal("missing batch action", id)
+		}
+	}
+	for _, id := range []uintptr{curateRules, curateReview, curateAI, curateStudio} {
+		if b, _, _ := user.NewProc("GetDlgItem").Call(h, id); b != 0 {
+			t.Fatal("advanced action outside menu", id)
 		}
 	}
 	user.NewProc("ShowWindow").Call(h, 4)

@@ -26,6 +26,8 @@ const (
 	curateStudio
 	curateRules
 	curateReview
+	curateMode
+	curateMore
 )
 
 type curationJob struct {
@@ -37,6 +39,8 @@ type curationJob struct {
 }
 
 var curateUI struct {
+	mode, count                                                                        uintptr
+	result                                                                             string
 	window, source, browse, rule, hint, flat, dest, summary, detail, start, open, view uintptr
 	registered                                                                         bool
 	job                                                                                *curationJob
@@ -102,34 +106,34 @@ func setupCuration(h uintptr) {
 	if len(current.Directories) > 0 {
 		initial = current.Directories[0]
 	}
-	srcLabel := label("来源文件夹  ·  包含子文件夹", 20, true)
-	user.NewProc("SetWindowPos").Call(srcLabel, 0, 0, 0, 232, 26, 2|4|swpNoActivate)
-	button(curateStudio, iqText("智能甄选", "Smart"), 260, 10, 110)
-	button(curateRules, "甄选规则", 378, 10, 110)
-	button(curateReview, "甄选审核台", 496, 10, 116)
+	curateUI.result = ""
+	label("照片目录（含子文件夹）", 20, true)
 	curateUI.source = formControl(h, "EDIT", initial, 0x810080, 24, 54, 468, 30, 0)
 	curateUI.browse = button(curateBrowse, "浏览…", 504, 51, 108)
-	label("适配任意一块屏幕", 108, true)
+	formControl(h, "STATIC", "用途", 0x4080, 24, 105, 250, 26, 0)
+	formControl(h, "STATIC", "想选多少张", 0x4080, 336, 105, 250, 26, 0)
+	curateUI.mode = formCombo(h, 24, 139, 282, []string{"桌面精选", "拍摄选片"}, curateMode)
+	curateUI.count = formControl(h, "EDIT", "", 0x812080, 336, 139, 78, 30, 0)
+	formControl(h, "STATIC", tr("留空则选出全部符合条件的照片"), 0x4080, 422, 141, 190, 26, 0)
 	var choices []string
 	for _, r := range curationRules {
 		choices = append(choices, r.name)
 	}
 	curateUI.rule = formCombo(h, 24, 141, 124, choices, curateRule)
-	curateUI.hint = formControl(h, "STATIC", "", 0x4080, 166, 145, 446, 26, 0)
-	updateCurationHint()
+	curateUI.hint = formControl(h, "STATIC", "", 0x4080, 24, 182, 588, 48, 0)
 	curateUI.flat = formControl(h, "BUTTON", "跳过纯色和近乎纯色的图片", 0x10003, 24, 179, 570, 28, 0)
 	setTick(curateUI.flat, true)
-	label("复制到第一个已保存的壁纸目录  ·  原图保持不变", 226, true)
+	user.NewProc("ShowWindow").Call(curateUI.rule, 0)
+	user.NewProc("ShowWindow").Call(curateUI.flat, 0)
+	updateCurationHint()
+	label("输出位置  ·  只复制入选照片，保留原片", 230, true)
 	curateUI.dest = formControl(h, "EDIT", curatedDir(current.Directories), 0x810880, 24, 259, 588, 30, 0)
 	curateUI.summary = label("准备就绪", 311, true)
-	curateUI.detail = formControl(h, "STATIC", "支持 JPG、JPEG、PNG、BMP。同图跳过，同名不同图自动加序号。", 0x4080, 24, 345, 588, 48, 0)
-	curateUI.open = button(curateOpen, "打开甄选目录", 24, 406, 144)
-	curateUI.view = button(curateGallery, "在图片库查看", 180, 406, 144)
+	curateUI.detail = formControl(h, "STATIC", "自动合并重复和近似照片。合格照片不足时，只输出符合要求的照片。", 0x4080, 24, 345, 588, 48, 0)
+	curateUI.open = button(curateOpen, "打开结果", 24, 406, 144)
+	button(curateMore, "更多工具 ▾", 180, 406, 144)
 	curateUI.background = button(curateBackground, "后台运行", 352, 406, 124)
 	curateUI.start = button(curateStart, "开始甄选", 488, 406, 124)
-	button(curateAI, "AI 人像甄选", 24, 467, 124)
-	button(curateAdvanced, "评分、模板与监听", 156, 467, 178)
-	button(curateJobs, "任务中心", 342, 467, 134)
 	curateUI.pause = button(curatePause, "暂停甄选", 488, 467, 124)
 	curationBusy(false)
 	if jobs.live && curateUI.managedID != "" {
@@ -137,6 +141,13 @@ func setupCuration(h uintptr) {
 			setText(curateUI.source, j.Spec.Source)
 			setText(curateUI.dest, j.Spec.Destination)
 			setSelection(curateUI.rule, j.Spec.Rule)
+			if j.Spec.QuickPick != 0 {
+				setSelection(curateUI.mode, j.Spec.QuickPick-1)
+				if j.Spec.MaxPicks > 0 {
+					setText(curateUI.count, fmt.Sprint(j.Spec.MaxPicks))
+				}
+			}
+			curateUI.result = j.Spec.Destination
 			setTick(curateUI.flat, j.Spec.SkipFlat)
 			updateCurationHint()
 			curationBusy(true)
@@ -147,8 +158,16 @@ func setupCuration(h uintptr) {
 }
 
 func updateCurationHint() {
+	if selected(curateUI.mode) == 1 {
+		note := "未安装 CLIP，未标记的人像可能漏检。"
+		if aiModelReady("clip") {
+			note = "AI 识别人像可能漏检。"
+		}
+		setText(curateUI.hint, tr("同景连拍择优，跳过疑似模糊和无法确认睁眼的人像。")+"\r\n"+tr(note)+tr("每次单独建文件夹。"))
+		return
+	}
 	r := curationRules[selected(curateUI.rule)]
-	setText(curateUI.hint, fmt.Sprintf(tr("宽高均达到屏幕的 %d%%，铺满后保留至少 %d%% 画面"), r.resolution, r.retain))
+	setText(curateUI.hint, fmt.Sprintf(tr("按屏幕适配度和画质择优，结果追加到甄选目录。\r\n宽高达到屏幕的 %d%%，铺满后保留至少 %d%% 画面"), r.resolution, r.retain))
 }
 
 func curationBusy(busy bool) {
@@ -158,11 +177,15 @@ func curationBusy(busy bool) {
 		enable = 0
 		caption = "取消甄选"
 	}
-	for _, h := range []uintptr{curateUI.source, curateUI.browse, curateUI.rule, curateUI.flat} {
+	for _, h := range []uintptr{curateUI.source, curateUI.browse, curateUI.rule, curateUI.flat, curateUI.mode, curateUI.count} {
 		user.NewProc("EnableWindow").Call(h, enable)
 	}
 	user.NewProc("EnableWindow").Call(curateUI.background, 1-enable)
 	user.NewProc("EnableWindow").Call(curateUI.pause, 1-enable)
+	for _, h := range []uintptr{curateUI.pause, curateUI.background} {
+		user.NewProc("ShowWindow").Call(h, 5*(1-enable))
+	}
+	user.NewProc("ShowWindow").Call(curateUI.open, 5*enable)
 	setText(curateUI.start, caption)
 }
 
@@ -179,7 +202,7 @@ func beginCuration() error {
 	if dest == "" {
 		return errors.New("请先在主窗口保存一个壁纸目录。")
 	}
-	if editText(curateUI.dest) != dest {
+	if editText(curateUI.dest) != dest && !(editText(curateUI.dest) == curateUI.result && pathUnder(curateUI.result, []string{dest})) {
 		setText(curateUI.dest, dest)
 		return errors.New("已保存的第一目录有变动，请确认新的复制位置后再开始。")
 	}
@@ -189,20 +212,20 @@ func beginCuration() error {
 		skipFlat: ticked(curateUI.flat), excluded: append([]string(nil), prefs.Excluded...),
 	}
 	if jobs.live {
-		spec := jobSpec{Source: q.source, Destination: q.dest, Kind: jobCuration, Rule: selected(curateUI.rule), SkipFlat: q.skipFlat, Quality: qualityRules{Weights: qualityDefaults}}
-		if id, _, err := user.NewProc("SetTimer").Call(curateUI.window, 1, 250, 0); id == 0 {
-			return err
-		}
-		id, err := jobs.enqueue(spec)
+		spec, err := quickSpec(q.source, dest, selected(curateUI.mode)+1, editText(curateUI.count), aiModelReady("clip"))
 		if err != nil {
-			user.NewProc("KillTimer").Call(curateUI.window, 1)
 			return err
 		}
-		curateUI.managedID = id
-		jobs.dispatch()
-		curationBusy(true)
-		managedCurationTick()
-		return nil
+		if spec.QuickPick == quickShoot {
+			if info, err := os.Stat(spec.Source); err != nil || !info.IsDir() {
+				return errors.New("请选择有效的照片目录")
+			}
+			spec.Destination, err = shootingFolder(dest)
+			if err != nil {
+				return err
+			}
+		}
+		return startManagedPick(spec)
 	}
 	if id, _, err := user.NewProc("SetTimer").Call(curateUI.window, 1, 180, 0); id == 0 {
 		return err
@@ -297,11 +320,33 @@ func curationTick() {
 	setText(curateUI.detail, detail)
 }
 
+func startManagedPick(spec jobSpec) error {
+	if id, _, err := user.NewProc("SetTimer").Call(curateUI.window, 1, 250, 0); id == 0 {
+		return err
+	}
+	id, err := jobs.enqueue(spec)
+	if err != nil {
+		user.NewProc("KillTimer").Call(curateUI.window, 1)
+		return err
+	}
+	curateUI.result = spec.Destination
+	setText(curateUI.dest, spec.Destination)
+	curateUI.managedID = id
+	jobs.dispatch()
+	curationBusy(true)
+	managedCurationTick()
+	return nil
+}
 func curationAction(id uintptr) error {
 	h := curateUI.window
 	switch id {
 	case 2:
 		send(h, wmClose, 0, 0)
+	case curateMore:
+		ids := []uintptr{curateGallery, curateJobs, curateStudio, curateRules, curateReview, curateAI, curateAdvanced}
+		if i := pickMenu(h, []string{"图库中的甄选照片", "任务中心", "智能甄选", "甄选规则", "甄选审核台", "AI 人像甄选", "评分、模板与监听"}); i > 0 {
+			return curationAction(ids[i-1])
+		}
 	case curateBrowse:
 		path, err := chooseFolder(h, tr("选择要甄选的来源文件夹"))
 		if err != nil {
@@ -370,6 +415,9 @@ func curationAction(id uintptr) error {
 		}
 	case curateOpen, curateGallery:
 		dir := editText(curateUI.dest)
+		if id == curateGallery {
+			dir = curatedDir(current.Directories)
+		}
 		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 			return errors.New("请先开始甄选，程序会自动创建甄选目录。")
 		}
@@ -395,7 +443,12 @@ func curationProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x2b:
 		return drawControl(l)
 	case wmCommand:
-		if w&0xffff == curateRule && w>>16 == 1 {
+		if (w&0xffff == curateRule || w&0xffff == curateMode) && w>>16 == 1 {
+			if w&0xffff == curateMode {
+				setText(curateUI.dest, curatedDir(current.Directories))
+				setText(curateUI.summary, "准备就绪")
+				setText(curateUI.detail, "自动合并重复和近似照片。合格照片不足时，只输出符合要求的照片。")
+			}
 			updateCurationHint()
 		}
 		if w>>16 == 0 && !privateMode() {
@@ -450,6 +503,19 @@ func managedCurationTick() {
 			} else {
 				setCurationState("查看甄选结果")
 			}
+		}
+	}
+	if j.State == jobDone && j.Spec.QuickPick != 0 {
+		n := s.Copied + s.Duplicate
+		if j.Spec.MaxPicks == 0 {
+			setText(curateUI.summary, fmt.Sprintf(tr("已选 %d 张  ·  新增 %d 张"), n, s.Copied))
+		} else {
+			setText(curateUI.summary, fmt.Sprintf(tr("已选 %d / %d 张  ·  新增 %d 张"), n, j.Spec.MaxPicks, s.Copied))
+		}
+		if n < j.Spec.MaxPicks {
+			msg = "合格照片不足，未用重复或未通过筛选的照片补齐。"
+		} else {
+			msg = "点击「打开结果」查看照片。"
 		}
 	}
 	if s.Message != "" {

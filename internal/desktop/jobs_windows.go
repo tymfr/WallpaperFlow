@@ -24,6 +24,7 @@ const (
 )
 
 type jobSpec struct {
+	QuickPick             int           `json:",omitempty"`
 	ScreenW               int           `json:",omitempty"`
 	ScreenH               int           `json:",omitempty"`
 	Pipeline              *pickPipeline `json:",omitempty"`

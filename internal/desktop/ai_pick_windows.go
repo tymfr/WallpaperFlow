@@ -101,6 +101,9 @@ func (r *jobRecord) score() int {
 	return r.Quality.Score
 }
 func (r *jobRecord) setPickResult(a aiResult, s jobSpec) {
+	if s.QuickPick == quickShoot && a.People > 0 && !portraitTag(a.Tags) {
+		a.Tags = append(a.Tags[:len(a.Tags):len(a.Tags)], "人像")
+	}
 	p := &pickDetail{Score: a.Score, Parts: [7]int{a.Aesthetic, a.Technical, a.Fit, a.Composition, a.Color, a.Clean, a.Preference}, Tags: a.Tags, HasNima: a.HasNima}
 	r.AI = p
 	r.scorePick(s)
