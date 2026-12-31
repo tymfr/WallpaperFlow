@@ -30,7 +30,7 @@ var extraTools = []deskLink{
 	{idTrain85, "审美对练", "\ue8b3"},
 	{idPhoto85, "双图点评", "\ue91b"},
 	{idFileSync, "文件同步", "\ue895"},
-	{idRetouch, "AI 人像精修", "\ue790"},
+	{idRetouch, "人像精修", "\ue790"},
 }
 
 func (r railLayout) primary() [7]uint8 {

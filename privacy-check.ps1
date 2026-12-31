@@ -24,7 +24,7 @@ try{
     if($Name -notin 'internal/desktop/privacy_network_windows.go','internal/desktop/ai_download_windows.go','internal/desktop/product_update_windows.go','internal/release/remote_windows.go' -and $text -match '"(net/http|net|net/smtp|winhttp.dll|wininet.dll|curl.exe)"'){throw 'Unreviewed network mechanism'}
     if($text -match 'http\.(Post|PostForm|MethodPost|MethodPut|MethodPatch)|"POST"|"PUT"'){throw 'Outbound method not permitted'}
     foreach($embed in [regex]::Matches($text,'(?m)^//go:embed\s+([^\r\n]+)')){
-      if($Name -notin 'internal/art/resources_windows.go','internal/art/icon.go' -or $embed.Groups[1].Value.Trim() -notin 'ai-prompts.txt','laion-b32.f32','sface.bin','yunet.bin','contour.bin','mesh.bin','skin.bin','style.bin','WallpaperFlow.ico','welcome/*.jpg'){throw 'Unapproved embedded asset'}
+      if($Name -notin 'internal/art/resources_windows.go','internal/art/icon.go' -or $embed.Groups[1].Value.Trim() -notin 'ai-prompts.txt','laion-b32.f32','sface.bin','yunet.bin','contour.bin','mesh.bin','skin.bin','pose.bin','palm.bin','hand.bin','style.bin','WallpaperFlow.ico','welcome/*.jpg'){throw 'Unapproved embedded asset'}
     }
   }
  }

@@ -65,3 +65,6 @@ Desktop.ini
 !/internal/art/sface.bin
 
 !/internal/art/skin.bin
+!/internal/art/pose.bin
+!/internal/art/palm.bin
+!/internal/art/hand.bin

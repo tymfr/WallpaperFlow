@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='文件同步两端可选本地、FTP 或 SFTP，支持测试连接、浏览远程目录及定时同步。'
+ [string]$Notes='人像精修新增三种美肤风格、参考图匹配与全身肤色协调，优化脸颊和下颌过渡。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

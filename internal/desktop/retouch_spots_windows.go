@@ -60,7 +60,7 @@ func (p *rtPhoto) repairSpots(dst []byte, lum, coverage, skin []float32, w, h, l
 			contrast := mean - float64(lum[i])
 			sigma := math.Sqrt(max(0, sq/n-mean*mean))
 			confidence := rtClip((contrast-5-1.25*sigma)/12) * rtClip((mean-float64(base[i])-2)/7)
-			if confidence <= 0 || mean-float64(lum[i]) < 24 && r == radii[0] {
+			if confidence <= 0 || contrast < 24 && r == radii[0] && (count < 8 || sigma > 5 || contrast < 10) {
 				continue
 			}
 			dark := rtClip((contrast - 31) / 26)

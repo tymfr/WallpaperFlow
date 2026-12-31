@@ -17,10 +17,26 @@ const rtClass = "ShijingRetouch"
 
 var rtWindow *rtUI
 var rtRegistered bool
-var rtNames = []string{"自然细腻", "原生自然", "高清质感", "柔美通透", "极致细腻", "水润细腻", "我的预设"}
-var rtGlowPresets = []int{rtNatural.Glow, 12, 45, 65, 75, rtDewy.Glow}
-var rtRepairPresets = [][3]int{rtNatural.Repair, {30, 25, 15}, {90, 78, 58}, {95, 85, 68}, {100, 95, 80}, rtDewy.Repair}
-var rtPresets = [][6]int{{45, 85, 40, 30, 55, 25}, {20, 95, 20, 15, 20, 10}, {60, 80, 45, 35, 60, 30}, {75, 60, 60, 40, 65, 38}, {90, 40, 75, 55, 80, 50}, rtDewy.Values}
+var rtNames = []string{"商业人像", rtLooks[0], rtLooks[1], rtLooks[2], "原生质感", "高级肖像", "水润细腻", "婚纱写真", "极致精修", "自然细腻", "原生自然", "高清质感", "柔美通透", "极致细腻", "我的预设"}
+
+func rtStylePreset(base rtSettings, v [6]int, r [3]int, g int, t [8]int) rtSettings {
+	base.Values, base.Repair, base.Glow, base.Texture = v, r, g, t
+	return base
+}
+
+var rtPresets = []rtSettings{
+	rtCommercial, rtLook(1), rtLook(2), rtLook(3),
+	rtStylePreset(rtNatural, [6]int{32, 96, 20, 18, 42, 18}, [3]int{65, 46, 24}, 16, [8]int{95, 95, 92, 35, 95, 96, 95, 30}),
+	rtStylePreset(rtCommercial, [6]int{58, 88, 36, 30, 68, 32}, [3]int{90, 76, 55}, 25, [8]int{87, 78, 90, 65, 90, 95, 85, 65}),
+	rtDewy,
+	rtStylePreset(rtDewy, [6]int{73, 78, 60, 48, 72, 42}, [3]int{95, 86, 70}, 60, [8]int{80, 68, 62, 56, 65, 70, 67, 40}),
+	rtStylePreset(rtDewy, [6]int{90, 64, 68, 58, 83, 50}, [3]int{98, 96, 86}, 55, [8]int{70, 48, 50, 65, 60, 65, 54, 60}),
+	rtNatural,
+	rtStylePreset(rtNatural, [6]int{20, 95, 20, 15, 20, 10}, [3]int{30, 25, 15}, 12, [8]int{}),
+	rtStylePreset(rtNatural, [6]int{60, 80, 45, 35, 60, 30}, [3]int{90, 78, 58}, 45, [8]int{}),
+	rtStylePreset(rtNatural, [6]int{75, 60, 60, 40, 65, 38}, [3]int{95, 85, 68}, 65, [8]int{}),
+	rtStylePreset(rtNatural, [6]int{90, 40, 75, 55, 80, 50}, [3]int{100, 95, 80}, 75, [8]int{}),
+}
 
 type rtResult struct {
 	layer        *rtSheet
@@ -37,6 +53,12 @@ const (
 )
 
 type rtUI struct {
+	bodyDetail, bodyPanel, bodyRegions                                bool
+	refProfile                                                        rtProfile
+	refPanel                                                          bool
+	analyzing                                                         chan rtRefResult
+	references                                                        []rtSettings
+	refPath                                                           string
 	scope                                                             rtScope
 	mark                                                              bool
 	anchor                                                            point
@@ -58,7 +80,12 @@ type rtUI struct {
 	items                                                             []rtItem
 	index, offset, face, tab, zone, zoom, drag, seq                   int
 	deep, only, compare, show, erase, dirty, loading, running, paused bool
-	split, panX, panY, brush, soft, opacity                           int
+	panX, panY                                                        float64
+	inspect                                                           int
+	beauty                                                            bool
+	initial                                                           rtSettings
+	hand, special, texture                                            bool
+	split, brush, soft, opacity                                       int
 	last                                                              point
 	photo                                                             *rtPhoto
 	pixels, mask                                                      []byte
@@ -91,14 +118,17 @@ func openRetouch() error {
 		}
 		rtRegistered = true
 	}
-	u := &rtUI{deep: true, only: true, compare: true, split: 50, strength: 55, brush: 32, soft: 70, opacity: 35, custom: rtNatural, results: make(chan rtResult, 1), batch: make(chan error, 1)}
+	u := &rtUI{initial: rtCommercial, deep: true, only: true, compare: true, split: rtSplitScale / 2, strength: 55, brush: 32, soft: 70, opacity: 35, custom: rtNatural, results: make(chan rtResult, 1), batch: make(chan error, 1)}
 	if err := readJSON(rtJournal, &u.q); err != nil {
 		return err
 	}
 	if err := readJSON("portrait-preset.json", &u.custom); err != nil {
 		return err
 	}
-	h, err := centered(rtClass, "拾景   /   常用工具   /   AI 人像精修", 1100, 660, rtStyle)
+	if err := readJSON("portrait-styles.json", &u.references); err != nil {
+		return err
+	}
+	h, err := centered(rtClass, "拾景   /   常用工具   /   人像精修", 1100, 660, rtStyle)
 	if err != nil {
 		return err
 	}
@@ -157,6 +187,8 @@ func (u *rtUI) selectItem(i int) {
 	u.offset = i / 8 * 8
 	u.strip()
 	u.face = 0
+	u.hand = false
+	u.inspect = 0
 	u.zoom = 0
 	u.panX = 0
 	u.panY = 0
@@ -179,6 +211,9 @@ func rtClone(e rtEdit) rtEdit {
 	return e
 }
 func (u *rtUI) remember() {
+	if len(u.items) == 0 {
+		return
+	}
 	u.undo = append(u.undo, rtClone(u.items[u.index].Edit))
 	if len(u.undo) > 24 {
 		u.undo = u.undo[1:]
@@ -188,11 +223,16 @@ func (u *rtUI) remember() {
 func (u *rtUI) changed() { u.seq++; u.dirty = len(u.items) > 0; u.redraw() }
 func (u *rtUI) settings() rtSettings {
 	if len(u.items) == 0 {
-		return rtDewy
+		return u.initial
 	}
 	return u.items[u.index].Edit.settings(u.face)
 }
 func (u *rtUI) set(s rtSettings) {
+	if len(u.items) == 0 {
+		u.initial = s
+		u.redraw()
+		return
+	}
 	e := &u.items[u.index].Edit
 	if u.only {
 		if e.Faces == nil {
@@ -207,6 +247,20 @@ func (u *rtUI) set(s rtSettings) {
 }
 func (u *rtUI) tick() {
 	refresh := u.thumbs.changed()
+	select {
+	case res := <-u.analyzing:
+		u.analyzing = nil
+		refresh = true
+		if res.err != nil {
+			u.notice = res.err.Error()
+		} else {
+			u.refPath = res.path
+			u.refProfile = res.profile
+			u.applyReference(res.profile)
+			u.notice = "已分析参考图 · 仅使用皮肤统计值"
+		}
+	default:
+	}
 	select {
 	case r := <-u.results:
 		u.loading = false
@@ -270,7 +324,9 @@ func (u *rtUI) tick() {
 		p, seq, show, id, it := u.photo, u.seq, u.show || u.tab == rtMask, u.face, u.items[u.index]
 		it.Edit = rtClone(it.Edit)
 		zone := -1
-		if u.tab == 1 {
+		if u.bodyPanel && show {
+			zone = -2
+		} else if u.tab == 1 {
 			zone = u.zone
 		}
 		go func() {
@@ -384,6 +440,9 @@ func (u *rtUI) menu(names []string) int {
 }
 func (u *rtUI) action(id int) error {
 	defer u.redraw()
+	if u.analyzing != nil {
+		return fmt.Errorf("正在分析参考图，请稍候")
+	}
 	if u.adding {
 		return fmt.Errorf("请等待照片列表读取完成")
 	}
@@ -423,7 +482,159 @@ func (u *rtUI) action(id int) error {
 		return nil
 	}
 	switch {
-	case id >= 27 && id <= 29 || id == 41:
+	case id >= 123 && id <= 126 || id >= 130 && id <= 141:
+		if id == 124 || id == 125 || id == 137 {
+			u.bodyDetail = id == 137
+			u.bodyRegions = id == 125
+			return nil
+		}
+		s := u.settings()
+		a := s.bodySettings()
+		u.remember()
+		switch {
+		case id == 123:
+			a.Off = !a.Off
+		case id == 138:
+			a.Separate = !a.Separate
+		case id >= 139 && id <= 141:
+			a.Mode = id - 138
+			a.Controls = rtBodyModes[a.Mode-1]
+			a.Separate = false
+			a.Off = false
+		case id == 126:
+			a = rtBodyDefaults
+		default:
+			i := id - 130
+			if a.Regions[i] == 0 {
+				a.Regions[i] = rtBodyDefaults.Regions[i]
+			} else {
+				a.Regions[i] = 0
+			}
+		}
+		s.Body = a
+		u.set(s)
+		if a.Off {
+			u.show = false
+		}
+		return nil
+	case id == 113:
+		u.refPanel = !u.refPanel
+		return nil
+	case id == 114 || id == 115:
+		if u.loading && u.photo == nil && len(u.items) > 0 {
+			return fmt.Errorf("请等待预览完成")
+		}
+		path := u.refPath
+		if id == 114 || path == "" || u.settings().Match.Target != u.refProfile {
+			paths, err := rtPickPhotos(u.h, true)
+			if err != nil || len(paths) != 1 {
+				return err
+			}
+			path = paths[0]
+		}
+		u.beginReference(path)
+		return nil
+	case id >= 116 && id <= 120:
+		s := u.settings()
+		if s.Match.Target.Count == 0 {
+			return fmt.Errorf("请先选择参考图")
+		}
+		u.remember()
+		if id == 120 {
+			s.Match = rtMatch{}
+			u.refPath = ""
+		} else {
+			s.Match.Channels[id-116] = !s.Match.Channels[id-116]
+		}
+		u.set(s)
+		return nil
+	case id == 26 || id == 121:
+		return u.saveStyle()
+	case id >= 110 && id <= 112 || id == 25:
+		builtin := id != 25
+		next := u.custom
+		if id == 25 {
+			names := slices.Clone(rtNames)
+			for i, v := range u.references {
+				names = append(names, fmt.Sprintf("参考 %02d · %s · %d%%", i+1, rtStyleName(v), v.Match.Strength))
+			}
+			i := u.menu(names)
+			if i < 0 {
+				return nil
+			}
+			if i < len(rtPresets) {
+				builtin = true
+				next = rtPresets[i]
+			} else if i >= len(rtNames) {
+				next = u.references[i-len(rtNames)]
+			}
+			u.refPath = ""
+		} else {
+			next = rtLook(id - 109)
+			next.Match = u.settings().Match
+		}
+		if builtin {
+			next.Body = u.settings().Body
+		}
+		if len(u.items) == 0 {
+			u.initial = next
+		} else {
+			u.remember()
+			u.set(next)
+		}
+		if next.Beauty.Kind > 0 {
+			u.action(109)
+			u.refPanel = next.Match.Target.Count > 0 && id == 25
+		} else if u.beauty {
+			u.action(27)
+		}
+		return nil
+	case id >= 106 && id <= 108:
+		if u.photo == nil {
+			return fmt.Errorf("请先选择照片")
+		}
+		u.compare = false
+		u.show = false
+		u.mark = false
+		if u.inspect == id-105 {
+			u.inspect = 0
+		} else {
+			u.inspect = id - 105
+		}
+		return nil
+	case id >= 101 && id <= 104:
+		if u.photo == nil || u.face >= len(u.photo.faces) {
+			return fmt.Errorf("请先选择已识别的人脸")
+		}
+		u.mark = false
+		if id == 104 {
+			u.zoom = 0
+			u.center()
+			return nil
+		}
+		m := u.photo.faces[u.face]
+		q := m[[]int{145, 374, 151}[id-101]]
+		u.zoom = 2
+		span := math.Hypot(m[263].x-m[33].x, m[263].y-m[33].y)
+		if span < 180 {
+			u.zoom = 4
+		} else if span > 650 {
+			u.zoom = 1
+		}
+		u.panX = q.x - float64(u.photo.size.w/2)
+		u.panY = q.y - float64(u.photo.size.h/2)
+		return nil
+	case id >= 27 && id <= 29 || id == 41 || id == 100 || id == 105 || id == 109 || id == 122:
+		u.bodyPanel = id == 122
+		u.beauty = id == 109
+		u.refPanel = false
+		u.inspect = 0
+		u.texture = id == 105
+		u.special = id == 100
+		if u.special || u.texture || u.beauty || u.bodyPanel {
+			id = 27
+		}
+		u.hand = false
 		u.tab = id - 27
 		if id == 41 {
 			u.tab = rtMask
@@ -440,7 +651,11 @@ func (u *rtUI) action(id int) error {
 		u.changed()
 		return nil
 
+	case id == 49:
+		u.hand = !u.hand
+		u.mark = false
 	case id == 38 || id == 39:
+		u.hand = false
 		if u.tab == rtMask {
 			u.erase = id == 39
 		} else {
@@ -470,6 +685,8 @@ func (u *rtUI) action(id int) error {
 		}
 		return nil
 	case id == 48:
+		u.inspect = 0
+		u.hand = false
 		if u.photo == nil {
 			return fmt.Errorf("请先选择照片")
 		}
@@ -505,9 +722,9 @@ func (u *rtUI) action(id int) error {
 		u.notice = "正在读取照片列表"
 		u.loading = true
 		u.adding = true
-		deep, dest, seq := u.deep, u.dest, u.seq
+		deep, dest, seq, initial := u.deep, u.dest, u.seq, u.initial
 		go func() {
-			items, e := rtCollect(paths, deep, dest, rtDewy)
+			items, e := rtCollect(paths, deep, dest, initial)
 			if items == nil {
 				items = []rtItem{}
 			}
@@ -560,12 +777,19 @@ func (u *rtUI) action(id int) error {
 		}
 	case id == 13:
 		u.remember()
-		*e = rtEdit{Base: rtDewy, Options: e.Options, Regions: e.Regions}
+		*e = rtEdit{Base: rtCommercial, Options: e.Options, Regions: e.Regions}
 		u.changed()
 	case id >= 14 && id <= 17:
+		if id == 14 {
+			u.hand = false
+		}
 		u.zoom = []int{0, 1, 2, 4}[id-14]
 		u.center()
 	case id == 18:
+		u.inspect = 0
+		if !u.compare {
+			u.split = rtSplitScale / 2
+		}
 		if u.tab == rtMask {
 			u.tab = rtLocal
 			u.compare = true
@@ -574,7 +798,8 @@ func (u *rtUI) action(id int) error {
 			u.compare = !u.compare
 		}
 		u.show = false
-	case id == 19:
+	case id == 19 || id == 127:
+		u.inspect = 0
 		if u.tab == rtLocal {
 			u.tab = rtMask
 			u.show = true
@@ -611,25 +836,7 @@ func (u *rtUI) action(id int) error {
 		}
 	case id == 24:
 		u.only = !u.only
-	case id == 25:
-		if i := u.menu(rtNames); i >= 0 {
-			u.remember()
-			s = rtNatural
-			if i == len(rtPresets) {
-				s = u.custom
-			} else if i == len(rtPresets)-1 {
-				s = rtDewy
-			} else {
-				s.Values = rtPresets[i]
-				s.Repair = rtRepairPresets[i]
-				s.Glow = rtGlowPresets[i]
-			}
-			u.set(s)
-		}
-	case id == 26:
-		u.custom = s
-		u.notice = "已保存到「我的预设」"
-		return atomicJSON(dataPath("portrait-preset.json"), s)
+
 	case id == 30:
 		u.remember()
 		s.Protect = !s.Protect
@@ -641,16 +848,7 @@ func (u *rtUI) action(id int) error {
 		if !albumConfirm(u.h, fmt.Sprintf("将当前参数应用到勾选的 %d 张照片中的全部人脸？会重置逐人参数，保留各自的手绘蒙版。", u.selected())) {
 			return nil
 		}
-		for i := range u.items {
-			if u.items[i].Selected {
-				u.items[i].Edit.Options = e.Options
-				u.items[i].Edit.Base = s
-				u.items[i].Edit.Faces = nil
-			}
-		}
-		u.undo = nil
-		u.redo = nil
-		u.changed()
+		u.applySelected(s, e.Options)
 		u.notice = "已批量应用参数"
 	case id >= 32 && id < 38:
 		u.zone = id - 32
@@ -684,14 +882,14 @@ func (u *rtUI) center() {
 	u.panY = 0
 	if u.photo != nil && u.face < len(u.photo.faces) {
 		p := u.photo.faces[u.face][1]
-		u.panX = int(p.x) - u.photo.size.w/2
-		u.panY = int(p.y) - u.photo.size.h/2
+		u.panX = p.x - float64(u.photo.size.w/2)
+		u.panY = p.y - float64(u.photo.size.h/2)
 	}
 }
 func (u *rtUI) commitNumber() {
 	id := u.number
 	u.number = 0
-	if u.digits == "" || len(u.items) == 0 {
+	if u.digits == "" || len(u.items) == 0 && !u.beauty && !u.bodyPanel {
 		return
 	}
 	v := 0
@@ -710,14 +908,14 @@ func (u *rtUI) move(p point) {
 	defer u.redraw()
 	switch {
 	case u.drag >= 50 && u.drag < 60:
-		if len(u.items) == 0 {
+		if len(u.items) == 0 && !u.beauty && !u.bodyPanel {
 			return
 		}
 		r := u.hit[u.drag]
 		value := min(100, max(0, int((p.X-r.Left)*100/max(1, r.Right-r.Left))))
 		u.parameter(u.drag-50, value)
 	case u.drag == 80:
-		u.split = max(0, min(100, int((p.X-u.view.Left)*100/max(1, u.view.Right-u.view.Left))))
+		u.dragSplit(p.X)
 	default:
 		u.canvasMove(p)
 	}
@@ -727,7 +925,44 @@ func (u *rtUI) parameter(i, value int) {
 	s := u.settings()
 	switch u.tab {
 	case 0:
-		if i == 9 {
+		if u.bodyPanel {
+			a := s.bodySettings()
+			if u.bodyRegions && i < len(a.Regions) {
+				a.Regions[i] = value
+			} else if !u.bodyRegions && i < len(a.Controls) {
+				if u.bodyDetail {
+					i += 5
+				}
+				if i < len(a.Controls) {
+					a.Controls[i] = value
+					a.Mode = 4
+				}
+			}
+			s.Body = a
+		} else if u.beauty {
+			if u.refPanel {
+				if i == 0 && s.Match.Target.Count > 0 {
+					s.Match.Strength = value
+					u.set(s)
+				}
+				return
+			}
+			if i >= len(s.Beauty.Knobs) || s.Beauty.Kind == 0 {
+				return
+			}
+			s.Beauty.Knobs[i] = value
+		} else if u.texture {
+			if i >= len(s.Texture) {
+				return
+			}
+			s.Texture[i] = value
+		} else if u.special {
+			if i == 8 {
+				s.Values[1] = value
+			} else if i < len(s.Detail) {
+				s.Detail[i] = value
+			}
+		} else if i == 9 {
 			s.Glow = value
 		} else if i < 6 {
 			s.Values[i] = value
@@ -767,10 +1002,10 @@ func (u *rtUI) parameter(i, value int) {
 func (u *rtUI) canvasMove(p point) {
 	switch {
 
-	case u.drag == 81 && u.zoom > 0:
+	case u.drag == 81 && u.zoom > 0 && u.factor > 0:
 		dx, dy := int(p.X-u.last.X), int(p.Y-u.last.Y)
-		u.panX -= dx / u.zoom
-		u.panY -= dy / u.zoom
+		u.panX -= float64(dx) / u.factor
+		u.panY -= float64(dy) / u.factor
 	case u.drag == 82 && u.photo != nil && u.layer != nil && u.view.contains(p) && u.canvas().contains(p):
 		e := &u.items[u.index].Edit
 		if !u.view.contains(u.last) || !u.canvas().contains(u.last) {
@@ -818,10 +1053,53 @@ func (u *rtUI) canvasMove(p point) {
 	}
 	u.last = p
 }
+func (u *rtUI) leftTool(p point) int {
+	if u.mark {
+		return 83
+	}
+	if u.compare && math.Abs(float64(p.X-u.splitX())) <= 12 {
+		return 80
+	}
+	if u.zoom > 0 && (u.compare || u.tab < rtLocal || u.hand) {
+		return 81
+	}
+	if u.tab >= rtLocal {
+		return 82
+	}
+	if u.compare {
+		return 80
+	}
+	return 81
+}
+
+func (u *rtUI) toolCursor(tool int) bool {
+	var id uintptr
+	switch {
+	case tool == 80:
+		id = 32644 // IDC_SIZEWE
+	case tool == 81 && u.zoom > 0:
+		id = 32649 // IDC_HAND
+	default:
+		return false
+	}
+	cur, _, _ := user.NewProc("LoadCursorW").Call(0, id)
+	user.NewProc("SetCursor").Call(cur)
+	return true
+}
+
 func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := rtWindow; u != nil && u.h == h {
 		p := point{int32(int16(l)), int32(int16(l >> 16))}
 		switch msg {
+		case 0x20: // WM_SETCURSOR
+			if uint16(l) == 1 && u.photo != nil && !u.running && !u.paused {
+				if pos, ok := cursorPoint(); ok {
+					user.NewProc("ScreenToClient").Call(h, uintptr(unsafe.Pointer(&pos)))
+					if u.canvas().contains(pos) && u.view.contains(pos) && u.toolCursor(u.leftTool(pos)) {
+						return 1
+					}
+				}
+			}
 		case 0x24:
 			if l != 0 {
 				r := rect{Right: 1100, Bottom: 660}
@@ -859,7 +1137,7 @@ func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			if u.number != 0 {
 				u.commitNumber()
 			}
-			if id >= 90 && id <= 99 && !u.running && !u.paused && len(u.items) > 0 {
+			if id >= 90 && id <= 99 && !u.running && !u.paused && (len(u.items) > 0 || u.beauty || u.bodyPanel) {
 				u.number = id
 				u.digits = ""
 				user.NewProc("SetFocus").Call(h)
@@ -867,7 +1145,7 @@ func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				return 0
 			}
 			if id >= 50 && id < 60 || id == 0 && u.canvas().contains(p) && u.photo != nil && u.view.contains(p) {
-				if u.running || u.paused || len(u.items) == 0 {
+				if u.analyzing != nil || u.running || u.paused || (len(u.items) == 0 && !u.beauty && !u.bodyPanel) {
 					if u.running || u.paused {
 						u.notice = "当前批次参数已锁定，完成或清空任务后可编辑"
 						u.redraw()
@@ -877,11 +1155,9 @@ func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				if id == 0 {
 					id = 81
 					if msg == 0x201 {
-						if u.tab >= rtLocal && (!u.compare || math.Abs(float64(p.X-u.view.Left-(u.view.Right-u.view.Left)*int32(u.split)/100)) > 12) {
+						id = u.leftTool(p)
+						if id == 82 {
 							u.compare = false
-							id = 82
-						} else if u.compare {
-							id = 80
 						}
 					}
 				}
@@ -921,6 +1197,7 @@ func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 					u.remember()
 				}
 				u.drag = id
+				u.toolCursor(id)
 				u.last = p
 				user.NewProc("SetCapture").Call(h)
 				u.move(p)
@@ -940,6 +1217,9 @@ func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 0
 		case 0x202, 0x205, 0x215:
+			if (u.drag == 81 || u.drag == 80) && msg != 0x215 && p != u.last {
+				u.move(p)
+			}
 			if u.drag == 83 && msg == 0x202 {
 				u.finishMark(p)
 			}
@@ -996,7 +1276,7 @@ func rtProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				u.redraw()
 				return 0
 			}
-			if !u.running && !u.paused && !u.adding {
+			if !u.running && !u.paused && !u.adding && u.analyzing == nil {
 				if w == 37 {
 					u.selectItem(u.index - 1)
 				} else if w == 39 {
@@ -1071,8 +1351,8 @@ func (u *rtUI) options() error {
 	if len(u.items) > 0 {
 		o = u.items[u.index].Edit.Options
 	}
-	names := []string{"高清 · 自动分块", "快速 · 单次检测", "极致 · 分块检测与逐脸分割", "精细皮肤分割", "保护发丝", "耳朵", "颈部", "全身皮肤", "清除手动框选", "应用识别设置到勾选照片"}
-	for i, v := range []bool{o.Quality == 0, o.Quality == 1, o.Quality == 2, !o.NoSkin, !o.NoHair, o.Ears, o.Neck, o.Body} {
+	names := []string{"高清 · 自动分块", "快速 · 单次检测", "极致 · 分块检测与逐脸分割", "精细皮肤分割", "保护发丝", "全身协调 · 区域设置", "显示身体蒙版", "无脸时单独处理身体皮肤", "清除手动框选", "应用识别设置到勾选照片"}
+	for i, v := range []bool{o.Quality == 0, o.Quality == 1, o.Quality == 2, !o.NoSkin, !o.NoHair, false, false, o.Body} {
 		names[i] = rtCheck(v) + names[i]
 	}
 	switch i := u.menu(names); i {
@@ -1082,12 +1362,15 @@ func (u *rtUI) options() error {
 		o.NoSkin = !o.NoSkin
 	case 4:
 		o.NoHair = !o.NoHair
-	case 5:
-		o.Ears = !o.Ears
-		o.NoSkin = false
-	case 6:
-		o.Neck = !o.Neck
-		o.NoSkin = false
+	case 5, 6:
+		if err := u.action(122); err != nil {
+			return err
+		}
+		u.bodyDetail = false
+		u.bodyRegions = i == 5
+		u.show = i == 6
+		u.changed()
+		return nil
 	case 7:
 		o.Body = !o.Body
 		o.NoSkin = false

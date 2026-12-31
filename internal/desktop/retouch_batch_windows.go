@@ -30,12 +30,17 @@ type rtQueue struct {
 	Digest string
 }
 
-func (q *rtQueue) save() error { return atomicJSON(dataPath(rtJournal), q) }
-func rtPick(h uintptr) ([]string, error) {
+func (q *rtQueue) save() error           { return atomicJSON(dataPath(rtJournal), q) }
+func rtPick(h uintptr) ([]string, error) { return rtPickPhotos(h, false) }
+func rtPickPhotos(h uintptr, reference bool) ([]string, error) {
 	buf := make([]uint16, 1024*1024)
 	filter := utf16.Encode([]rune("照片\x00*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff\x00\x00"))
 	d := localFileDialog{owner: h, filter: &filter[0], index: 1, file: &buf[0], maxFile: uint32(len(buf)), title: wide("添加照片 · 可按 Ctrl 或 Shift 多选"), flags: 0x02881a0c}
 	d.size = uint32(unsafe.Sizeof(d))
+	if reference {
+		d.title = wide("选择一张参考人像 · 仅提取皮肤统计值")
+		d.flags &^= 0x200
+	}
 	dll := syscall.NewLazyDLL("comdlg32.dll")
 	ok, _, _ := dll.NewProc("GetOpenFileNameW").Call(uintptr(unsafe.Pointer(&d)))
 	if ok == 0 {

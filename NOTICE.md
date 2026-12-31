@@ -1,5 +1,7 @@
 # 拾景 11.1.0 第三方组件和模型
 
+Portrait retouching includes three unmodified MediaPipe ONNX models from OpenCV Zoo under Apache License 2.0 (reproduced below). The [pose model](https://github.com/opencv/opencv_zoo/tree/main/models/pose_estimation_mediapipe) (2023mar), [palm detector](https://github.com/opencv/opencv_zoo/tree/main/models/palm_detection_mediapipe) (2023feb) and [hand landmark model](https://github.com/opencv/opencv_zoo/tree/main/models/handpose_estimation_mediapipe) (2023feb) are stored as internal/art/pose.bin, palm.bin and hand.bin respectively.
+
 The optional local People feature uses the unmodified quantized [SFace model from OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), face_recognition_sface_2021dec_int8.onnx, stored as internal/art/sface.bin. The project’s [Apache 2.0 license](https://github.com/opencv/opencv_zoo/blob/main/models/face_recognition_sface/LICENSE) is reproduced below. SHA-256 2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a. Detection uses the existing YuNet model. Feature matching requires separate local consent.
 
 internal/art/style.bin 由 tools/models/style_prompts.py 使用 [Xenova CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) 文本编码器和公开提示词生成，使用 OpenAI CLIP 的 MIT 许可。文件仅含类别、标签和量化文本向量。SHA-256 为 72e9f9a38ed69248aa0de1ddfddc8423caefabb376359bc8640f2b0f5420d84b。

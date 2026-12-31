@@ -30,3 +30,12 @@ var SubjectYuNet []byte
 
 //go:embed welcome/*.jpg
 var WelcomeArt embed.FS
+
+//go:embed pose.bin
+var Bodypose []byte
+
+//go:embed palm.bin
+var Bodypalm []byte
+
+//go:embed hand.bin
+var Bodyhand []byte

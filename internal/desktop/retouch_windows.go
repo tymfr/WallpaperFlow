@@ -5,9 +5,16 @@ import (
 	"math"
 	"runtime"
 	"slices"
+	"sync"
+	"sync/atomic"
 )
 
 type rtSettings struct {
+	Body    rtBodySettings
+	Match   rtMatch
+	Beauty  rtBeauty
+	Texture [8]int
+	Detail  [8]int // circles, bags, lines, lift, strands, gaps, blending, eye smoothing
 	Values  [6]int
 	Zone    [6]int
 	Feather int
@@ -16,8 +23,8 @@ type rtSettings struct {
 	Repair  [3]int // dark spots, freckles and coarse texture
 }
 
-var rtNatural = rtSettings{[6]int{45, 85, 40, 30, 55, 25}, [6]int{70, 30, 85, 40, 55, 65}, 70, false, 40, [3]int{85, 70, 50}}
-var rtDewy = rtSettings{Values: [6]int{78, 74, 64, 50, 76, 42}, Zone: rtNatural.Zone, Feather: 75, Glow: 72, Repair: [3]int{96, 90, 76}}
+var rtNatural = rtSettings{rtBodySettings{}, rtMatch{}, rtBeauty{}, [8]int{}, [8]int{50, 45, 45, 18, 95, 70, 65, 55}, [6]int{45, 85, 40, 30, 55, 25}, [6]int{70, 30, 85, 40, 55, 65}, 70, false, 40, [3]int{85, 70, 50}}
+var rtDewy = rtSettings{Texture: [8]int{75, 55, 55, 48, 65, 63, 60, 42}, Detail: [8]int{65, 55, 60, 24, 95, 80, 75, 70}, Values: [6]int{78, 74, 64, 50, 76, 42}, Zone: rtNatural.Zone, Feather: 75, Glow: 72, Repair: [3]int{96, 90, 76}}
 
 type rtStroke struct {
 	X, Y, R, Soft float64
@@ -44,15 +51,17 @@ func (e rtEdit) settings(i int) rtSettings {
 type rtXY struct{ x, y float64 }
 type rtMesh [478]rtXY
 type rtPhoto struct {
-	opts    rtOptions
-	seg     *rtSeg
-	detail  []*rtSeg
-	gpu     bool
-	warning string
-	size    renderSize
-	src     []byte
-	faces   []rtMesh
-	missed  int
+	bodyInfo atomic.Pointer[rtBodyMap]
+	bodies   func() rtBodyMap
+	opts     rtOptions
+	seg      *rtSeg
+	detail   []*rtSeg
+	gpu      bool
+	warning  string
+	size     renderSize
+	src      []byte
+	faces    []rtMesh
+	missed   int
 }
 
 func rtLoad(path string, e rtEdit) (*rtPhoto, error) {
@@ -105,6 +114,9 @@ func rtLoad(path string, e rtEdit) (*rtPhoto, error) {
 	}
 	p.missed = len(boxes) - len(p.faces)
 	p.src, err = b.pixels(nil)
+	if err == nil && p.seg != nil && len(p.faces) > 0 {
+		p.bodies = sync.OnceValue(p.bodyMap)
+	}
 	return p, err
 }
 func rtClip(x float64) float64 { return min(1, max(0, x)) }
@@ -148,8 +160,8 @@ func rtBlur(src []float32, w, h, r int) []float32 {
 
 var rtOutline = []int{10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109}
 var rtExclude = [][]int{
-	{70, 63, 105, 66, 107, 55, 133, 153, 145, 144, 33, 46},
-	{336, 296, 334, 293, 300, 276, 263, 373, 374, 380, 362, 285},
+	{70, 63, 105, 66, 107, 55, 133, 155, 154, 153, 145, 144, 163, 7, 33, 46},
+	{336, 296, 334, 293, 300, 276, 263, 249, 390, 373, 374, 380, 381, 382, 362, 285},
 	{61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146},
 	{98, 97, 2, 326, 327, 294, 278, 4, 48, 64},
 }
@@ -214,8 +226,12 @@ func (p *rtPhoto) renderLayers(e rtEdit, show bool, focus int, cache **rtSheet, 
 	if len(region) > 0 {
 		zone = region[0]
 	}
+	var coverage []byte
+	if p.bodies != nil {
+		coverage = make([]byte, len(dst)/4)
+	}
 	for i, m := range p.faces {
-		p.face(dst, overlay, m, e, i, focus, zone, false)
+		p.face(dst, overlay, m, e, i, focus, zone, false, coverage)
 	}
 	for id := range p.faces {
 		if !slices.ContainsFunc(e.Local, func(pass rtPass) bool { return !pass.Free && pass.Face == id }) && !slices.ContainsFunc(e.Strokes, func(d rtStroke) bool { return d.Face == id }) {
@@ -248,7 +264,18 @@ func (p *rtPhoto) renderLayers(e rtEdit, show bool, focus int, cache **rtSheet, 
 			}
 		}
 	}
-	p.extraSkin(dst, overlay, e)
+	if zone == -2 {
+		clear(overlay)
+	}
+	if p.bodies != nil {
+		p.coordinateSkin(dst, overlay, coverage, e, focus, zone)
+	} else if len(p.faces) == 0 && p.opts.Body {
+		p.extraSkin(dst, overlay, e)
+	}
+	brushOverlay := overlay
+	if zone == -2 {
+		brushOverlay = nil
+	}
 	sheet := &rtSheet{}
 	for _, seq := range [][]rtPass{e.Manual, e.Local} {
 		for _, pass := range seq {
@@ -257,7 +284,7 @@ func (p *rtPhoto) renderLayers(e rtEdit, show bool, focus int, cache **rtSheet, 
 			}
 			sheet.begin()
 			for _, dab := range pass.Dabs {
-				sheet.dab(p, pass, dab, dst, overlay, false)
+				sheet.dab(p, pass, dab, dst, brushOverlay, false)
 			}
 		}
 	}
@@ -266,9 +293,23 @@ func (p *rtPhoto) renderLayers(e rtEdit, show bool, focus int, cache **rtSheet, 
 	}
 	return dst, overlay
 }
-func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone int, full bool) {
+func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone int, full bool, coverage ...[]byte) {
 	s := e.settings(id)
 	v := s.Values
+	beauty := s.Beauty.Kind > 0 && !full
+	var match rtAdjust
+	mix := 1.0
+	if beauty {
+		if s.Match.Target.Count > 0 {
+			match = s.Match.adapt(p.profile(m), &s.Beauty)
+		}
+		mix = rtClip(float64(s.Beauty.Knobs[0]) * .01)
+		if mix == 0 {
+			return
+		}
+	} else {
+		s.Beauty = rtBeauty{}
+	}
 	l, t, w, h, scale := p.brushBounds(&m)
 	if w < 4 || h < 4 {
 		return
@@ -291,6 +332,11 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 		region = rtBlur(region, w, h, max(1, int(scale*.036)))
 	}
 	lum := make([]float32, n)
+	lids := rtLids(&m, w, h)
+	skin := make([]float32, n)
+	top, chin := m[10], m[152]
+	ax, ay := chin.x-top.x, chin.y-top.y
+	axis := max(1, ax*ax+ay*ay)
 	// Estimate chroma from both cheeks and forehead to accommodate skin tone and lighting.
 	var cr, cb float64
 	for _, k := range []int{205, 425, 151, 116, 345} {
@@ -309,6 +355,7 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 			chroma := math.Abs(red-g-cr) + math.Abs(blue-g-cb)
 			mask[i] *= float32(rtClip((float64(soft[i]) - .57) * 2.4))
 			soft[i] = zones[i] * float32(rtClip((74-chroma)/48)*rtClip((float64(lum[i])-12)/36))
+			skin[i] = mask[i]
 			if p.seg != nil && !full {
 				face, _, hair := p.seg.sample(l+x, t+y, a)
 				if id < len(p.detail) && p.detail[id] != nil {
@@ -319,17 +366,48 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 				probability := rtClip((face - .08) / .72)
 				if !p.opts.NoHair {
 					probability *= rtClip(1 - hair*1.6)
+					depth := ((float64(x)-top.x)*ax + (float64(y)-top.y)*ay) / axis
+					if depth < .36 && hair > .01 {
+						// Recover skin-coloured gaps in a mixed model pixel, never opaque hair.
+						confidence := rtClip((46-chroma)/30) * rtClip((float64(lum[i])-55)/60)
+						gap := confidence * rtClip((.36-depth)*14) * rtClip((.95-hair)*3) * rtClip(face*10) * float64(s.Detail[5]) * .01
+						probability += gap * (1 - probability) * rtClip(hair*(2+float64(s.Detail[6])*.04))
+					}
+				}
+				if beauty && !p.opts.NoHair {
+					probability *= rtClip((.80 - hair) * 6)
 				}
 				mask[i] *= float32(probability)
+				skin[i] = mask[i]
 				soft[i] = .3*soft[i] + .7*zones[i]
 			}
+		}
+	}
+	if !full && p.seg != nil {
+		p.refineOutline(mask, m, l, t, w, h, scale)
+		rtGuard(mask, w, h, m)
+		copy(skin, mask)
+	}
+	if !p.opts.NoHair && !full && s.Detail[4] > 0 {
+		rtFringe(&m, w, h, scale, lum, mask, skin, s)
+	}
+	if beauty {
+		rtBeautyEdges(mask, skin, lum, w, h, scale)
+	}
+	for i, eye := range lids {
+		if beauty {
+			mask[i] *= float32(mix)
+		}
+		if eye > 0 && zones[i] > 0 {
+			soft[i] *= 1 + eye*float32(s.Detail[7])*.018
+			soft[i] = min(1, soft[i])
 		}
 	}
 	var repairMask []float32
 	if !s.Protect && (s.Repair[0] > 0 || s.Repair[1] > 0) {
 		repairMask = make([]float32, n)
 		for i := range repairMask {
-			repairMask[i] = mask[i] * zones[i]
+			repairMask[i] = mask[i] * zones[i] * (1 - .85*lids[i])
 		}
 	}
 	if full {
@@ -352,9 +430,21 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 			}
 		}
 	}
-	fine := rtBlur(lum, w, h, max(1, int(scale*.003)))
-	mid := rtBlur(fine, w, h, max(2, int(scale*.012)))
-	low := rtBlur(mid, w, h, max(3, int(scale*.032)))
+	var micro []float32
+	if beauty && scale >= 500 {
+		micro = rtSkinMean(lum, skin, w, h, max(1, int(scale*.0013)))
+	}
+	fine := rtSkinMean(lum, skin, w, h, max(1, int(scale*.003)))
+	mid := rtSkinMean(fine, skin, w, h, max(2, int(scale*.012)))
+	low := rtSkinMean(mid, skin, w, h, max(3, int(scale*.032)))
+	var energy []float32
+	if s.Texture[rtAdaptive] > 0 {
+		energy = rtRoughness(fine, mid, skin, w, h, max(2, int(scale*.013)))
+	}
+	var tone []float32
+	if s.Detail[0] > 0 || beauty {
+		tone = rtSkinMean(low, skin, w, h, max(4, int(scale*.085)))
+	}
 	// Reconstruct by adjusting mid-band unevenness and low-frequency shadows.
 	// Fine residual remains intact at 100% retention.
 	for i := range mask {
@@ -375,6 +465,9 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 		if full && !s.Protect {
 			weight = 1
 		}
+		if len(coverage) > 0 && coverage[0] != nil {
+			coverage[0][j/4] = max(coverage[0][j/4], rtByte(weight*255))
+		}
 		if overlay != nil && focus == id {
 			a := weight
 			if region != nil {
@@ -382,26 +475,40 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 			}
 			overlay[j/4] = max(overlay[j/4], rtByte(a*255))
 		}
-		spot := rtClip((-uneven-3)/10) * float64(v[4]) * .01
-		wrinkle := rtClip(-detail/9) * float64(v[5]) * .01
-		shift := -weight * (float64(v[0])*.01*(uneven+detail*(1-float64(v[1])*.01)) + shadow*float64(v[3])*.008 + spot*uneven*.52 + wrinkle*detail*.42)
-		// Bring larger texture toward local tone without attenuating pore detail.
-		if s.Repair[2] > 0 {
-			strength := float64(s.Repair[2]) * .01
-			correction := (uneven*.55 + shadow*.72) * weight * strength
-			shift -= correction
-			// Keep the correction within local tonal bounds.
-			limit := math.Abs(uneven) + math.Abs(shadow) + math.Abs(detail)*.5
-			shift = max(-limit, min(limit, shift))
+		sample := rtTextureSample{light: float64(low[i])}
+		if repairMask != nil {
+			sample.repaired = float64(repairMask[i])
+		}
+		if energy != nil {
+			sample.energy = float64(energy[i])
+		}
+		shift := sample.bands(detail, uneven, shadow, float64(lids[i]), weight, &s)
+		if micro != nil && sample.repaired == 0 {
+			// Split the pore band from the finest grain. Smooth the pore band only
+			// in coherent skin; avoid haloing high-contrast boundaries.
+			pore := float64(micro[i] - fine[i])
+			grain := float64(lum[i] - micro[i])
+			k := s.Beauty.Knobs
+			power := float64(k[1]) * .01 * rtClip((18-math.Abs(pore))/12)
+			if s.Beauty.Kind == 2 {
+				power *= 1.3
+			}
+			shift += weight * power * (-pore*.20 + grain*.16*float64(k[7])*.01)
+		}
+		if tone != nil && lids[i] > 0 {
+			shift += weight * float64(lids[i]) * float64(s.Detail[0]) * .01 * min(18, max(0, float64(tone[i]-low[i])))
 		}
 		peak := float64(max(dst[j], dst[j+1], dst[j+2]))
-		shift += rtGlow(float64(low[i]), peak, weight, s.Glow)
+		shift += rtSheen(float64(low[i]), peak, shadow, weight, &s)
 		for c := range 3 {
 			dst[j+c] = rtByte(float64(dst[j+c]) + shift)
 		}
+		if beauty {
+			s.Beauty.grade(dst[j:j+3], float64(low[i]), float64(tone[i]), weight, match)
+		}
 		mask[i] = float32(weight)
 	}
-	if v[2] == 0 {
+	if v[2] == 0 && s.Detail[0] == 0 {
 		return
 	}
 	for _, c := range []int{0, 2} {
@@ -412,11 +519,13 @@ func (p *rtPhoto) face(dst, overlay []byte, m rtMesh, e rtEdit, id, focus, zone 
 				fine[i] = float32(dst[j+c]) - (.299*float32(dst[j+2]) + .587*float32(dst[j+1]) + .114*float32(dst[j]))
 			}
 		}
-		avg := rtBlur(fine, w, h, max(2, int(scale*.018)))
+		avg := rtSkinMean(fine, skin, w, h, max(2, int(scale*.018)))
 		for i, k := range mask {
 			if k > 0 {
 				j := 4 * ((t+i/w)*p.size.w + l + i%w)
-				delta := float64(k) * float64(v[2]) * .01 * float64(avg[i]-fine[i])
+				diff := float64(avg[i] - fine[i])
+				natural := 1 - float64(s.Texture[rtColor])*.009*rtClip((14-math.Abs(diff))/11)
+				delta := float64(k) * min(1, natural*float64(v[2])*.01+float64(lids[i])*float64(s.Detail[0])*.007) * diff
 				dst[j+c] = rtByte(float64(dst[j+c]) + delta)
 				dst[j+1] = rtByte(float64(dst[j+1]) - delta*[]float64{.194, 0, .509}[c])
 			}

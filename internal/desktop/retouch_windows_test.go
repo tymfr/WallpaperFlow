@@ -15,6 +15,24 @@ import (
 	"time"
 )
 
+func TestRetouchZoomSplit(t *testing.T) {
+	u := rtUI{width: 1100, height: 660}
+	for _, v := range []rect{{12, 92, 3012, 900}, {-2238, -100, 762, 600}, {200, 92, 574, 485}} {
+		u.view = v
+		l, r := max(v.Left, int32(12)), min(v.Right, int32(762))
+		u.split = rtSplitScale / 2
+		if u.splitX() != (l+r)/2 {
+			t.Fatal("off center", v, u.splitX())
+		}
+		for _, x := range []int32{l - 50, l + 37, r - 37, r + 50} {
+			u.dragSplit(x)
+			if u.splitX() != min(r-1, max(l, x)) {
+				t.Fatal("drag", v, x, u.splitX())
+			}
+		}
+	}
+}
+
 func TestRetouchTexture(t *testing.T) {
 	const w = 400
 	p := rtPhoto{src: make([]byte, w*w*4), size: renderSize{w, w}}
@@ -204,7 +222,7 @@ func TestRetouchPortrait(t *testing.T) {
 			send(rtWindow.h, 0x10, 0, 0)
 		}
 	}()
-	u.items, err = rtCollect([]string{dir}, false, "", rtDewy)
+	u.items, err = rtCollect([]string{dir}, false, "", rtCommercial)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,6 +247,116 @@ func TestRetouchPortrait(t *testing.T) {
 	if bytes.Equal(u.pixels, u.photo.src) {
 		t.Fatal("no change")
 	}
+	u.action(105)
+	u.action(15)
+	waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+	clean := bytes.Clone(u.pixels)
+	for id := 106; id <= 108; id++ {
+		if err := u.action(id); err != nil {
+			t.Fatal(err)
+		}
+		user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
+		if u.inspect != id-105 || !u.texture || u.hit[id].Left == 0 || !bytes.Equal(clean, u.pixels) {
+			t.Fatal("inspection changed preview", id)
+		}
+	}
+	if u.settings() != rtCommercial {
+		t.Fatal("default preset")
+	}
+	u.action(108)
+	u.parameter(rtAdaptive, 0)
+	waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+	if u.inspect != 0 || bytes.Equal(clean, u.pixels) {
+		t.Fatal("adaptive control")
+	}
+	u.parameter(rtAdaptive, 90)
+	waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+	if !bytes.Equal(clean, u.pixels) {
+		t.Fatal("non-deterministic texture")
+	}
+	var before, after float64
+	for y := max(1, sy-20); y < min(u.photo.size.h-1, sy+20); y++ {
+		for x := max(1, sx-20); x < min(u.photo.size.w-1, sx+20); x++ {
+			k := 4 * (y*u.photo.size.w + x)
+			before += math.Abs(rtResidual(u.photo.src, k, 4*u.photo.size.w))
+			after += math.Abs(rtResidual(clean, k, 4*u.photo.size.w))
+		}
+	}
+	if before > 0 {
+		t.Logf("cheek high frequency ratio %.3f", after/before)
+		if after < .8*before {
+			t.Fatal("lost cheek texture")
+		}
+	}
+	u.action(109)
+	for id := 110; id <= 112; id++ {
+		if err := u.action(id); err != nil {
+			t.Fatal(err)
+		}
+		user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
+		if !u.beauty || u.settings() != rtLook(id-109) || u.hit[id].Right == 0 || u.hit[57].Right == 0 {
+			t.Fatal("style panel", id)
+		}
+	}
+	u.action(110)
+	u.parameter(0, 0)
+	waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+	if !bytes.Equal(u.pixels, u.photo.src) {
+		t.Fatal("zero strength not original")
+	}
+	u.parameter(0, 88)
+	waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+	if bytes.Equal(u.pixels, clean) || bytes.Equal(u.pixels, u.photo.src) {
+		t.Fatal("cream style not applied")
+	}
+	if path := os.Getenv("WF_BEAUTY_REF"); path != "" {
+		beforeMatch := bytes.Clone(u.pixels)
+		u.action(113)
+		u.beginReference(path)
+		waitPhotoLibrary(t, func() bool { u.tick(); return u.analyzing == nil && !u.loading && !u.dirty })
+		user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
+		if u.settings().Match.Target.Count == 0 || u.hit[116].Right == 0 || bytes.Equal(beforeMatch, u.pixels) {
+			t.Fatal("reference", u.notice)
+		}
+		u.parameter(0, 0)
+		waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+		if !bytes.Equal(beforeMatch, u.pixels) {
+			t.Fatal("zero match")
+		}
+		u.parameter(0, 85)
+		waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+		if err := u.action(121); err != nil {
+			t.Fatal(err)
+		}
+		var saved []rtSettings
+		if err := readJSON("portrait-styles.json", &saved); err != nil || len(saved) != 1 || saved[0] != u.settings() {
+			t.Fatal("save reference", err)
+		}
+		repeat, _ := u.photo.render(rtEdit{Base: saved[0]}, false, 0)
+		if !bytes.Equal(repeat, u.pixels) {
+			t.Fatal("preset replay")
+		}
+	}
+	u.action(100)
+	user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
+	if !u.special || u.hit[102].Right == 0 || u.hit[58].Right == 0 {
+		t.Fatal("special panel")
+	}
+	for i := 101; i <= 104; i++ {
+		if err := u.action(i); err != nil || (u.zoom == 0) != (i == 104) {
+			t.Fatal("focus", i, err)
+		}
+	}
+	original := bytes.Clone(u.pixels)
+	u.parameter(3, 97)
+	waitPhotoLibrary(t, func() bool { u.tick(); return !u.loading && !u.dirty })
+	if u.settings().Detail[3] != 97 || bytes.Equal(original, u.pixels) {
+		t.Fatal("eye preview unchanged")
+	}
+	preview, _ := u.photo.render(u.items[0].Edit, false, 0)
+	if !bytes.Equal(preview, u.pixels) {
+		t.Fatal("preview mismatch")
+	}
 	u.action(29)
 	u.action(39)
 	if u.show {
@@ -239,6 +367,40 @@ func TestRetouchPortrait(t *testing.T) {
 	if u.factor <= 0 || u.show {
 		t.Fatal("brush view")
 	}
+	for _, id := range []int{16, 17} {
+		u.action(id)
+		u.panX = float64(u.photo.size.w / 2)
+		u.action(18)
+		user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
+		c := u.canvas()
+		mid := (c.Left + c.Right) / 2
+		pos := uintptr(mid) | uintptr((c.Top+c.Bottom)/2)<<16
+		send(u.h, 0x201, 1, pos)
+		if u.drag != 80 || !u.compare {
+			t.Fatal("cannot grab zoomed divider", id, u.drag, u.view)
+		}
+		send(u.h, 0x200, 1, pos+75)
+		send(u.h, 0x202, 0, pos+75)
+		if u.splitX() != mid+75 || !u.compare {
+			t.Fatal("zoomed divider did not track cursor", u.splitX())
+		}
+		before := u.panX
+		send(u.h, 0x201, 1, pos)
+		if u.drag != 81 {
+			t.Fatal("expected hand", u.drag)
+		}
+		for j := 1; j <= 32; j++ {
+			send(u.h, 0x200, 1, pos+uintptr(j))
+		}
+		send(u.h, 0x202, 0, pos+32)
+		if u.panX != before-32/u.factor || !u.compare || u.splitX() != mid+75 {
+			t.Fatal("pan", before, u.panX)
+		}
+
+		u.action(18)
+	}
+	u.action(14)
+	user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
 	q := u.photo.faces[0][205]
 	x, y := int32(q.x*u.factor), int32(q.y*u.factor)
 	coord := uintptr(x+u.view.Left) | uintptr(y+u.view.Top)<<16
@@ -374,12 +536,12 @@ func TestRetouchPortrait(t *testing.T) {
 	if err != nil || decoded.Bounds().Dx() != u.photo.size.w || decoded.Bounds().Dy() != u.photo.size.h {
 		t.Fatal("output resolution", err)
 	}
-	for dy := -6; dy <= 6; dy++ {
-		for dx := -6; dx <= 6; dx++ {
-			j := k + dy*u.photo.size.w + dx
+	for y := 0; y < u.photo.size.h; y++ {
+		for x := 0; x < u.photo.size.w; x++ {
+			j := y*u.photo.size.w + x
 			r, g, b, _ := decoded.At(j%u.photo.size.w, j/u.photo.size.w).RGBA()
 			if byte(r>>8) != u.pixels[j*4+2] || byte(g>>8) != u.pixels[j*4+1] || byte(b>>8) != u.pixels[j*4] {
-				t.Fatal("export disagrees with brush preview", dx, dy)
+				t.Fatal("export disagrees with preview", x, y)
 			}
 		}
 	}

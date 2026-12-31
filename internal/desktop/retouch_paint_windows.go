@@ -8,6 +8,25 @@ import (
 
 func (u *rtUI) canvas() rect { return rect{12, 92, u.width - 338, u.height - 175} }
 
+// Anchor the comparison slider to the visible photo, excluding letterboxing.
+const rtSplitScale = 10000
+
+func (u *rtUI) splitSpan() (int32, int32) {
+	c := u.canvas()
+	left := max(c.Left, u.view.Left)
+	return left, max(1, min(c.Right, u.view.Right)-left)
+}
+
+func (u *rtUI) splitX() int32 {
+	left, w := u.splitSpan()
+	return left + min(w-1, (w*int32(u.split)+rtSplitScale/2)/rtSplitScale)
+}
+
+func (u *rtUI) dragSplit(x int32) {
+	left, w := u.splitSpan()
+	u.split = int((min(w, max(0, x-left))*rtSplitScale + w/2) / w)
+}
+
 func (u *rtUI) image(dc uintptr) {
 	p := u.photo
 	if p == nil || len(u.pixels) == 0 {
@@ -26,15 +45,15 @@ func (u *rtUI) image(dc uintptr) {
 	dx, dy := (w-dw)/2, (h-dh)/2
 	if dw > w {
 		dx = max(w-dw, min(0, dx-int(float64(u.panX)*z)))
-		u.panX = ((w-dw)/2 - dx) / max(1, u.zoom)
+		u.panX = float64((w-dw)/2-dx) / z
 	}
 	if dh > h {
 		dy = max(h-dh, min(0, dy-int(float64(u.panY)*z)))
-		u.panY = ((h-dh)/2 - dy) / max(1, u.zoom)
+		u.panY = float64((h-dh)/2-dy) / z
 	}
 	x, y := c.Left+int32(dx), c.Top+int32(dy)
 	u.view = rect{x, y, x + int32(dw), y + int32(dh)}
-	div := x + int32(dw*u.split/100)
+	div := u.splitX()
 	info := [10]int32{40, int32(p.size.w), -int32(p.size.h), 1 | 32<<16}
 	draw := func(pix []byte, right int32) {
 		gdi.NewProc("SaveDC").Call(dc)
@@ -45,6 +64,9 @@ func (u *rtUI) image(dc uintptr) {
 		gdi.NewProc("RestoreDC").Call(dc, ^uintptr(0))
 	}
 	draw(u.pixels, c.Right)
+	if u.inspect != 0 {
+		u.drawInspection(dc, c)
+	}
 	if u.show && len(u.mask) > 0 {
 		// Composite only the visible area, not an additional full-resolution image.
 		a, b := max(c.Left, x), max(c.Top, y)
@@ -70,7 +92,7 @@ func (u *rtUI) image(dc uintptr) {
 			box(dc, b, teal, teal, 0)
 		}
 	}
-	if !u.mark && !u.compare && u.tab >= rtLocal && c.contains(u.pointer) && u.view.contains(u.pointer) {
+	if !u.hand && u.drag != 81 && !u.mark && !u.compare && u.tab >= rtLocal && c.contains(u.pointer) && u.view.contains(u.pointer) {
 		x, y := u.pointer.X, u.pointer.Y
 		r := int32(float64(u.brush) * max(1, z) / 2)
 		gdi.NewProc("SaveDC").Call(dc)
@@ -137,7 +159,12 @@ func (u *rtUI) paint(dc uintptr) {
 	if len(u.items) > 0 {
 		name = filepath.Base(u.items[u.index].Path)
 	}
-	txt(20, 57, 230+dx, name, ink)
+	if u.zoom > 0 && u.tab >= rtLocal && !u.compare {
+		txt(20, 57, 135+dx, name, ink)
+		btn(49, 161+dx, 56, 93, "抓手平移", u.hand)
+	} else {
+		txt(20, 57, 230+dx, name, ink)
+	}
 	for i, n := range []string{"适应", "100%", "200%", "400%"} {
 		btn(14+i, int32(260+i*72)+dx, 56, 67, n, u.zoom == []int{0, 1, 2, 4}[i])
 	}
@@ -164,7 +191,16 @@ func (u *rtUI) paint(dc uintptr) {
 	}
 	txt(19, 490+dy, 172, fmt.Sprintf("已选 %d / %d", u.selected(), len(u.items)), ink)
 	btn(20, 190, 489+dy, 92, "全选 / 取消", false)
-	txt(297, 490+dy, 368, "点缩略图预览 · 点勾选框选片 · 右键拖动平移", muted)
+	hint := "点缩略图预览 · 点勾选框选片 · 右键拖动平移"
+	if u.zoom > 0 {
+		hint = "左键拖动照片 · 右键也可平移"
+		if u.compare {
+			hint = "拖动照片平移 · 拖动分隔线对比"
+		} else if u.tab >= rtLocal && !u.hand {
+			hint = "左键涂抹 · 右键平移 · 可切换抓手平移"
+		}
+	}
+	txt(297, 490+dy, 368, hint, muted)
 	btn(21, 674+dx, 489+dy, 34, "‹", false)
 	btn(22, 717+dx, 489+dy, 34, "›", false)
 	for j := 0; j < 8 && u.offset+j < len(u.items); j++ {
@@ -213,15 +249,21 @@ func (u *rtUI) paint(dc uintptr) {
 	}
 	s := u.settings()
 	preset := "自定义"
+	if s.Match.Target.Count > 0 {
+		preset = "参考 · " + rtStyleName(s)
+	}
 	for i, v := range rtPresets {
-		if v == s.Values && s.Glow == rtGlowPresets[i] && s.Repair == rtRepairPresets[i] && !s.Protect {
+		v.Body = s.Body
+		if s == v {
 			preset = rtNames[i]
+			break
 		}
 	}
 	btn(25, 791+dx, 141, 163, preset+"    ▾", false)
 	btn(26, 962+dx, 141, 113, "保存预设", false)
-	for i, n := range []string{"整体", "分区", "局部精修", "蒙版编辑"} {
-		btn([]int{27, 28, 29, 41}[i], dx+int32(791+i*72), 183, 70, n, u.tab == i)
+	for i, n := range []string{"整体", "美肤", "分区", "专项", "质感", "全身", "局部", "蒙版"} {
+		active := []bool{u.tab == 0 && !u.special && !u.texture && !u.beauty && !u.bodyPanel, u.tab == 0 && u.beauty, u.tab == 1, u.tab == 0 && u.special, u.tab == 0 && u.texture, u.tab == 0 && u.bodyPanel, u.tab == rtLocal, u.tab == rtMask}
+		btn([]int{27, 109, 28, 100, 105, 122, 29, 41}[i], dx+790+int32(i*36), 183, 35, n, active[i])
 	}
 	slider := func(i int, y int32, name string, value, percent int) {
 		txt(792+dx, y, 83, name, ink)
@@ -243,6 +285,118 @@ func (u *rtUI) paint(dc uintptr) {
 	}
 	switch u.tab {
 	case 0:
+		if u.bodyPanel {
+			a := s.bodySettings()
+			btn(123, 791+dx, 220, 151, rtCheck(!a.Off)+"跟随面部风格", !a.Off)
+			btn(138, 946+dx, 220, 130, rtCheck(!a.Separate)+"统一肤质", !a.Separate)
+			for i, name := range []string{"自然协调", "全身统一", "极致无瑕"} {
+				btn(139+i, 791+dx+int32(i*96), 252, 93, name, a.Mode == i+1)
+			}
+			btn(124, 791+dx, 284, 93, "肤色", !u.bodyRegions && !u.bodyDetail)
+			btn(137, 887+dx, 284, 93, "专项", u.bodyDetail)
+			btn(125, 983+dx, 284, 93, "分区强度", u.bodyRegions)
+			if u.bodyRegions {
+				for i, n := range rtParts {
+					y := int32(314 + i*29)
+					slider(i, y, "", a.Regions[i], a.Regions[i])
+					btn(130+i, 791+dx, y, 86, rtCheck(a.Regions[i] > 0)+n, a.Regions[i] > 0)
+				}
+			} else {
+				names := []string{"肤色匹配", "身体磨皮", "亮度匹配", "光影保护", "边缘融合"}
+				off := 0
+				if u.bodyDetail {
+					names = []string{"肤质匹配", "下颌融合", "颈纹淡化", "手部精修", "纹理保留", "通透增强"}
+					off = 5
+				}
+				for i, n := range names {
+					v := a.Controls[off+i]
+					slider(i, int32(314+i*29), n, v, v)
+				}
+				note := "以每张脸的实际变化为基准"
+				if opts.NoSkin {
+					note = "请先开启识别菜单中的皮肤分割"
+				} else if u.photo != nil && !u.loading && !u.dirty {
+					if u.photo.seg == nil {
+						note = "皮肤分割不可用"
+					} else if len(u.photo.faces) == 0 {
+						note = "请识别人脸后再同步肤色"
+					} else if a.Off {
+						note = "当前人物已关闭全身协调"
+					} else if b := u.photo.bodyInfo.Load(); b != nil {
+						note = fmt.Sprintf("姿态 %d · 手部 %d · 重叠处保守处理", b.poses, b.hands)
+						if b.warning != "" {
+							note = b.warning
+						}
+					}
+				}
+				txt(792+dx, 488, 285, note, muted)
+			}
+			btn(127, 791+dx, 518, 186, rtCheck(u.show)+"当前人物身体蒙版", u.show)
+			btn(126, 982+dx, 518, 94, "恢复默认", false)
+			break
+		}
+		if u.beauty {
+			for i, n := range rtLooks {
+				btn(110+i, 791+dx+int32(i*96), 220, 93, n, s.Beauty.Kind == i+1)
+			}
+			if u.refPanel {
+				m := s.Match
+				btn(114, 792+dx, 257, 138, "选择参考图", false)
+				btn(115, 937+dx, 257, 138, "重新分析", false)
+				if u.analyzing != nil {
+					txt(792+dx, 302, 280, "正在分析皮肤、色调与光影…", teal)
+				} else if m.Target.Count == 0 {
+					txt(792+dx, 306, 284, "选择一张清晰的参考人像", ink)
+					txt(792+dx, 342, 284, "多人照片取最大可用人脸", muted)
+					txt(792+dx, 378, 284, "本机分析 · 预设只保存数值", muted)
+					txt(792+dx, 414, 284, "选择后自动应用，可再调强度", muted)
+				} else {
+					txt(792+dx, 292, 284, fmt.Sprintf("肤色 L %.0f   a %.0f   b %.0f", m.Target.L, m.Target.A, m.Target.B), muted)
+					for i, n := range []string{"皮肤细腻度", "通透亮度", "光影柔和度", "肌肤色调"} {
+						btn(116+i, 792+dx+int32(i%2*144), int32(326+i/2*36), 138, rtCheck(m.Channels[i])+n, m.Channels[i])
+					}
+					slider(0, 403, "匹配强度", m.Strength, m.Strength)
+					btn(120, 792+dx, 444, 138, "移除匹配", false)
+					btn(121, 937+dx, 444, 138, "保存为预设", false)
+				}
+			} else if s.Beauty.Kind == 0 {
+				txt(792+dx, 270, 280, "选择上方风格，应用到当前人像", muted)
+			} else {
+				for i, n := range rtKnobs {
+					slider(i, int32(255+i*31), n, s.Beauty.Knobs[i], s.Beauty.Knobs[i])
+				}
+			}
+			refLabel := "参考图肤质匹配"
+			if s.Match.Target.Count > 0 {
+				refLabel = fmt.Sprintf("参考匹配 · %d%%", s.Match.Strength)
+			}
+			if u.refPanel {
+				refLabel = "返回风格参数"
+			}
+			btn(113, 792+dx, 504, 283, refLabel, u.refPanel)
+			break
+		}
+		if u.texture {
+			for i, n := range rtTextureNames {
+				slider(i, int32(219+31*i), n, s.Texture[i], s.Texture[i])
+			}
+			for i, n := range []string{"高频纹理", "修复差异", "纹理预警"} {
+				btn(106+i, 792+dx+int32(i*96), 470, 91, n, u.inspect == i+1)
+			}
+			txt(792+dx, 505, 285, []string{"检查视图仅用于预览，不影响导出", "灰底显示细节 · 再点返回", "亮处变化较大 · 再点返回", "橙色提示细节减弱 · 再点返回"}[u.inspect], muted)
+			break
+		}
+		if u.special {
+			for i, n := range []string{"左眼", "右眼", "额头", "全脸"} {
+				btn(101+i, 792+dx+int32(i*72), 218, 67, n, false)
+			}
+			for i, n := range []string{"黑眼圈", "眼袋阴影", "眼下细纹", "眼周提亮", "发丝保护", "发间精修", "边缘融合", "眼周磨皮"} {
+				j := []int{0, 1, 2, 3, 5, 6, 7, 4}[i]
+				slider(i, int32(252+31*j), n, s.Detail[i], s.Detail[i])
+			}
+			slider(8, 500, "纹理保留", s.Values[1], s.Values[1])
+			break
+		}
 		for i, n := range []string{"磨皮强度", "纹理保留", "肤色均匀", "光影修复", "瑕疵淡化", "细纹淡化"} {
 			slider(i, int32(220+i*31), n, s.Values[i], s.Values[i])
 		}
@@ -287,7 +441,11 @@ func (u *rtUI) paint(dc uintptr) {
 		btn(44, 887+dx, 502, 92, rtCheck(u.scope.SkinOnly)+"仅皮肤", u.scope.SkinOnly)
 		btn(45, 983+dx, 502, 92, rtCheck(u.scope.Guard)+"护五官", u.scope.Guard)
 	}
-	btn(31, 791+dx, 540+dy, 284, "应用参数到选中照片", true)
+	applyY := int32(540) + dy
+	if u.bodyPanel {
+		applyY = max(applyY, 550)
+	}
+	btn(31, 791+dx, applyY, 284, "应用参数到选中照片", true)
 	dest := u.dest
 	if dest == "" {
 		dest = "原目录  /  精修"

@@ -69,7 +69,7 @@ var navigation = map[int][]navSection{
 		{"搜索与分类", "Find and organize", []navItem{{idSmartShelf, "智能分类"}, {idSeries105, "摄影系列"}}},
 		{"文件与版本", "Files and versions", []navItem{{idFileSync, "文件同步"}, {idAssets95, "文件与副本核对"}, {idAssets, "星级与色标"}, {idAsset105, "版本比较与关键词"}, {idMatch111, "照片匹配中心"}, {idOffline, "离线图库与 NAS"}}}},
 	3: {{"", "", []navItem{{idCullHub, "选片"}, {idInbox95, "新片收件箱"}, {idCurate, "批量甄选"}, {idMyTaste, "个人审美"}, {idAIStudio, "智能分析"}}},
-		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}, {idRetouch, "AI 人像精修"}}}},
+		{"摄影学习", "Photography", []navItem{{idPhotoStudio, "摄影工作台"}, {idRetouch, "人像精修"}}}},
 	6: {{"", "", []navItem{{idLayout, "设置中心"}, {idPrivacyCenter, "隐私中心"}, {vaultMenuID, "应用锁与私密相册"}}},
 		{"任务与维护", "Tasks and maintenance", []navItem{{idJobs, "任务中心"}, {idProductCenter, "资源中心"}, {idWorkbench, "产品维护"}, {idExtensions, "扩展与性能"}}},
 		{"帮助与更新", "Help and updates", []navItem{{idHelp, "帮助与关于"}, {idAbout, "版本与更新"}}}},
