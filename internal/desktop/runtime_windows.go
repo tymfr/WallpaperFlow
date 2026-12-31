@@ -458,6 +458,7 @@ func startServices(mode string) {
 		startCatalog(base)
 	}
 	services = true
+	initLANAuto(mode)
 	albumPlaybackStart()
 	aiRuntimeStart()
 	jobsStart()
@@ -558,6 +559,7 @@ func startPlayback(mode string) error {
 }
 
 func shutdownServices() {
+	lanAuto = lanAutoState{}
 	closeLANShare()
 	closeQuickSearch()
 	scenesStop()

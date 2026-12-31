@@ -1,11 +1,8 @@
 package desktop
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"net/netip"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,19 +18,22 @@ const (
 	lanStop
 	lanNow
 	lanPolicy
+	lanAutomatic
 )
 const lanClass = "WallpaperFlowLANShare"
 
 type lanConfig struct {
-	Code, Address string
-	Dirs          []string
+	Code, Address   string
+	Auto            bool   `json:",omitempty"`
+	Adapter, Subnet string `json:",omitempty"`
+	Dirs            []string
 }
 type lanWindow struct {
-	h, code, network, folder, status, peers, show uintptr
-	buttons                                       map[uintptr]uintptr
-	networks                                      []netip.Prefix
-	roots                                         [][]string
-	message, lastStatus, lastPeers                string
+	h, code, network, folder, status, peers, show, auto, tip uintptr
+	buttons                                                  map[uintptr]uintptr
+	bindings                                                 []lanshare.Binding
+	roots                                                    [][]string
+	message, lastStatus, lastPeers, lastTip, warning         string
 }
 
 var lanForm lanWindow
@@ -57,10 +57,10 @@ func openLANShare() error {
 	if e != nil {
 		return e
 	}
-	lanForm = lanWindow{h: h, buttons: map[uintptr]uintptr{}, networks: lanshare.Networks()}
+	lanForm = lanWindow{h: h, buttons: map[uintptr]uintptr{}, bindings: lanshare.Bindings()}
 	u := &lanForm
 	var cfg lanConfig
-	if readJSON("lan-share.json", &cfg) != nil {
+	if readJSON(lanSettings, &cfg) != nil {
 		cfg = lanConfig{}
 	}
 	label := func(title string, x, y, w int32, bold bool) uintptr {
@@ -79,9 +79,11 @@ func openLANShare() error {
 	label("本机地址", 24, 100, 102, false)
 	addresses := []string{}
 	ni := 0
-	for i, p := range u.networks {
-		addresses = append(addresses, p.String())
-		if p.Addr().String() == cfg.Address {
+	preferred, _ := cfg.pick(u.bindings)
+	for i, b := range u.bindings {
+		p := b.Prefix
+		addresses = append(addresses, p.String()+" · "+b.Adapter)
+		if p == preferred || !preferred.IsValid() && p.Addr().String() == cfg.Address {
 			ni = i
 		}
 	}
@@ -120,8 +122,11 @@ func openLANShare() error {
 	u.show = formControl(h, "BUTTON", "显示", 0x10003, 568, 196, 87, 28, lanShow)
 	label("自动同步子目录中的原图，保留 EXIF 和位置。请勿向组外透露共享码。", 24, 246, 636, false)
 	label("新图存入「局域网同享」子目录。只补缺，不同步删除，删掉的图可能再次补回。", 24, 277, 636, false)
-	u.peers = label("", 24, 329, 634, true)
-	u.status = label("", 24, 365, 634, false)
+	u.auto = formControl(h, "BUTTON", "登录 Windows 后自动启动拾景并共享", 0x10003, 24, 312, 390, 28, lanAutomatic)
+	setTick(u.auto, cfg.Auto)
+	u.tip = label("", 24, 344, 635, false)
+	u.peers = label("", 24, 378, 634, true)
+	u.status = label("", 24, 406, 634, false)
 	button(lanNow, "立即同步", 24, 443, 131)
 	button(lanStop, "停止共享", 343, 443, 140)
 	button(lanStart, "启动共享", 503, 443, 150)
@@ -136,6 +141,27 @@ func lanRefresh() {
 		return
 	}
 	note, peers := u.message, "本机共享已关闭"
+	if lanAuto.cfg.Auto && !lanAuto.paused && lanAuto.waiting != "" {
+		peers = "等待自动共享"
+		note = lanAuto.waiting
+	}
+	tip := "自动共享需自定义联网权限。关闭本窗口不影响正在进行的共享。"
+	if ticked(u.auto) {
+		tip = "点击「启动共享」保存，登录后在原网卡、同一子网自动连接。"
+		if lanAuto.cfg.Auto {
+			tip = "已保存自动共享。取消勾选可关闭，拾景的登录启动项会保留。"
+			if !autoStart {
+				tip = "拾景的登录启动项已关闭。请在设置中重新开启登录启动。"
+			}
+		}
+	}
+	if u.warning != "" {
+		tip = u.warning
+	}
+	if tip != u.lastTip {
+		setText(u.tip, tip)
+		u.lastTip = tip
+	}
 	if j := sharing; j != nil {
 		note, _ = j.note.Load().(string)
 		peers = "正在发现同组电脑 · 请保持各台电脑的共享已启动"
@@ -169,7 +195,14 @@ func lanRefresh() {
 		enable(h, sharing == nil)
 	}
 	enable(u.buttons[lanNow], sharing != nil)
-	enable(u.buttons[lanStop], sharing != nil)
+	if lanAuto.cfg.Auto && !lanAuto.paused {
+		if editText(u.buttons[lanStop]) != "暂停至重启" {
+			setText(u.buttons[lanStop], "暂停至重启")
+		}
+	} else if editText(u.buttons[lanStop]) != "停止共享" {
+		setText(u.buttons[lanStop], "停止共享")
+	}
+	enable(u.buttons[lanStop], sharing != nil || lanAuto.cfg.Auto && !lanAuto.paused)
 }
 func lanBegin() error {
 	u := &lanForm
@@ -180,52 +213,33 @@ func lanBegin() error {
 		return errors.New("请在联网权限中选「每次询问」，或在自定义中启用「文件同步与局域网」")
 	}
 	ni, fi := selected(u.network), selected(u.folder)
-	if ni >= len(u.networks) || fi >= len(u.roots) {
+	if ni >= len(u.bindings) || fi >= len(u.roots) {
 		return errors.New("请检查局域网连接和绑定目录，重新打开此窗口")
 	}
-	p := u.networks[ni]
-	cfg := lanConfig{strings.ToUpper(strings.TrimSpace(editText(u.code))), p.Addr().String(), u.roots[fi]}
+	p := u.bindings[ni].Prefix
+	cfg := lanConfig{Code: strings.ToUpper(strings.TrimSpace(editText(u.code))), Address: p.Addr().String(), Dirs: u.roots[fi], Auto: ticked(u.auto), Adapter: u.bindings[ni].Adapter, Subnet: p.Masked().String()}
+	if cfg.Auto && !networkPolicy().allows(networkLAN, false) {
+		return errors.New(lanNeedPermission)
+	}
 	if len(cfg.Code) != 26 {
 		return errors.New("请先生成共享码，或输入其他电脑的 26 位共享码")
 	}
-	for _, root := range cfg.Dirs {
-		if pathIndex(current.Directories, root) < 0 || vaultHidden(root) || !privacyLocalPath(root) || syncParents(root) != nil {
-			return errors.New("请重新选择本机绑定的壁纸目录")
-		}
-		if info, e := os.Stat(root); e != nil || !info.IsDir() {
-			return errors.New("壁纸目录不可用")
-		}
+	if e := cfg.validateRoots(); e != nil {
+		return e
 	}
 	msg := "同组设备将互相复制以下目录及子目录的照片原件，可能包含 GPS 位置。\n\n" + strings.Join(cfg.Dirs, "\n") + "\n\n收到的照片会保留在 " + filepath.Join(cfg.Dirs[0], "局域网同享") + "。只与信任的设备共享，确认启动？"
+	if cfg.Auto {
+		msg += "\n\n同时开启拾景登录启动。以后登录 Windows 后，将在相同网卡和子网自动同步，无需再次确认。"
+	}
 	h := u.h
 	if !albumConfirm(h, msg) || h != u.h || privateMode() || vaultLocked() {
 		return nil
 	}
-	permit, e := issuePermit(networkLAN, true, func() bool { return true })
-	if e != nil {
+	if e := startLAN(cfg, p, true); e != nil {
 		return e
 	}
-	ctx, cancel, e := syncNetworkContext(context.Background(), permit)
-	if e != nil {
-		return e
-	}
-	disk := lanNewDisk(cfg.Dirs)
-	session, e := lanshare.Start(ctx, p, cfg.Code, disk)
-	if e != nil {
-		cancel()
-		return e
-	}
-	if e = atomicJSON(dataPath("lan-share.json"), cfg); e != nil {
-		session.Close()
-		cancel()
-		return errors.New("无法保存本机共享设置")
-	}
-	j := &lanJob{session: session, cancel: cancel, disk: disk, network: p, refresh: make(chan struct{}, 1)}
-	sharing = j
-	j.note.Store("正在核对本机照片…")
 	setTick(u.show, false)
 	send(u.code, 0xcc, 0x25cf, 0)
-	go j.run(ctx)
 	return nil
 }
 func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
@@ -239,7 +253,13 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		if h != u.h || w>>16 != 0 || privateMode() || vaultLocked() {
 			return 0
 		}
+		u.warning = ""
 		switch w & 0xffff {
+		case lanAutomatic:
+			if err := lanChangeAuto(u); err != nil {
+				setTick(u.auto, lanAuto.cfg.Auto)
+				u.warning = err.Error()
+			}
 		case 2:
 			send(h, wmClose, 0, 0)
 			return 0
@@ -265,9 +285,11 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 		case lanStart:
 			if e := lanBegin(); e != nil {
-				u.message = e.Error()
+				u.warning = e.Error()
 			}
 		case lanStop:
+			lanAuto.paused = true
+			lanAuto.waiting = ""
 			stopLAN("共享已停止，收到的照片已保留")
 		case lanNow:
 			if j := sharing; j != nil {

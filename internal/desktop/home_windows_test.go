@@ -46,6 +46,14 @@ func TestHomeMenuRouting(t *testing.T) {
 	if len(seen) != 93 || !seen[idFileSync] || !seen[idRetouch] || !seen[idLANShare] {
 		t.Fatal("missing actions", len(seen))
 	}
+	if !slices.ContainsFunc(settingsButtons, func(item navItem) bool { return item.id == idLANShare }) {
+		t.Fatal("LAN sharing missing in settings")
+	}
+	for _, word := range []string{"局域网同享", "局域网共享", "自动共享"} {
+		if rows := quickActions([]string{word}); len(rows) != 1 || rows[0].action != idLANShare {
+			t.Fatal(word, rows)
+		}
+	}
 	for _, word := range []string{"轮换设置", "导入配置", "恢复备份", "便携模式", "摄影级选片", "专业选片", "本屏搭配与主体避让"} {
 		if rows := quickActions([]string{word}); len(rows) != 1 {
 			t.Fatal(word, rows)

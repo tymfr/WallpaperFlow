@@ -638,6 +638,11 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		if w == 1 && dock.tab != 0 {
 			dock.detach()
 		}
+	case 0x218: // WM_POWERBROADCAST
+		if w == 18 { // PBT_APMRESUMEAUTOMATIC
+			lanWake()
+		}
+		return 1
 	case 0x7e, 0x1a: // WM_DISPLAYCHANGE, WM_SETTINGCHANGE (SPI_SETWORKAREA)
 		if msg == 0x1a && appearance.Theme == 0 {
 			repaintTheme()

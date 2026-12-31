@@ -78,6 +78,8 @@ var navigation = map[int][]navSection{
 func primarySlot(i int) bool { return len(navigation[i]) != 0 }
 func actionAliases(id uintptr) string {
 	switch id {
+	case idLANShare:
+		return "局域网共享 自动共享 共享壁纸 壁纸同步 开机共享 LAN"
 	case idMasterPhoto:
 		return "调整预览 试调"
 	case idPhotoNotes:

@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.14.1", []string{"设置中心新增局域网同享入口，支持登录后自动同步壁纸。", "原网卡就绪后自动重试，可暂停至下次启动。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.14.0", []string{"局域网同享可在多台电脑间自动补齐壁纸原图。", "按内容去重，离线可用，各台电脑独立轮换。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.13.0", []string{"人像精修新增三种美肤风格、参考图匹配和预设。", "支持全身肤色协调，优化脸颊轮廓与下颌过渡。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.12.0", []string{"文件同步两端可选本地、FTP 或 SFTP 目录。", "支持测试连接、浏览远程目录和定时同步。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -148,6 +149,8 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["设置中心新增局域网同享入口，支持登录后自动同步壁纸。"] = "Open LAN sharing from Settings to sync new wallpapers automatically at sign-in."
+	english["原网卡就绪后自动重试，可暂停至下次启动。"] = "Retries when the original network adapter is ready. Pause until the next launch."
 	english["局域网同享可在多台电脑间自动补齐壁纸原图。"] = "LAN sharing copies missing originals between your computers."
 	english["按内容去重，离线可用，各台电脑独立轮换。"] = "Duplicates are skipped. Each computer rotates its own library offline."
 	english["人像精修新增三种美肤风格、参考图匹配和预设。"] = "Portrait retouching adds three skin styles, reference matching and presets."

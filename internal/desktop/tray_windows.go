@@ -53,6 +53,10 @@ func startupEnabled() bool {
 }
 
 func toggleStartup() error {
+	return setLoginStartup(!autoStart)
+}
+
+func setLoginStartup(enabled bool) error {
 	key, err := runKey(registry.SET_VALUE | registry.QUERY_VALUE)
 	if err != nil {
 		return err
@@ -69,7 +73,7 @@ func toggleStartup() error {
 	if value != "" && !strings.EqualFold(cmd, value) {
 		return errors.New("已经存在其他路径的 PhotoRotator 启动项，请先在原程序中关闭。")
 	}
-	if autoStart {
+	if !enabled {
 		err = key.DeleteValue(runValue)
 		if errors.Is(err, registry.ErrNotExist) {
 			err = nil
@@ -80,7 +84,7 @@ func toggleStartup() error {
 	if err != nil {
 		return fmt.Errorf("修改登录启动项失败：%w", err)
 	}
-	autoStart = !autoStart
+	autoStart = enabled
 	refreshPanel()
 	return nil
 }

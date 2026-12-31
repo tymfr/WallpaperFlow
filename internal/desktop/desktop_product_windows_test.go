@@ -504,6 +504,13 @@ func TestDeskNativeIntegration(t *testing.T) {
 		if !visible(h) || editText(h) != tr(item.label) {
 			t.Fatal("settings link", item)
 		}
+		if item.id == idLANShare {
+			send(h, 0xf5, 0, 0)
+			if lanForm.h == 0 || lanForm.auto == 0 {
+				t.Fatal("LAN sharing unavailable from Settings")
+			}
+			send(lanForm.h, wmClose, 0, 0)
+		}
 		if item.id == hubSettings {
 			send(h, 0xf5, 0, 0)
 			if hub.window == 0 || hub.page != hubSettings {

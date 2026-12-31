@@ -61,7 +61,7 @@ func (p privacyPolicy) valid() bool {
 }
 func (p privacyPolicy) allows(kind int, manual bool) bool {
 	if kind == networkLAN {
-		return manual && !p.Pinned && (p.Mode == 1 || p.Mode == 2 && p.FileSync)
+		return !p.Pinned && (manual && p.Mode == 1 || p.Mode == 2 && p.FileSync)
 	}
 	if p.Pinned || kind != networkModel && kind != networkUpdate && kind != networkSync {
 		return false

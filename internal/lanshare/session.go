@@ -68,8 +68,14 @@ func credentials(code string) (*tls.Config, []byte, error) {
 	return cfg, beacon[:], nil
 }
 
-func Networks() []netip.Prefix {
-	var out []netip.Prefix
+// Binding keeps DHCP renewals on the selected adapter and subnet.
+type Binding struct {
+	Prefix  netip.Prefix
+	Adapter string
+}
+
+func Bindings() []Binding {
+	var out []Binding
 	interfaces, _ := net.Interfaces()
 	for _, i := range interfaces {
 		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
@@ -79,9 +85,17 @@ func Networks() []netip.Prefix {
 		for _, a := range addresses {
 			p, e := netip.ParsePrefix(a.String())
 			if e == nil && p.Addr().Is4() && p.Addr().IsPrivate() && p.Bits() >= 8 && p.Bits() <= 30 {
-				out = append(out, p)
+				out = append(out, Binding{p, i.Name})
 			}
 		}
+	}
+	return out
+}
+
+func Networks() []netip.Prefix {
+	var out []netip.Prefix
+	for _, b := range Bindings() {
+		out = append(out, b.Prefix)
 	}
 	return out
 }

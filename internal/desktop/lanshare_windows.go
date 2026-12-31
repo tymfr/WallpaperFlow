@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -245,7 +244,7 @@ type lanJob struct {
 	session  *lanshare.Session
 	cancel   context.CancelFunc
 	disk     *lanDisk
-	network  netip.Prefix
+	network  lanshare.Binding
 	refresh  chan struct{}
 	note     atomic.Value
 	added    atomic.Int64
@@ -259,7 +258,7 @@ func (j *lanJob) run(ctx context.Context) {
 	defer j.cancel()
 	defer j.session.Close()
 	for ctx.Err() == nil {
-		if !slices.Contains(lanshare.Networks(), j.network) {
+		if !slices.Contains(lanshare.Bindings(), j.network) {
 			return
 		}
 		j.note.Store("正在核对本机照片…")
@@ -288,6 +287,7 @@ func (j *lanJob) run(ctx context.Context) {
 func lanTick() {
 	j := sharing
 	if j == nil {
+		tryLANAuto(time.Now())
 		return
 	}
 	if privateMode() || vaultLocked() {
@@ -296,6 +296,7 @@ func lanTick() {
 	}
 	for _, root := range j.disk.dirs {
 		if pathIndex(current.Directories, root) < 0 || vaultHidden(root) {
+			lanAuto.paused = true
 			stopLAN("共享的目录已解绑或移入私人空间")
 			return
 		}

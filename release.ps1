@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='局域网同享自动补齐多台电脑缺少的壁纸原图。按内容去重，离线可用，各自轮换。'
+ [string]$Notes='设置中心新增局域网同享入口，支持登录后自动发现设备、补齐新壁纸。网络就绪后自动重试。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

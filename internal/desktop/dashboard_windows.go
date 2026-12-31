@@ -32,7 +32,7 @@ const (
 const settingsButton = 30170
 
 var settingsLinks = []navItem{{idOptions, "偏好设置"}, {idAdvanced, "快捷键"}, {idAppearance, "外观与语言"}, {hubSettings, "数据与恢复"}}
-var settingsButtons = append([]navItem{{idRotationHub, "轮换管理"}, {idDisplaySettings, "显示器设置"}}, settingsLinks...)
+var settingsButtons = append([]navItem{{idRotationHub, "轮换管理"}, {idDisplaySettings, "显示器设置"}, {idLANShare, "局域网同享"}}, settingsLinks...)
 
 const idAIStudio = 4750
 const idArtGallery = 4782
@@ -247,7 +247,11 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	setup(idInstall, "安装屏保", 771, 458, 137, 36)
 	setup(idWelcome, "初始向导", 646, 22, 148, 38)
 	for i, item := range settingsButtons {
-		x, y := int32(212+(i-2)*139), int32(544)
+		if item.id == idLANShare {
+			setup(settingsButton+uintptr(i), item.label, 464, 22, 170, 38)
+			continue
+		}
+		x, y := int32(212+(i-3)*139), int32(544)
 		if i < 2 {
 			x, y = 558, 334+61*int32(i)
 		}
@@ -517,13 +521,13 @@ func paintDashboard(dc uintptr) {
 		defer gdi.NewProc("RestoreDC").Call(dc, saved)
 		gdi.NewProc("SetViewportOrgEx").Call(dc, uintptr(sx), uintptr(sy), 0)
 		title := tr("设置中心")
-		label(dc, rect{211, 15, 511, 53}, title, desk.title, ink, 0)
+		label(dc, rect{211, 15, 458, 53}, title, desk.title, ink, 0)
 		description := desktopLabel()
 		if !privateMode() && !vaultLocked() {
 			src := currentSource(flowSlot())
 			description += "   ·   " + src.kind + " · " + src.name
 		}
-		label(dc, rect{213, 50, 634, 76}, description, smallFont, glassText(), 0x8000)
+		label(dc, rect{213, 60, 908, 86}, description, smallFont, glassText(), 0x8000)
 		paintRotationSettings(dc)
 	} else {
 		paintOverview(dc)
