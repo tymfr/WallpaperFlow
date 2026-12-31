@@ -192,6 +192,14 @@ func privacyLogText() string {
 	for i := len(netGate.events) - 1; i >= 0; i-- {
 		event := netGate.events[i]
 		what := "下载通用模型"
+		if event.Purpose == networkLAN {
+			state := "已阻止"
+			if event.Allowed {
+				state = "已授权"
+			}
+			lines = append(lines, event.At.Local().Format(time.DateTime)+"     LAN     "+tr("局域网同享")+"     "+tr(state))
+			continue
+		}
 		if event.Purpose == networkSync {
 			state := "已阻止"
 			if event.Allowed {

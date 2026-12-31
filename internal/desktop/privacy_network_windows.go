@@ -19,6 +19,7 @@ const (
 	networkModel  = 1
 	networkUpdate = 2
 	networkSync   = 3
+	networkLAN    = 4
 )
 
 var errOffline = errors.New("当前为完全离线模式，请在隐私中心调整网络权限，或使用离线文件。")
@@ -59,6 +60,9 @@ func (p privacyPolicy) valid() bool {
 	return (!p.Pinned || p.Mode == 0) && p.Mode >= 0 && p.Mode < 3 && slices.Contains([]int{1, 7, 30}, p.Days)
 }
 func (p privacyPolicy) allows(kind int, manual bool) bool {
+	if kind == networkLAN {
+		return manual && !p.Pinned && (p.Mode == 1 || p.Mode == 2 && p.FileSync)
+	}
 	if p.Pinned || kind != networkModel && kind != networkUpdate && kind != networkSync {
 		return false
 	}
@@ -94,7 +98,7 @@ func setNetworkLocked(p privacyPolicy) {
 func trimAuditLocked() {
 	cutoff := time.Now().AddDate(0, 0, -netGate.prefs.Days)
 	netGate.events = slices.DeleteFunc(netGate.events, func(e privacyEvent) bool {
-		return e.At.Before(cutoff) || e.Purpose != networkModel && e.Purpose != networkUpdate && e.Purpose != networkSync
+		return e.At.Before(cutoff) || e.Purpose < networkModel || e.Purpose > networkLAN
 	})
 	if len(netGate.events) > 512 {
 		netGate.events = slices.Clone(netGate.events[len(netGate.events)-512:])
@@ -301,7 +305,7 @@ func privacyClearAudit() error {
 func syncNetworkContext(parent context.Context, grant networkPermit) (context.Context, context.CancelFunc, error) {
 	netGate.Lock()
 	defer netGate.Unlock()
-	if grant.purpose != networkSync || netGate.ctx == nil || grant.epoch != netGate.epoch {
+	if (grant.purpose != networkSync && grant.purpose != networkLAN) || netGate.ctx == nil || grant.epoch != netGate.epoch {
 		return nil, nil, errOffline
 	}
 	ctx, cancel := context.WithCancel(grant.bind(parent))

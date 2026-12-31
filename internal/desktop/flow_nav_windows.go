@@ -62,7 +62,7 @@ type navSection struct {
 
 var navigation = map[int][]navSection{
 	0: {{"", "", []navItem{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idHomeFullscreen, "全屏浏览    F11"}, {idRotationHub, "轮换管理"}}},
-		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}}},
+		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}, {idLANShare, "局域网同享"}}},
 		{"播放记录", "Playback", []navItem{{idHistory, "播放历史"}, {idSceneHistory, "整组历史"}, {idCoverageLab, "轮换洞察"}}},
 		{"作品欣赏", "Showcase", []navItem{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idArtGallery, "艺术画廊"}, {idMemoryRoom, "那年今日"}, {idSalon, "私人策展人"}}}},
 	1: {{"", "", []navItem{{idLibrary, "我的图库"}, {idQuickSearch, "全局搜索    Ctrl+K"}, {idFavorites, "我的收藏"}, {idRecycle85, "拾景回收站"}}},
@@ -478,6 +478,8 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openTaste5("")
 	case idRetouch:
 		return true, openRetouch()
+	case idLANShare:
+		return true, openLANShare()
 	case idFileSync:
 		return true, openFileSync()
 	case idOrganizer:

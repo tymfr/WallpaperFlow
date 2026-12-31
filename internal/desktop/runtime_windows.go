@@ -46,6 +46,7 @@ func safeOverlay(next AutomationPlan) AutomationPlan {
 	return AutomationPlan{Name: next.Name, Safe: true, Paused: true, Dirs: plan.Dirs, Mirror: plan.Mirror, Favorites: plan.Favorites, Brightness: plan.Brightness, Fade: plan.Fade, Minutes: plan.Minutes}
 }
 func closePrivateViews() {
+	closeLANShare()
 	closeRotationDashboard()
 	closeQuickSearch()
 	productPrivate()
@@ -384,6 +385,7 @@ func serviceTick() {
 	productTick()
 	aiRuntimeTick()
 	mediaTick()
+	lanTick()
 	albumsTick()
 	deskTick()
 	now := time.Now()
@@ -556,6 +558,7 @@ func startPlayback(mode string) error {
 }
 
 func shutdownServices() {
+	closeLANShare()
 	closeQuickSearch()
 	scenesStop()
 	productStop()

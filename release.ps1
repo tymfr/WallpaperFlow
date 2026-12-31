@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='人像精修新增三种美肤风格、参考图匹配与全身肤色协调，优化脸颊和下颌过渡。'
+ [string]$Notes='局域网同享自动补齐多台电脑缺少的壁纸原图。按内容去重，离线可用，各自轮换。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

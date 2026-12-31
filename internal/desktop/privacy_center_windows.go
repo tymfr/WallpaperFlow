@@ -118,7 +118,7 @@ func setupPrivacy(h uintptr) {
 	btn(pvLock, "立即保护", 604, 371, 118)
 	u.controls[pvMode] = formCombo(h, 46, 128, 238, privacyModes, pvMode)
 	u.controls[pvDays] = formCombo(h, 417, 245, 159, []string{"1 天", "7 天", "30 天"}, pvDays)
-	for i, s := range []string{"模型下载", "版本检查与更新", "允许后台检查", "FTP / SFTP 同步"} {
+	for i, s := range []string{"模型下载", "版本检查与更新", "允许后台检查", "文件同步与局域网"} {
 		id := pvModels + uintptr(i)
 		u.controls[id] = formControl(h, "BUTTON", tr(s), 0x10003, 46+int32(i)*169, 174, 168, 29, id)
 	}
@@ -363,7 +363,7 @@ func (u *privacyUI) paint(dc uintptr) {
 		} else if p.allows(networkSync, true) {
 			syncStatus = "已授权"
 		}
-		for i, txt := range []string{"AI 推理", "配置与定时备份", "FTP / SFTP 同步"} {
+		for i, txt := range []string{"AI 推理", "配置与定时备份", "文件同步与局域网"} {
 			x := int32(46 + i*227)
 			text(txt, x, 246, 213, smallFont, muted)
 			text([]string{"本地执行", "Windows 账户加密", syncStatus}[i], x, 278, 215, boldFont, teal)
@@ -487,7 +487,8 @@ func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 func init() {
 	english["个性化分析保留在本机"] = "Analysis stays on this device"
 	english["远程同步仅向你授权的服务器传输任务所选文件。"] = "File sync sends selected files to servers you approve."
-	english["FTP / SFTP 同步"] = "FTP / SFTP sync"
+	english["文件同步与局域网"] = "File sync & LAN"
+	english["局域网同享"] = "LAN wallpaper sharing"
 	english["锁定离线"] = "Lock offline"
 	english["解除离线锁"] = "Unlock offline"
 	english["学习样本"] = "Samples"

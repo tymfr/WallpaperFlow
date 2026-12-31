@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.14.0", []string{"局域网同享可在多台电脑间自动补齐壁纸原图。", "按内容去重，离线可用，各台电脑独立轮换。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.13.0", []string{"人像精修新增三种美肤风格、参考图匹配和预设。", "支持全身肤色协调，优化脸颊轮廓与下颌过渡。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.12.0", []string{"文件同步两端可选本地、FTP 或 SFTP 目录。", "支持测试连接、浏览远程目录和定时同步。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.3", []string{"优先复制缺失文件，仅校验同名同大小文件。", "连续更新同一文件时，每个旧版本单独归档。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -147,6 +148,8 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["局域网同享可在多台电脑间自动补齐壁纸原图。"] = "LAN sharing copies missing originals between your computers."
+	english["按内容去重，离线可用，各台电脑独立轮换。"] = "Duplicates are skipped. Each computer rotates its own library offline."
 	english["人像精修新增三种美肤风格、参考图匹配和预设。"] = "Portrait retouching adds three skin styles, reference matching and presets."
 	english["支持全身肤色协调，优化脸颊轮廓与下颌过渡。"] = "Coordinate skin tones across the body with refined cheek and jawline transitions."
 	english["文件同步两端可选本地、FTP 或 SFTP 目录。"] = "Select local, FTP or SFTP folders on either side of a sync task."
