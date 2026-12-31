@@ -139,7 +139,7 @@ func TestLANWindowAndPermissions(t *testing.T) {
 		t.Fatal(e)
 	}
 	send(lanForm.h, wmCommand, lanNew, 0)
-	if len(editText(lanForm.code)) != 26 {
+	if len(editText(lanForm.codeField())) != 26 {
 		t.Fatal("code generation")
 	}
 	if e := lanBegin(); e == nil || sharing != nil {

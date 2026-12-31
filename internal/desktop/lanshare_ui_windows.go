@@ -19,6 +19,7 @@ const (
 	lanNow
 	lanPolicy
 	lanAutomatic
+	lanCopy
 )
 const lanClass = "WallpaperFlowLANShare"
 
@@ -29,6 +30,8 @@ type lanConfig struct {
 	Dirs            []string
 }
 type lanWindow struct {
+	plain                                                    uintptr
+	revealed, readOnly                                       bool
 	h, code, network, folder, status, peers, show, auto, tip uintptr
 	buttons                                                  map[uintptr]uintptr
 	bindings                                                 []lanshare.Binding
@@ -75,7 +78,7 @@ func openLANShare() error {
 	}
 	label("局域网同享", 24, 18, 252, true)
 	label("共享照片库，独立轮换", 306, 18, 350, false)
-	label("在可信局域网内使用。第一台生成共享码，其他电脑填入相同的码。", 24, 54, 633, false)
+	label("第一台点「生成」。其他电脑填入同一个共享码，各自选择目录并启动共享。", 24, 54, 633, false)
 	label("本机地址", 24, 100, 102, false)
 	addresses := []string{}
 	ni := 0
@@ -115,12 +118,18 @@ func openLANShare() error {
 	}
 	u.folder = formCombo(h, 134, 146, 519, names, 0)
 	setSelection(u.folder, fi)
-	label("共享码", 24, 198, 102, false)
-	u.code = formControl(h, "EDIT", cfg.Code, 0x8100a0, 134, 195, 323, 31, 0)
-	send(u.code, 0xc5, 64, 0)
-	button(lanNew, "生成", 468, 192, 83)
-	u.show = formControl(h, "BUTTON", "显示", 0x10003, 568, 196, 87, 28, lanShow)
-	label("自动同步子目录中的原图，保留 EXIF 和位置。请勿向组外透露共享码。", 24, 246, 636, false)
+	label("共享码", 24, 198, 78, false)
+	u.code = formControl(h, "EDIT", cfg.Code, 0x8100a0, 104, 195, 317, 31, 0)
+	u.plain = formControl(h, "EDIT", "", 0x810080, 104, 195, 317, 31, 0)
+	deskShow(u.plain, false)
+	for _, field := range []uintptr{u.code, u.plain} {
+		send(field, 0x30, smallFont, 1)
+		send(field, 0xc5, 64, 0)
+	}
+	button(lanNew, "生成", 430, 192, 66)
+	button(lanCopy, "复制", 504, 192, 66)
+	u.show = formControl(h, "BUTTON", "显示", 0x10003, 581, 196, 76, 28, lanShow)
+	label("已有共享码无需重新生成。只给可信设备，子目录中的原图也会同步，可能含 GPS。", 24, 246, 636, false)
 	label("新图存入「局域网同享」子目录。只补缺，不同步删除，删掉的图可能再次补回。", 24, 277, 636, false)
 	u.auto = formControl(h, "BUTTON", "登录 Windows 后自动启动拾景并共享", 0x10003, 24, 312, 390, 28, lanAutomatic)
 	setTick(u.auto, cfg.Auto)
@@ -135,6 +144,54 @@ func openLANShare() error {
 	displayForm(h)
 	return nil
 }
+func (u *lanWindow) codeField() uintptr {
+	if u.revealed {
+		return u.plain
+	}
+	return u.code
+}
+
+func (u *lanWindow) reveal(on bool) {
+	setTick(u.show, on)
+	if on == u.revealed {
+		return
+	}
+	old := u.codeField()
+	u.revealed = on
+	field := u.codeField()
+	deskShow(old, false)
+	setText(field, editText(old))
+	setText(old, "")
+	deskShow(field, true)
+}
+
+func (u *lanWindow) lockCode(lock bool) {
+	if lock == u.readOnly {
+		return
+	}
+	u.readOnly = lock
+	var mode uintptr
+	if lock {
+		mode = 1
+		u.reveal(false)
+		setText(u.code, lanAuto.cfg.Code)
+	}
+	for _, field := range []uintptr{u.code, u.plain} {
+		send(field, 0xcf, mode, 0) // EM_SETREADONLY keeps the active code selectable.
+	}
+}
+
+func (u *lanWindow) copyCode(copyText func(uintptr, string, bool) error) string {
+	code := strings.ToUpper(editText(u.codeField()))
+	if len(code) != 26 {
+		return "请先生成或填写同组的 26 位共享码"
+	}
+	if err := copyText(u.h, code, false); err != nil {
+		return "剪贴板暂不可用，请勾选「显示」查看共享码"
+	}
+	return "已复制。请在其他电脑填入同一个共享码，各台只需设置一次。"
+}
+
 func lanRefresh() {
 	u := &lanForm
 	if u.h == 0 {
@@ -191,7 +248,8 @@ func lanRefresh() {
 			user.NewProc("EnableWindow").Call(h, v)
 		}
 	}
-	for _, h := range []uintptr{u.code, u.network, u.folder, u.buttons[lanNew], u.buttons[lanStart]} {
+	u.lockCode(sharing != nil)
+	for _, h := range []uintptr{u.network, u.folder, u.buttons[lanNew], u.buttons[lanStart]} {
 		enable(h, sharing == nil)
 	}
 	enable(u.buttons[lanNow], sharing != nil)
@@ -217,7 +275,7 @@ func lanBegin() error {
 		return errors.New("请检查局域网连接和绑定目录，重新打开此窗口")
 	}
 	p := u.bindings[ni].Prefix
-	cfg := lanConfig{Code: strings.ToUpper(strings.TrimSpace(editText(u.code))), Address: p.Addr().String(), Dirs: u.roots[fi], Auto: ticked(u.auto), Adapter: u.bindings[ni].Adapter, Subnet: p.Masked().String()}
+	cfg := lanConfig{Code: strings.ToUpper(editText(u.codeField())), Address: p.Addr().String(), Dirs: u.roots[fi], Auto: ticked(u.auto), Adapter: u.bindings[ni].Adapter, Subnet: p.Masked().String()}
 	if cfg.Auto && !networkPolicy().allows(networkLAN, false) {
 		return errors.New(lanNeedPermission)
 	}
@@ -238,8 +296,7 @@ func lanBegin() error {
 	if e := startLAN(cfg, p, true); e != nil {
 		return e
 	}
-	setTick(u.show, false)
-	send(u.code, 0xcc, 0x25cf, 0)
+	u.reveal(false)
 	return nil
 }
 func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
@@ -265,17 +322,14 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case lanNew:
 			if sharing == nil {
-				setText(u.code, lanshare.NewCode())
-				setTick(u.show, true)
-				send(u.code, 0xcc, 0, 0)
+				u.reveal(true)
+				setText(u.plain, lanshare.NewCode())
 				u.message = "请在其他电脑输入同一个共享码，确认后再启动共享"
 			}
 		case lanShow:
-			ch := uintptr(0x25cf)
-			if ticked(u.show) {
-				ch = 0
-			}
-			send(u.code, 0xcc, ch, 0)
+			u.reveal(ticked(u.show))
+		case lanCopy:
+			u.warning = u.copyCode(localClipboard)
 		case lanPolicy:
 			if e := openPrivacyCenter(); e != nil {
 				u.message = e.Error()

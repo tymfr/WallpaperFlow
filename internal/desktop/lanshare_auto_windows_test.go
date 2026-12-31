@@ -194,3 +194,50 @@ func TestLANAutoControls(t *testing.T) {
 		t.Fatal("disable did not persist")
 	}
 }
+
+func TestLANCodeWhileSharing(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	cfg := autoFixture(t)
+	initStyle()
+	defer freeStyle()
+	defer closeLANShare()
+	lanAuto.cfg = cfg
+	sharing = &lanJob{session: &lanshare.Session{}}
+	defer func() { sharing = nil }()
+	if err := openLANShare(); err != nil {
+		t.Fatal(err)
+	}
+	u := &lanForm
+	visible := func(h uintptr) bool { v, _, _ := user.NewProc("IsWindowVisible").Call(h); return v != 0 }
+	for _, show := range []bool{false, true, false, true} {
+		if ticked(u.show) != show {
+			send(u.show, 0xf5, 0, 0)
+		}
+		lanRefresh()
+		if visible(u.plain) != show || visible(u.code) == show || editText(u.codeField()) != cfg.Code || !u.readOnly {
+			t.Fatal("code display state", show)
+		}
+		if (send(u.codeField(), 0xd2, 0, 0) == 0) != show || !show && editText(u.plain) != "" {
+			t.Fatal("masking", show)
+		}
+		var copied string
+		u.copyCode(func(h uintptr, s string, file bool) error {
+			if h == u.h && !file {
+				copied = s
+			}
+			return nil
+		})
+		if copied != cfg.Code {
+			t.Fatal("copy lost code")
+		}
+	}
+	sharing = nil
+	lanRefresh()
+	send(u.plain, 0xb1, 0, ^uintptr(0))
+	send(u.plain, 0x102, 'A', 0)
+	send(u.show, 0xf5, 0, 0)
+	if editText(u.code) != "A" {
+		t.Fatal("edit lost when hiding")
+	}
+}

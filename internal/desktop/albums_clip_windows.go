@@ -39,6 +39,11 @@ func albumClipboard(h uintptr, path string, file bool) error {
 	if vaultHidden(path) || privateInput(path) != nil {
 		return errLocalOnly
 	}
+	return localClipboard(h, path, file)
+}
+
+// Do not let private text, including LAN pairing codes, sync to the cloud or history.
+func localClipboard(h uintptr, path string, file bool) error {
 	words, format, err := clipboardData(path, file)
 	if err != nil {
 		return err
