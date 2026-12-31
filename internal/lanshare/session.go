@@ -118,14 +118,18 @@ type Source interface {
 }
 
 type Session struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	local  netip.AddrPort
-	allow  func(netip.Addr) bool
-	client *http.Client
-	mu     sync.Mutex
-	peers  map[netip.AddrPort]time.Time
-	joined chan struct{}
+	observer Observer
+	receipts sync.Mutex
+	pending  map[string]pendingTransfer
+	closed   sync.WaitGroup
+	ctx      context.Context
+	cancel   context.CancelFunc
+	local    netip.AddrPort
+	allow    func(netip.Addr) bool
+	client   *http.Client
+	mu       sync.Mutex
+	peers    map[netip.AddrPort]time.Time
+	joined   chan struct{}
 }
 
 func Start(ctx context.Context, p netip.Prefix, code string, src Source) (*Session, error) {
@@ -157,7 +161,8 @@ func Start(ctx context.Context, p netip.Prefix, code string, src Source) (*Sessi
 		s.Close()
 		return nil, err
 	}
-	context.AfterFunc(s.ctx, func() { conn.Close(); send.Close() })
+	s.closed.Add(1)
+	context.AfterFunc(s.ctx, func() { defer s.closed.Done(); conn.Close(); send.Close() })
 	go s.announce(send, netip.AddrPortFrom(broadcast(p), port), secret)
 	go s.discover(conn, secret)
 	return s, nil
@@ -173,8 +178,13 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 	transport := &http.Transport{TLSClientConfig: cfg.Clone(), DialContext: d.DialContext, MaxConnsPerHost: 2, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second, DisableCompression: true, MaxResponseHeaderBytes: 4096}
 	client := &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	s := &Session{ctx: ctx, cancel: cancel, local: ln.Addr().(*net.TCPAddr).AddrPort(), allow: allow, client: client, peers: make(map[netip.AddrPort]time.Time), joined: make(chan struct{}, 1)}
+	if o, ok := src.(Observer); ok && validToken(o.DeviceID()) != "" {
+		s.observer = o
+		s.pending = make(map[string]pendingTransfer)
+	}
 	requests := make(chan struct{}, 4)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receipt := strings.HasPrefix(r.URL.Path, "/v1/receipt/")
 		if ctx.Err() != nil || r.Method != http.MethodGet {
 			http.NotFound(w, r)
 			return
@@ -186,9 +196,31 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
+		if s.observer != nil && validToken(r.Header.Get("X-WF-Device")) != "" {
+			w.Header().Set("X-WF-Device", s.observer.DeviceID())
+		}
 		switch {
+		case receipt:
+			// Peers fetch their single-use receipt only after saving. No request body.
+			w.Header().Set("Cache-Control", "no-store")
+			if !s.confirm(r) {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Length", "0")
+			w.WriteHeader(http.StatusOK)
 		case r.URL.Path == "/v1/list":
-			ids := src.List()
+			var ids []ID
+			var sizes map[ID]int64
+			if z, ok := src.(interface{ Sizes() map[ID]int64 }); ok && r.Header.Get("X-WF-Sizes") == "1" {
+				sizes = z.Sizes()
+				for id := range sizes {
+					ids = append(ids, id)
+				}
+				w.Header().Set("X-WF-Sizes", "1")
+			} else {
+				ids = src.List()
+			}
 			if len(ids) > maxItems {
 				w.WriteHeader(http.StatusRequestEntityTooLarge)
 				return
@@ -197,6 +229,13 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 			for _, id := range ids {
 				if _, err := w.Write(id[:]); err != nil {
 					return
+				}
+				if sizes != nil {
+					var n [4]byte
+					binary.BigEndian.PutUint32(n[:], uint32(sizes[id]))
+					if _, e := w.Write(n[:]); e != nil {
+						return
+					}
 				}
 			}
 		case strings.HasPrefix(r.URL.Path, "/v1/image/"):
@@ -213,7 +252,9 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 					w.Header().Set("Content-Type", "application/octet-stream")
 					w.Header().Set("Content-Length", fmt.Sprint(size))
 					w.Header().Set("X-WF-Format", ext)
-					io.CopyN(w, f, size)
+					row := s.begin(w, r, ID(raw), size)
+					n, err := io.CopyN(w, f, size)
+					s.finish(row, err == nil && n == size)
 					return
 				}
 			}
@@ -223,7 +264,8 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 		}
 	})
 	server := &http.Server{Handler: handler, TLSConfig: cfg, BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 4096}
-	context.AfterFunc(ctx, func() { ln.Close(); server.Close(); transport.CloseIdleConnections() })
+	s.closed.Add(1)
+	context.AfterFunc(ctx, func() { defer s.closed.Done(); ln.Close(); server.Close(); transport.CloseIdleConnections() })
 	go func() { defer cancel(); server.ServeTLS(&filteredListener{ln, allow}, "", "") }()
 	return s, nil
 }
@@ -245,7 +287,7 @@ func (l *filteredListener) Accept() (net.Conn, error) {
 		c.Close()
 	}
 }
-func (s *Session) Close()                  { s.cancel() }
+func (s *Session) Close()                  { s.cancel(); s.closed.Wait() }
 func (s *Session) Done() <-chan struct{}   { return s.ctx.Done() }
 func (s *Session) Joined() <-chan struct{} { return s.joined }
 
@@ -322,6 +364,12 @@ func (s *Session) fetch(a netip.AddrPort, path string, max int) (*http.Response,
 	if err != nil {
 		return nil, err
 	}
+	if s.observer != nil {
+		req.Header.Set("X-WF-Device", s.observer.DeviceID())
+	}
+	if path == "/v1/list" {
+		req.Header.Set("X-WF-Sizes", "1")
+	}
 	res, err := s.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -333,23 +381,38 @@ func (s *Session) fetch(a netip.AddrPort, path string, max int) (*http.Response,
 	return res, nil
 }
 func (s *Session) List(a netip.AddrPort) ([]ID, error) {
-	res, e := s.fetch(a, "/v1/list", maxItems*32)
+	ids, _, err := s.manifest(a)
+	return ids, err
+}
+func (s *Session) manifest(a netip.AddrPort) ([]ID, []int64, error) {
+	res, e := s.fetch(a, "/v1/list", maxItems*36)
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	defer res.Body.Close()
-	b, e := io.ReadAll(io.LimitReader(res.Body, maxItems*32+1))
+	width := 32
+	if res.Header.Get("X-WF-Sizes") == "1" {
+		width = 36
+	}
+	b, e := io.ReadAll(io.LimitReader(res.Body, int64(maxItems*width+1)))
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
-	if len(b)%32 != 0 {
-		return nil, errors.New("无效的壁纸清单")
+	if len(b)%width != 0 {
+		return nil, nil, errors.New("无效的壁纸清单")
 	}
-	ids := make([]ID, len(b)/32)
+	ids := make([]ID, len(b)/width)
+	sizes := make([]int64, len(ids))
 	for i := range ids {
-		copy(ids[i][:], b[i*32:])
+		copy(ids[i][:], b[i*width:])
+		if width == 36 {
+			n := binary.BigEndian.Uint32(b[i*width+32:])
+			if n <= MaxBytes {
+				sizes[i] = int64(n)
+			}
+		}
 	}
-	return ids, nil
+	return ids, sizes, nil
 }
 
 // Pull runs serially per device, so two peers advertising the same picture
@@ -361,29 +424,47 @@ type Library interface {
 }
 type Progress struct {
 	Online, Missing, Added, Failed int
+	Duplicates, Unknown            int
+	Bytes                          int64
 }
 
 func (s *Session) Pull(lib Library, report func(Progress)) Progress {
 	var p Progress
 	missing := map[ID][]netip.AddrPort{}
+	sizes := map[ID]int64{}
 	for _, a := range s.Peers() {
-		ids, e := s.List(a)
+		ids, lengths, e := s.manifest(a)
 		if e != nil {
 			p.Failed++
 			continue
 		}
 		p.Online++
-		for _, id := range ids {
-			if !lib.Has(id) {
-				choices := missing[id]
-				if len(choices) == 0 || choices[len(choices)-1] != a {
-					missing[id] = append(choices, a)
-				}
+		for i, id := range ids {
+			if lib.Has(id) {
+				p.Duplicates++
+				continue
+			}
+			if len(missing[id]) > 0 {
+				p.Duplicates++
+			}
+			if lengths[i] > 0 {
+				sizes[id] = lengths[i]
+			}
+			choices := missing[id]
+			if len(choices) == 0 || choices[len(choices)-1] != a {
+				missing[id] = append(choices, a)
 			}
 		}
 	}
 	p.Missing = len(missing)
+	p.Unknown = p.Missing - len(sizes)
+	for _, n := range sizes {
+		p.Bytes += n
+	}
 	report(p)
+	if check, ok := lib.(interface{ CanReceive(Progress) bool }); ok && p.Missing > 0 && !check.CanReceive(p) {
+		return p
+	}
 	for id, addrs := range missing {
 		if s.ctx.Err() != nil {
 			break
@@ -402,6 +483,9 @@ func (s *Session) Pull(lib Library, report func(Progress)) Progress {
 				ok = true
 			}
 			res.Body.Close()
+			if ok {
+				s.saved(a, id, res)
+			}
 			if ok || s.ctx.Err() != nil {
 				break
 			}
@@ -415,4 +499,90 @@ func (s *Session) Pull(lib Library, report func(Progress)) Progress {
 		report(p)
 	}
 	return p
+}
+
+func (s *Session) begin(w http.ResponseWriter, r *http.Request, id ID, n int64) Transfer {
+	if s.observer == nil {
+		return Transfer{}
+	}
+	addr, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return Transfer{}
+	}
+	row := transfer(r.Header.Get("X-WF-Device"), addr.Addr(), id, n)
+	if row.Device != "" {
+		s.receipts.Lock()
+		defer s.receipts.Unlock()
+		if len(s.pending) >= 256 {
+			for key, p := range s.pending {
+				if row.At.Sub(p.row.At) > time.Minute {
+					delete(s.pending, key)
+				}
+			}
+		}
+		if len(s.pending) < 4096 {
+			row.Ticket = NewCode()
+			s.pending[row.Ticket] = pendingTransfer{row: row}
+			w.Header().Set("X-WF-Receipt", row.Ticket)
+		}
+	}
+	return row
+}
+func (s *Session) finish(row Transfer, ok bool) {
+	if row.Digest == "" {
+		return
+	}
+	s.receipts.Lock()
+	defer s.receipts.Unlock()
+	p := s.pending[row.Ticket]
+	if !ok || p.ack {
+		delete(s.pending, row.Ticket)
+	} else if row.Ticket != "" {
+		p.sent = true
+		s.pending[row.Ticket] = p
+	}
+	if ok {
+		row.At = time.Now()
+		row.Confirmed = p.ack
+		s.observer.RecordTransfer(row)
+	}
+}
+
+// A receipt only confirms the exact stream issued to the same peer.
+// A fast client can acknowledge before CopyN returns on the server.
+func (s *Session) confirm(r *http.Request) bool {
+	ticket := validToken(strings.TrimPrefix(r.URL.Path, "/v1/receipt/"))
+	addr, e := netip.ParseAddrPort(r.RemoteAddr)
+	if ticket == "" || e != nil {
+		return false
+	}
+	s.receipts.Lock()
+	defer s.receipts.Unlock()
+	p, ok := s.pending[ticket]
+	if !ok || p.ack || p.row.Device != r.Header.Get("X-WF-Device") || p.row.Address != addr.Addr().String() || time.Since(p.row.At) > time.Minute {
+		return false
+	}
+	if p.sent {
+		delete(s.pending, ticket)
+		p.row.Confirmed = true
+		s.observer.RecordTransfer(p.row)
+	} else {
+		p.ack = true
+		s.pending[ticket] = p
+	}
+	return true
+}
+func (s *Session) saved(a netip.AddrPort, id ID, res *http.Response) {
+	if s.observer == nil {
+		return
+	}
+	row := transfer(res.Header.Get("X-WF-Device"), a.Addr(), id, res.ContentLength)
+	row.Received = true
+	s.observer.RecordTransfer(row)
+	if ticket := validToken(res.Header.Get("X-WF-Receipt")); ticket != "" && row.Device != "" {
+		// An unacknowledged save remains successful locally. Never re-fetch the image.
+		if reply, e := s.fetch(a, "/v1/receipt/"+ticket, 0); e == nil {
+			reply.Body.Close()
+		}
+	}
 }

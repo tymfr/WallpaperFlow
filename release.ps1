@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='设置中心新增局域网同享入口，支持登录后自动发现设备、补齐新壁纸。网络就绪后自动重试。'
+ [string]$Notes='局域网同享支持多选目录并指定接收位置，按电脑查看最近 24 小时的收发明细与保存回执。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

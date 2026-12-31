@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -60,16 +61,24 @@ func (cfg lanConfig) pick(available []lanshare.Binding) (netip.Prefix, bool) {
 	return candidate, count == 1
 }
 func (cfg lanConfig) validateRoots() error {
-	if len(cfg.Dirs) == 0 {
+	if len(cfg.Dirs) == 0 || pathIndex(cfg.Dirs, cfg.destination()) < 0 {
 		return errors.New("请先选择壁纸目录")
 	}
+	out := filepath.Join(cfg.destination(), "局域网同享")
+	if pathIndex(current.Directories, out) >= 0 && pathIndex(cfg.Dirs, out) < 0 {
+		return errors.New("接收子目录已单独绑定，请选中该目录或更换接收位置")
+	}
+	ready := false
 	for _, root := range cfg.Dirs {
-		if pathIndex(current.Directories, root) < 0 || vaultHidden(root) || !privacyLocalPath(root) || syncParents(root) != nil {
+		if pathIndex(current.Directories, root) < 0 || vaultHidden(root) {
 			return errors.New("请检查共享目录是否仍是本机已绑定的普通目录")
 		}
-		if info, e := os.Stat(root); e != nil || !info.IsDir() {
-			return errors.New("壁纸目录暂不可用")
+		if lanAvailable(root) {
+			ready = true
 		}
+	}
+	if !ready {
+		return errors.New("壁纸目录暂不可用")
 	}
 	return nil
 }
@@ -164,6 +173,9 @@ func startLAN(cfg lanConfig, p netip.Prefix, manual bool) error {
 		return e
 	}
 	disk := lanNewDisk(cfg.Dirs)
+	disk.limitToSelection(current.Directories)
+	disk.out = filepath.Join(cfg.destination(), "局域网同享")
+	disk.history = lanHistory()
 	session, e := lanshare.Start(ctx, p, cfg.Code, disk)
 	if e != nil {
 		cancel()

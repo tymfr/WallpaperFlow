@@ -20,22 +20,34 @@ const (
 	lanPolicy
 	lanAutomatic
 	lanCopy
+	lanManage
+	lanRecords
 )
 const lanClass = "WallpaperFlowLANShare"
 
 type lanConfig struct {
+	Receive         string `json:",omitempty"`
 	Code, Address   string
 	Auto            bool   `json:",omitempty"`
 	Adapter, Subnet string `json:",omitempty"`
 	Dirs            []string
 }
+
+func (cfg lanConfig) destination() string {
+	if cfg.Receive == "" && len(cfg.Dirs) > 0 {
+		return cfg.Dirs[0]
+	}
+	return cfg.Receive
+}
+
 type lanWindow struct {
+	selection                                                lanConfig
+	estimate, destination                                    uintptr
 	plain                                                    uintptr
 	revealed, readOnly                                       bool
 	h, code, network, folder, status, peers, show, auto, tip uintptr
 	buttons                                                  map[uintptr]uintptr
 	bindings                                                 []lanshare.Binding
-	roots                                                    [][]string
 	message, lastStatus, lastPeers, lastTip, warning         string
 }
 
@@ -56,7 +68,7 @@ func openLANShare() error {
 		}
 		lanRegistered = true
 	}
-	h, e := centered(lanClass, "拾景 · 局域网同享", 680, 512, 0x02c80000)
+	h, e := centered(lanClass, "拾景 · 局域网同享", 680, 548, 0x02c80000)
 	if e != nil {
 		return e
 	}
@@ -97,27 +109,14 @@ func openLANShare() error {
 	setSelection(u.network, ni)
 	button(lanPolicy, "联网权限", 506, 93, 147)
 	label("壁纸目录", 24, 148, 104, false)
-	names := []string{}
-	fi := 0
-	for i, root := range current.Directories {
-		names = append(names, root)
-		u.roots = append(u.roots, []string{root})
-		if slices.Equal(cfg.Dirs, []string{root}) {
-			fi = i
-		}
+	u.selection = lanConfig{Dirs: slices.Clone(cfg.Dirs), Receive: cfg.destination()}
+	if len(u.selection.Dirs) == 0 && len(current.Directories) > 0 {
+		u.selection.Dirs = []string{current.Directories[0]}
 	}
-	if len(current.Directories) > 1 {
-		names = append(names, "全部绑定目录 · 收到的原图存入第一目录")
-		u.roots = append(u.roots, slices.Clone(current.Directories))
-		if slices.Equal(cfg.Dirs, current.Directories) {
-			fi = len(names) - 1
-		}
-	}
-	if len(names) == 0 {
-		names = []string{"请先在首页绑定壁纸目录"}
-	}
-	u.folder = formCombo(h, 134, 146, 519, names, 0)
-	setSelection(u.folder, fi)
+	u.folder = label("", 134, 148, 355, false)
+	button(lanManage, "管理共享目录", 506, 142, 147)
+	u.destination = label("", 24, 277, 633, false)
+	u.updateFolders()
 	label("共享码", 24, 198, 78, false)
 	u.code = formControl(h, "EDIT", cfg.Code, 0x8100a0, 104, 195, 317, 31, 0)
 	u.plain = formControl(h, "EDIT", "", 0x810080, 104, 195, 317, 31, 0)
@@ -130,15 +129,16 @@ func openLANShare() error {
 	button(lanCopy, "复制", 504, 192, 66)
 	u.show = formControl(h, "BUTTON", "显示", 0x10003, 581, 196, 76, 28, lanShow)
 	label("已有共享码无需重新生成。只给可信设备，子目录中的原图也会同步，可能含 GPS。", 24, 246, 636, false)
-	label("新图存入「局域网同享」子目录。只补缺，不同步删除，删掉的图可能再次补回。", 24, 277, 636, false)
 	u.auto = formControl(h, "BUTTON", "登录 Windows 后自动启动拾景并共享", 0x10003, 24, 312, 390, 28, lanAutomatic)
 	setTick(u.auto, cfg.Auto)
 	u.tip = label("", 24, 344, 635, false)
 	u.peers = label("", 24, 378, 634, true)
 	u.status = label("", 24, 406, 634, false)
-	button(lanNow, "立即同步", 24, 443, 131)
-	button(lanStop, "停止共享", 343, 443, 140)
-	button(lanStart, "启动共享", 503, 443, 150)
+	u.estimate = label("", 24, 434, 633, false)
+	button(lanNow, "立即同步", 24, 477, 131)
+	button(lanRecords, "收发记录 · 24h", 166, 477, 166)
+	button(lanStop, "停止共享", 343, 477, 140)
+	button(lanStart, "启动共享", 503, 477, 150)
 	u.message = "未启动 · 关闭窗口后，已启动的共享会在后台继续"
 	lanRefresh()
 	displayForm(h)
@@ -175,6 +175,8 @@ func (u *lanWindow) lockCode(lock bool) {
 		mode = 1
 		u.reveal(false)
 		setText(u.code, lanAuto.cfg.Code)
+		u.selection = lanConfig{Dirs: slices.Clone(lanAuto.cfg.Dirs), Receive: lanAuto.cfg.destination()}
+		u.updateFolders()
 	}
 	for _, field := range []uintptr{u.code, u.plain} {
 		send(field, 0xcf, mode, 0) // EM_SETREADONLY keeps the active code selectable.
@@ -248,8 +250,20 @@ func lanRefresh() {
 			user.NewProc("EnableWindow").Call(h, v)
 		}
 	}
+	estimate := "只补缺，不同步删除 · 点击「收发记录」按电脑查看最近 24 小时"
+	if sharing != nil && sharing.disk != nil {
+		if line, ok := sharing.disk.estimate.Load().(string); ok {
+			estimate = line
+		}
+	}
+	if recentLAN != nil && recentLAN.failed.Load() {
+		estimate = "收发记录暂时无法保存，请检查本机数据目录"
+	}
+	if editText(u.estimate) != estimate {
+		setText(u.estimate, estimate)
+	}
 	u.lockCode(sharing != nil)
-	for _, h := range []uintptr{u.network, u.folder, u.buttons[lanNew], u.buttons[lanStart]} {
+	for _, h := range []uintptr{u.network, u.buttons[lanNew], u.buttons[lanStart]} {
 		enable(h, sharing == nil)
 	}
 	enable(u.buttons[lanNow], sharing != nil)
@@ -270,12 +284,12 @@ func lanBegin() error {
 	if !networkPolicy().allows(networkLAN, true) {
 		return errors.New("请在联网权限中选「每次询问」，或在自定义中启用「文件同步与局域网」")
 	}
-	ni, fi := selected(u.network), selected(u.folder)
-	if ni >= len(u.bindings) || fi >= len(u.roots) {
+	ni := selected(u.network)
+	if ni >= len(u.bindings) {
 		return errors.New("请检查局域网连接和绑定目录，重新打开此窗口")
 	}
 	p := u.bindings[ni].Prefix
-	cfg := lanConfig{Code: strings.ToUpper(editText(u.codeField())), Address: p.Addr().String(), Dirs: u.roots[fi], Auto: ticked(u.auto), Adapter: u.bindings[ni].Adapter, Subnet: p.Masked().String()}
+	cfg := lanConfig{Code: strings.ToUpper(editText(u.codeField())), Address: p.Addr().String(), Dirs: slices.Clone(u.selection.Dirs), Receive: u.selection.destination(), Auto: ticked(u.auto), Adapter: u.bindings[ni].Adapter, Subnet: p.Masked().String()}
 	if cfg.Auto && !networkPolicy().allows(networkLAN, false) {
 		return errors.New(lanNeedPermission)
 	}
@@ -285,7 +299,7 @@ func lanBegin() error {
 	if e := cfg.validateRoots(); e != nil {
 		return e
 	}
-	msg := "同组设备将互相复制以下目录及子目录的照片原件，可能包含 GPS 位置。\n\n" + strings.Join(cfg.Dirs, "\n") + "\n\n收到的照片会保留在 " + filepath.Join(cfg.Dirs[0], "局域网同享") + "。只与信任的设备共享，确认启动？"
+	msg := "同组设备将互相复制以下目录及子目录的照片原件，可能包含 GPS 位置。\n\n" + strings.Join(cfg.Dirs, "\n") + "\n\n收到的照片会保留在 " + filepath.Join(cfg.destination(), "局域网同享") + "。只与信任的设备共享，确认启动？"
 	if cfg.Auto {
 		msg += "\n\n同时开启拾景登录启动。以后登录 Windows 后，将在相同网卡和子网自动同步，无需再次确认。"
 	}
@@ -312,6 +326,10 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		}
 		u.warning = ""
 		switch w & 0xffff {
+		case lanManage, lanRecords:
+			if e := openLANDetails(w & 0xffff); e != nil {
+				u.warning = e.Error()
+			}
 		case lanAutomatic:
 			if err := lanChangeAuto(u); err != nil {
 				setTick(u.auto, lanAuto.cfg.Auto)
@@ -356,6 +374,7 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		lanRefresh()
 	case wmDestroy:
 		if h == lanForm.h {
+			closeLANDetails()
 			lanForm = lanWindow{}
 		}
 	default:

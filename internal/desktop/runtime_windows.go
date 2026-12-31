@@ -459,6 +459,10 @@ func startServices(mode string) {
 	}
 	services = true
 	initLANAuto(mode)
+	if _, e := os.Stat(dataPath(lanJournalName)); e == nil {
+		lanHistory()
+		lanHistoryTick(time.Now())
+	}
 	albumPlaybackStart()
 	aiRuntimeStart()
 	jobsStart()
@@ -561,6 +565,10 @@ func startPlayback(mode string) error {
 func shutdownServices() {
 	lanAuto = lanAutoState{}
 	closeLANShare()
+	if recentLAN != nil {
+		_ = recentLAN.flush(time.Now())
+		recentLAN = nil
+	}
 	closeQuickSearch()
 	scenesStop()
 	productStop()

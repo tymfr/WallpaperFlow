@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sys/windows"
 	"photo-rotator/internal/lanshare"
 )
 
@@ -26,15 +27,82 @@ type lanFile struct {
 	size, stamp int64
 }
 type lanDisk struct {
-	dirs  []string
-	out   string
-	mu    sync.RWMutex
-	byID  map[lanshare.ID]lanFile
-	cache map[string]lanFile
+	excluded    map[string]bool
+	history     *lanJournal
+	estimate    atomic.Value
+	counts      atomic.Value
+	unavailable int
+	dirs        []string
+	out         string
+	mu          sync.RWMutex
+	byID        map[lanshare.ID]lanFile
+	cache       map[string]lanFile
 }
 
 func lanNewDisk(dirs []string) *lanDisk {
 	return &lanDisk{dirs: slices.Clone(dirs), out: filepath.Join(dirs[0], "局域网同享"), byID: make(map[lanshare.ID]lanFile)}
+}
+func (d *lanDisk) limitToSelection(bound []string) {
+	d.excluded = map[string]bool{}
+	for _, dir := range bound {
+		if pathIndex(d.dirs, dir) < 0 {
+			d.excluded[catKey(dir)] = true
+		}
+	}
+}
+func (d *lanDisk) Sizes() map[lanshare.ID]int64 {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	m := make(map[lanshare.ID]int64, len(d.byID))
+	for id, f := range d.byID {
+		if !vaultHidden(f.path) && !lanSensitive(id) {
+			m[id] = f.size
+		}
+	}
+	return m
+}
+func lanAvailable(path string) bool {
+	if !privacyLocalPath(path) || vaultHidden(path) || syncParents(path) != nil {
+		return false
+	}
+	info, e := os.Stat(path)
+	return e == nil && info.IsDir()
+}
+func lanFree(path string) (int64, bool) {
+	var free uint64
+	if !lanAvailable(path) || windows.GetDiskFreeSpaceEx(wide(path), &free, nil, nil) != nil {
+		return 0, false
+	}
+	return int64(free), true
+}
+func lanAmount(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.2f MB", float64(n)/(1<<20))
+	default:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	}
+}
+func (d *lanDisk) CanReceive(p lanshare.Progress) bool {
+	free, ok := lanFree(filepath.Dir(d.out))
+	note := fmt.Sprintf("预计新增 %d 张 · %s · 去重 %d", p.Missing, lanAmount(p.Bytes), p.Duplicates)
+	if p.Unknown > 0 {
+		note += fmt.Sprintf(" · 另有 %d 张大小未知", p.Unknown)
+	}
+	if !ok {
+		note = "接收目录不可用，恢复后自动补齐 · " + note
+	} else if p.Bytes > free {
+		note = "剩余空间不足，已暂停接收 · " + note
+	} else {
+		note += " · 可用 " + lanAmount(free)
+	}
+	if d.unavailable > 0 {
+		note = fmt.Sprintf("%d 个目录离线 · ", d.unavailable) + note
+	}
+	d.estimate.Store(note)
+	return ok && p.Bytes <= free
 }
 func lanSensitive(id lanshare.ID) bool { return sensitivePending(hex.EncodeToString(id[:])) }
 
@@ -96,10 +164,14 @@ func (d *lanDisk) scan(ctx context.Context) (int, error) {
 	next := make(map[string]lanFile)
 	files := make(map[lanshare.ID]lanFile)
 	skipped := 0
+	d.unavailable = 0
+	counts := map[string]int{}
 	for _, root := range d.dirs {
-		if !privacyLocalPath(root) || vaultHidden(root) {
-			return 0, errLocalOnly
+		if !lanAvailable(root) {
+			d.unavailable++
+			continue
 		}
+		before := len(next)
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, e error) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -108,6 +180,9 @@ func (d *lanDisk) scan(ctx context.Context) (int, error) {
 				return e
 			}
 			if entry.IsDir() {
+				if d.excluded[catKey(path)] {
+					return fs.SkipDir
+				}
 				if strings.EqualFold(entry.Name(), ".WallpaperFlow-Recycle") || vaultHidden(path) || !privacyLocalPath(path) {
 					return fs.SkipDir
 				}
@@ -146,14 +221,24 @@ func (d *lanDisk) scan(ctx context.Context) (int, error) {
 			files[f.id] = f
 			return nil
 		})
-		if err != nil {
-			return 0, err
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
 		}
+		if err != nil {
+			d.unavailable++
+			continue
+		}
+		counts[catKey(root)] = len(next) - before
 	}
+	d.counts.Store(counts)
 	d.cache = next
 	d.mu.Lock()
 	d.byID = files
 	d.mu.Unlock()
+	if len(counts) == 0 {
+		d.estimate.Store("所有目录暂不可用，稍后自动重试")
+		return skipped, errLocalOnly
+	}
 	return skipped, ctx.Err()
 }
 
@@ -182,13 +267,16 @@ func (d *lanDisk) Save(ctx context.Context, id lanshare.ID, ext string, size int
 		return fs.ErrPermission
 	}
 	if d.Has(id) {
-		return nil
+		return fs.ErrExist
 	}
 	var head [12]byte
 	if _, e := io.ReadFull(r, head[:]); e != nil || !lanFormat(ext, head[:]) {
 		return fs.ErrInvalid
 	}
-	if e := os.MkdirAll(d.out, 0700); e != nil {
+	if free, ok := lanFree(filepath.Dir(d.out)); !ok || size > free {
+		return errors.New("接收目录不可用或空间不足")
+	}
+	if e := os.Mkdir(d.out, 0700); e != nil && !os.IsExist(e) {
 		return e
 	}
 	if e := syncParents(d.out); e != nil {
@@ -225,7 +313,7 @@ func (d *lanDisk) Save(ctx context.Context, id lanshare.ID, ext string, size int
 			return e
 		}
 		if digest, e := curationHash(ctx, dest); e == nil && bytes.Equal([]byte(digest), id[:]) {
-			return nil
+			break
 		}
 		dest = filepath.Join(d.out, fmt.Sprintf("%s-%d%s", name, i, ext))
 	}
@@ -268,7 +356,12 @@ func (j *lanJob) run(ctx context.Context) {
 		} else if e == nil {
 			base := j.added.Load()
 			count := len(j.disk.List())
+			first := true
 			j.session.Pull(j.disk, func(p lanshare.Progress) {
+				if first && p.Missing == 0 {
+					j.disk.CanReceive(p)
+				}
+				first = false
 				j.added.Store(base + int64(p.Added))
 				j.note.Store(fmt.Sprintf("本机 %d 张  ·  已连接 %d 台  ·  本次新增 %d  ·  待接收 %d  ·  跳过 %d  ·  失败 %d", count+p.Added, p.Online, base+int64(p.Added), p.Missing, skipped, p.Failed))
 			})
@@ -285,6 +378,8 @@ func (j *lanJob) run(ctx context.Context) {
 	}
 }
 func lanTick() {
+	lanHistoryTick(time.Now())
+	refreshLANDetails()
 	j := sharing
 	if j == nil {
 		tryLANAuto(time.Now())
@@ -327,6 +422,7 @@ func stopLAN(message string) {
 	lanRefresh()
 }
 func closeLANShare() {
+	closeLANDetails()
 	if sharing != nil {
 		stopLAN("已停止共享")
 	}
