@@ -10,7 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
-	{"19.13.0", []string{"人像精修新增三种美肤风格、参考图匹配和预设。", "支持全身肤色协调，优化脸颊轮廓与下颌过渡。", "支持放大对比、拖动预览和批量精修。"}},
+	{"19.13.0", []string{"人像精修新增三种美肤风格、参考图匹配和预设。", "支持全身肤色协调，优化脸颊轮廓与下颌过渡。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.12.0", []string{"文件同步两端可选本地、FTP 或 SFTP 目录。", "支持测试连接、浏览远程目录和定时同步。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.3", []string{"优先复制缺失文件，仅校验同名同大小文件。", "连续更新同一文件时，每个旧版本单独归档。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.11.2", []string{"优先复制缺失文件，仅校验同名同大小文件。", "同步时显示进度，保留双方时自动添加版本号。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -149,7 +149,6 @@ func (entry releaseEntry) notes() string {
 func init() {
 	english["人像精修新增三种美肤风格、参考图匹配和预设。"] = "Portrait retouching adds three skin styles, reference matching and presets."
 	english["支持全身肤色协调，优化脸颊轮廓与下颌过渡。"] = "Coordinate skin tones across the body with refined cheek and jawline transitions."
-	english["支持放大对比、拖动预览和批量精修。"] = "Zoom, compare and pan previews, or retouch photos in batches."
 	english["文件同步两端可选本地、FTP 或 SFTP 目录。"] = "Select local, FTP or SFTP folders on either side of a sync task."
 	english["支持测试连接、浏览远程目录和定时同步。"] = "Test connections, browse remote folders and schedule transfers."
 	english["连续更新同一文件时，每个旧版本单独归档。"] = "Keep each previous version when a file changes in quick succession."
