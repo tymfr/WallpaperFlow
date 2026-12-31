@@ -91,6 +91,10 @@ func (s *rtSeg) sample(x, y int, pix []byte) (float64, float64, float64) {
 
 var rtGPUDevice atomic.Int32
 
+// Preview and batch export can start together. Keep the skin model's
+// DirectML session lifecycle exclusive, including release on error.
+var rtSkinSession sync.Mutex
+
 func (p *rtPhoto) segment(b renderBitmap) error {
 	if !rtSkinOK() {
 		return fmt.Errorf("皮肤模型校验失败")
@@ -98,6 +102,8 @@ func (p *rtPhoto) segment(b renderBitmap) error {
 	if p.opts.NoSkin {
 		return nil
 	}
+	rtSkinSession.Lock()
+	defer rtSkinSession.Unlock()
 	var last error
 	devices := []int{0, 1, 2, -1}
 	if known := rtGPUDevice.Load(); known < 0 {
