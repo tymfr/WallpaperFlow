@@ -118,18 +118,19 @@ type Source interface {
 }
 
 type Session struct {
-	observer Observer
-	receipts sync.Mutex
-	pending  map[string]pendingTransfer
-	closed   sync.WaitGroup
-	ctx      context.Context
-	cancel   context.CancelFunc
-	local    netip.AddrPort
-	allow    func(netip.Addr) bool
-	client   *http.Client
-	mu       sync.Mutex
-	peers    map[netip.AddrPort]time.Time
-	joined   chan struct{}
+	observer   Observer
+	receipts   sync.Mutex
+	pending    map[string]pendingTransfer
+	closed     sync.WaitGroup
+	ctx        context.Context
+	cancel     context.CancelFunc
+	local      netip.AddrPort
+	allow      func(netip.Addr) bool
+	client     *http.Client
+	mu         sync.Mutex
+	peers      map[netip.AddrPort]time.Time
+	identities map[netip.AddrPort]Peer
+	joined     chan struct{}
 }
 
 func Start(ctx context.Context, p netip.Prefix, code string, src Source) (*Session, error) {
@@ -198,8 +199,15 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 		}
 		if s.observer != nil && validToken(r.Header.Get("X-WF-Device")) != "" {
 			w.Header().Set("X-WF-Device", s.observer.DeviceID())
+			if r.Header.Get("X-WF-Names") == "1" {
+				w.Header().Set("X-WF-Name", encodedName(s.observer))
+			}
 		}
 		switch {
+		case r.URL.Path == "/v1/device":
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Length", "0")
+			w.WriteHeader(http.StatusOK)
 		case receipt:
 			// Peers fetch their single-use receipt only after saving. No request body.
 			w.Header().Set("Cache-Control", "no-store")
@@ -326,21 +334,32 @@ func (s *Session) discover(c *net.UDPConn, key []byte) {
 		if t < now.Unix()-300 || t > now.Unix()+300 || !hmac.Equal(buf[:n], beacon(key, remote.Addr(), t)) {
 			continue
 		}
-		s.remember(netip.AddrPortFrom(remote.Addr(), port), now)
+		addr := netip.AddrPortFrom(remote.Addr(), port)
+		if s.remember(addr, now) && s.observer != nil {
+			// Resolve even if a large directory is still being indexed.
+			go func() {
+				if res, e := s.fetch(addr, "/v1/device", 0); e == nil {
+					res.Body.Close()
+				}
+			}()
+		}
 	}
 }
-func (s *Session) remember(a netip.AddrPort, now time.Time) {
+func (s *Session) remember(a netip.AddrPort, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, known := s.peers[a]; known || len(s.peers) < maxPeers {
+	if last, known := s.peers[a]; known || len(s.peers) < maxPeers {
 		s.peers[a] = now
-		if !known {
+		if !known || now.Sub(last) > 16*time.Second {
+			delete(s.identities, a)
 			select {
 			case s.joined <- struct{}{}:
 			default:
 			}
+			return true
 		}
 	}
+	return false
 }
 func (s *Session) Peers() []netip.AddrPort {
 	s.mu.Lock()
@@ -349,6 +368,7 @@ func (s *Session) Peers() []netip.AddrPort {
 	for a, t := range s.peers {
 		if time.Since(t) > 16*time.Second {
 			delete(s.peers, a)
+			delete(s.identities, a)
 			continue
 		}
 		peers = append(peers, a)
@@ -366,6 +386,10 @@ func (s *Session) fetch(a netip.AddrPort, path string, max int) (*http.Response,
 	}
 	if s.observer != nil {
 		req.Header.Set("X-WF-Device", s.observer.DeviceID())
+		req.Header.Set("X-WF-Names", "1")
+		if strings.HasPrefix(path, "/v1/image/") && s.supportsNames(a) {
+			req.Header.Set("X-WF-Name", encodedName(s.observer))
+		}
 	}
 	if path == "/v1/list" {
 		req.Header.Set("X-WF-Sizes", "1")
@@ -377,6 +401,9 @@ func (s *Session) fetch(a netip.AddrPort, path string, max int) (*http.Response,
 	if res.StatusCode != http.StatusOK || res.ContentLength > int64(max) {
 		res.Body.Close()
 		return nil, errors.New("对方暂时无法提供图片")
+	}
+	if path == "/v1/list" || path == "/v1/device" {
+		s.notePeer(a, res.Header.Get("X-WF-Device"), res.Header.Get("X-WF-Name"))
 	}
 	return res, nil
 }
@@ -511,6 +538,7 @@ func (s *Session) begin(w http.ResponseWriter, r *http.Request, id ID, n int64) 
 	}
 	row := transfer(r.Header.Get("X-WF-Device"), addr.Addr(), id, n)
 	if row.Device != "" {
+		row.Name = decodedName(r.Header.Get("X-WF-Name"))
 		s.receipts.Lock()
 		defer s.receipts.Unlock()
 		if len(s.pending) >= 256 {
@@ -577,6 +605,9 @@ func (s *Session) saved(a netip.AddrPort, id ID, res *http.Response) {
 		return
 	}
 	row := transfer(res.Header.Get("X-WF-Device"), a.Addr(), id, res.ContentLength)
+	if row.Device != "" {
+		row.Name = decodedName(res.Header.Get("X-WF-Name"))
+	}
 	row.Received = true
 	s.observer.RecordTransfer(row)
 	if ticket := validToken(res.Header.Get("X-WF-Receipt")); ticket != "" && row.Device != "" {

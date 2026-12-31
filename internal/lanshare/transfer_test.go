@@ -15,12 +15,14 @@ import (
 type loggedAlbum struct {
 	*album
 	device string
+	name   string
 	lock   sync.Mutex
 	events []Transfer
 	reject bool
 }
 
-func (a *loggedAlbum) DeviceID() string { return a.device }
+func (a *loggedAlbum) DeviceID() string   { return a.device }
+func (a *loggedAlbum) DeviceName() string { return a.name }
 func (a *loggedAlbum) RecordTransfer(r Transfer) {
 	a.lock.Lock()
 	defer a.lock.Unlock()

@@ -27,6 +27,7 @@ const ldClass = "WallpaperFlowLANDetails"
 const lanPage = 12
 
 type lanDetailsWindow struct {
+	editor                                                            *lanNameEditor
 	h, kind, list, summary, details, combo, filter, query, back, next uintptr
 	roots, choices, peers                                             []string
 	destination                                                       string
@@ -63,8 +64,11 @@ func openLANDetails(kind uintptr) error {
 		return errOffline
 	}
 	if ld != nil {
-		displayForm(ld.h)
-		return nil
+		if ld.kind == kind || ld.kind == lanManage || ld.kind == lanDevices {
+			displayForm(ld.h)
+			return nil
+		}
+		closeLANDetails()
 	}
 	if !ldRegistered {
 		if e := register(ldClass, lanDetailsProc, whiteBrush); e != nil {
@@ -75,6 +79,8 @@ func openLANDetails(kind uintptr) error {
 	title := "管理共享目录"
 	if kind == lanRecords {
 		title = "收发记录 · 最近 24 小时"
+	} else if kind == lanDevices {
+		title = "电脑与备注"
 	}
 	h, e := createCentered(0, ldClass, "拾景 · "+title, 740, 508, 0x02c80000, lanForm.h)
 	if e != nil {
@@ -89,7 +95,9 @@ func openLANDetails(kind uintptr) error {
 		return formControl(h, "BUTTON", text, 0x1000b, x, y, w, 35, id)
 	}
 	send(label(title, 22, 16, 342), 0x30, boldFont, 1)
-	if kind == lanManage {
+	if kind == lanDevices {
+		v.buildNames()
+	} else if kind == lanManage {
 		v.roots = slices.Clone(current.Directories)
 		v.destination = lanForm.selection.destination()
 		btn(ldAll, "全选", 535, 12, 84)
@@ -138,7 +146,8 @@ func openLANDetails(kind uintptr) error {
 		send(v.list, 0x194, 2600, 0)
 		send(v.list, 0x30, smallFont, 1)
 		v.details = formControl(h, "EDIT", "", 0x810880, 22, 382, 694, 28, 0)
-		label("输入文件名或摘要查询 · 双击查看本机图片 · 未确认含旧版设备", 22, 414, 695)
+		label("可搜电脑名、备注、文件名或摘要 · 双击查看本机图片", 22, 414, 695)
+		btn(lanDevices, "电脑与备注", 22, 453, 150)
 		v.back = btn(ldPrev, "上一页", 301, 453, 112)
 		v.next = btn(ldNext, "下一页", 425, 453, 112)
 		btn(2, "关闭", 556, 453, 160)
@@ -275,22 +284,18 @@ func (v *lanDetailsWindow) showRecords() {
 	word := strings.ToLower(editText(v.query))
 	rows := lanHistory().snapshot(now)
 	v.rows = nil
-	devices := map[string]string{}
-	ips := map[string]bool{}
+	devices := lanHistory().names.Load().computers(rows, lanLivePeers(), true)
 	tx, rx, ack := 0, 0, 0
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		if vaultHidden(r.Path) || sensitivePending(r.Digest) {
 			continue
 		}
-		if _, ok := devices[r.peer()]; !ok {
-			devices[r.peer()] = r.Address
-			ips[r.Address] = true
-			if r.Device != "" {
-				devices[r.peer()] += " · " + r.Device[:min(len(r.Device), 6)]
-			}
+		match := word
+		if word != "" && strings.Contains(strings.ToLower(devices[r.peer()].label()+" "+r.Address+" "+r.Name), word) {
+			match = ""
 		}
-		if !r.matches(peer, filter, word) {
+		if !r.matches(peer, filter, match) {
 			continue
 		}
 		v.rows = append(v.rows, r)
@@ -303,19 +308,7 @@ func (v *lanDetailsWindow) showRecords() {
 			}
 		}
 	}
-	if sharing != nil {
-		for _, p := range sharing.session.Peers() {
-			ip := p.Addr().String()
-			if !ips[ip] {
-				devices[ip] = ip
-			}
-		}
-	}
-	keys := []string{}
-	for k := range devices {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
+	keys := lanComputerKeys(devices)
 	if peer != "" && !slices.Contains(keys, peer) {
 		peer = ""
 		v.peers = nil
@@ -325,7 +318,7 @@ func (v *lanDetailsWindow) showRecords() {
 	}
 	labels := []string{"全部电脑"}
 	for _, k := range keys {
-		labels = append(labels, devices[k])
+		labels = append(labels, devices[k].label())
 	}
 	v.peers = append([]string{""}, keys...)
 	if !slices.Equal(v.lastPeers, labels) && send(v.combo, 0x157, 0, 0) == 0 {
@@ -338,7 +331,7 @@ func (v *lanDetailsWindow) showRecords() {
 	setText(v.summary, fmt.Sprintf("当前结果   发出 %d 张 · 对方已保存 %d 张 · 未确认 %d 张 · 收到 %d 张     %d / %d 页", tx, ack, tx-ack, rx, v.page+1, pages))
 	lines := []string{}
 	for _, r := range v.rows[v.page*lanPage : min(len(v.rows), (v.page+1)*lanPage)] {
-		lines = append(lines, fmt.Sprintf("%s    %-15s    %s    %s    %s", r.At.Local().Format("02日 15:04:05"), r.Address, r.state(), lanAmount(r.Size), r.name()))
+		lines = append(lines, fmt.Sprintf("%s    %-15s    %s    %s    %s", r.At.Local().Format("02日 15:04:05"), devices[r.peer()].title(), r.state(), lanAmount(r.Size), r.name()))
 	}
 	if len(lines) == 0 {
 		lines = []string{"最近 24 小时没有符合条件的文件记录"}
@@ -364,9 +357,12 @@ func (v *lanDetailsWindow) fileInfo() {
 		return
 	}
 	row := v.rows[v.page*lanPage+n]
-	setText(v.details, fmt.Sprintf("%s · %s · 摘要 %.12s · %s", row.At.Local().Format(time.DateTime), row.state(), row.Digest, row.Path))
+	setText(v.details, fmt.Sprintf("%s · %s · %s · 摘要 %.12s · %s", row.At.Local().Format(time.DateTime), row.Address, row.state(), row.Digest, row.Path))
 }
 func refreshLANDetails() {
+	if ld != nil && ld.kind == lanDevices && !vaultLocked() && !privateMode() && time.Now().After(ld.refresh) {
+		ld.refreshNames()
+	}
 	if ld != nil && ld.kind == lanRecords && !vaultLocked() && !privateMode() && time.Now().After(ld.refresh) && send(ld.combo, 0x157, 0, 0) == 0 {
 		ld.showRecords()
 	}
@@ -387,6 +383,14 @@ func lanDetailsProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		}
 		id, event := w&0xffff, w>>16
+		if v.kind == lanDevices {
+			if event == 1 && id == ldList {
+				v.chooseComputer()
+			} else if event == 0 {
+				v.nameCommand(id)
+			}
+			return 0
+		}
 		if event == 2 && id == ldList && v.kind == lanRecords {
 			n := int(int32(send(v.list, 0x188, 0, 0)))
 			if n >= 0 && v.page*lanPage+n < len(v.rows) {
@@ -415,6 +419,8 @@ func lanDetailsProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 		} else if event == 0 {
 			switch id {
+			case lanDevices:
+				_ = openLANDetails(lanDevices)
 			case 2:
 				closeLANDetails()
 			case ldAll, ldNone:

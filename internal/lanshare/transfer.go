@@ -6,8 +6,9 @@ import (
 	"time"
 )
 
-// Transfers are local observations. Never send a filesystem path or a machine name.
+// Transfers are local observations. Filesystem paths and private aliases stay local.
 type Transfer struct {
+	Name                    string `json:",omitempty"`
 	At                      time.Time
 	Device, Address, Digest string
 	Size                    int64

@@ -22,6 +22,7 @@ const (
 	lanCopy
 	lanManage
 	lanRecords
+	lanDevices
 )
 const lanClass = "WallpaperFlowLANShare"
 
@@ -41,6 +42,8 @@ func (cfg lanConfig) destination() string {
 }
 
 type lanWindow struct {
+	localName                                                uintptr
+	shownName                                                string
 	selection                                                lanConfig
 	estimate, destination                                    uintptr
 	plain                                                    uintptr
@@ -89,8 +92,9 @@ func openLANShare() error {
 		u.buttons[id] = formControl(h, "BUTTON", title, 0x1000b, x, y, w, 36, id)
 	}
 	label("局域网同享", 24, 18, 252, true)
-	label("共享照片库，独立轮换", 306, 18, 350, false)
-	label("第一台点「生成」。其他电脑填入同一个共享码，各自选择目录并启动共享。", 24, 54, 633, false)
+	u.localName = label("", 240, 18, 255, false)
+	button(lanDevices, "电脑与备注", 506, 12, 147)
+	label("首台生成共享码，其他电脑填入同一个码。同组可见本机显示名，备注仅本机可见。", 24, 57, 633, false)
 	label("本机地址", 24, 100, 102, false)
 	addresses := []string{}
 	ni := 0
@@ -200,6 +204,11 @@ func lanRefresh() {
 		return
 	}
 	note, peers := u.message, "本机共享已关闭"
+	prefs := lanHistory().names.Load()
+	if name := prefs.broadcastName(); u.shownName != name {
+		setText(u.localName, "本机 · "+name)
+		u.shownName = name
+	}
 	if lanAuto.cfg.Auto && !lanAuto.paused && lanAuto.waiting != "" {
 		peers = "等待自动共享"
 		note = lanAuto.waiting
@@ -225,8 +234,13 @@ func lanRefresh() {
 		note, _ = j.note.Load().(string)
 		peers = "正在发现同组电脑 · 请保持各台电脑的共享已启动"
 		var names []string
-		for _, a := range j.session.Peers() {
-			names = append(names, a.Addr().String())
+		for _, p := range lanLivePeers() {
+			c := prefs.computer(p.Device, p.Address, p.Name, true)
+			title := c.title()
+			if title != p.Address {
+				title += " · " + p.Address
+			}
+			names = append(names, title)
 		}
 		if len(names) > 0 {
 			peers = fmt.Sprintf("已发现 %d 台   %s", len(names), strings.Join(names, "    "))
@@ -299,7 +313,7 @@ func lanBegin() error {
 	if e := cfg.validateRoots(); e != nil {
 		return e
 	}
-	msg := "同组设备将互相复制以下目录及子目录的照片原件，可能包含 GPS 位置。\n\n" + strings.Join(cfg.Dirs, "\n") + "\n\n收到的照片会保留在 " + filepath.Join(cfg.destination(), "局域网同享") + "。只与信任的设备共享，确认启动？"
+	msg := "同组设备可见本机显示名「" + lanHistory().names.Load().broadcastName() + "」，并将互相复制以下目录及子目录的照片原件，可能包含 GPS 位置。\n\n" + strings.Join(cfg.Dirs, "\n") + "\n\n收到的照片会保留在 " + filepath.Join(cfg.destination(), "局域网同享") + "。只与信任的设备共享，确认启动？"
 	if cfg.Auto {
 		msg += "\n\n同时开启拾景登录启动。以后登录 Windows 后，将在相同网卡和子网自动同步，无需再次确认。"
 	}
@@ -326,7 +340,7 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		}
 		u.warning = ""
 		switch w & 0xffff {
-		case lanManage, lanRecords:
+		case lanManage, lanRecords, lanDevices:
 			if e := openLANDetails(w & 0xffff); e != nil {
 				u.warning = e.Error()
 			}

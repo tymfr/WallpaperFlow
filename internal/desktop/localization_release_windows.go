@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"19.16.0", []string{"局域网同享显示电脑名称，支持设置本机显示名和私人备注。", "收发记录支持按电脑名和备注查询，换 IP 仍可识别。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.15.0", []string{"局域网同享可多选目录并指定新图接收位置。", "按电脑查看最近 24 小时的收发明细与保存回执。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.14.1", []string{"设置中心新增局域网同享入口，支持登录后自动同步壁纸。", "原网卡就绪后自动重试，可暂停至下次启动。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.14.0", []string{"局域网同享可在多台电脑间自动补齐壁纸原图。", "按内容去重，离线可用，各台电脑独立轮换。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -150,6 +151,8 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["局域网同享显示电脑名称，支持设置本机显示名和私人备注。"] = "LAN sharing shows computer names. Set your display name and private aliases for peers."
+	english["收发记录支持按电脑名和备注查询，换 IP 仍可识别。"] = "Search transfers by computer name or alias, even after an IP change."
 	english["局域网同享可多选目录并指定新图接收位置。"] = "Share multiple LAN folders and choose where incoming pictures are stored."
 	english["按电脑查看最近 24 小时的收发明细与保存回执。"] = "See transfers and save receipts by computer for the last 24 hours."
 	english["设置中心新增局域网同享入口，支持登录后自动同步壁纸。"] = "Open LAN sharing from Settings to sync new wallpapers automatically at sign-in."

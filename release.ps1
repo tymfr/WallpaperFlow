@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='局域网同享支持多选目录并指定接收位置，按电脑查看最近 24 小时的收发明细与保存回执。'
+ [string]$Notes='局域网同享显示电脑名，支持本机显示名和私人备注。收发记录可按名称查询，换 IP 仍可识别。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

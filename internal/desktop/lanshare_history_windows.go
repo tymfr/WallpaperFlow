@@ -22,6 +22,7 @@ type lanRecord struct {
 	Path string
 }
 type lanJournal struct {
+	names        atomic.Pointer[lanNames]
 	mu           sync.Mutex
 	disk         sync.Mutex
 	path, device string
@@ -65,6 +66,7 @@ func openLANJournal(path string) *lanJournal {
 		j.dirty = true
 	}
 	j.device = data.Device
+	j.loadNames()
 	now := time.Now()
 	for _, r := range data.Rows {
 		if !r.At.After(now.Add(-lanRetention)) || r.At.After(now) || len(r.Digest) != 64 {
