@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func TestRetouchZoomSplit(t *testing.T) {
@@ -144,6 +145,11 @@ func TestRetouchResume(t *testing.T) {
 		}
 	}()
 	u := rtWindow
+	// Windows can clamp the requested 1100px client width on small desktops.
+	var initial rect
+	if ok, _, err := user.NewProc("GetClientRect").Call(u.h, uintptr(unsafe.Pointer(&initial))); ok == 0 {
+		t.Fatal(err)
+	}
 	user.NewProc("ShowWindow").Call(u.h, 3)
 	user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x101)
 	zoomed, _, _ := user.NewProc("IsZoomed").Call(u.h)
@@ -151,8 +157,9 @@ func TestRetouchResume(t *testing.T) {
 		t.Fatalf("maximize layout %dx%d %+v", u.width, u.height, u.hit)
 	}
 	user.NewProc("ShowWindow").Call(u.h, 9)
-	if u.width != 1100 || u.height != 660 {
-		t.Fatalf("restore %dx%d", u.width, u.height)
+	zoomed, _, _ = user.NewProc("IsZoomed").Call(u.h)
+	if zoomed != 0 || u.width != initial.Right || u.height != initial.Bottom {
+		t.Fatalf("restore %dx%d, initial %+v", u.width, u.height, initial)
 	}
 	u.items = a
 	u.selectItem(0)
