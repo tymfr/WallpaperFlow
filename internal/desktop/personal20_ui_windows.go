@@ -84,12 +84,12 @@ func personalOpen20(owner uintptr, group string) {
 	send(label("同步内容", 22, 16, 136, 28), 0x30, boldFont, 1)
 	label("仅双方勾选的项目会交换  ·  关闭后保留已应用的资料", 158, 18, 579, 27)
 	for i, name := range pNames20 {
-		u.checks[i] = formControl(h, "BUTTON", name, 0x10003, 22+int32(i%3)*217, 50+int32(i/3)*31, 204, 29, pCheckbox20+uintptr(i))
+		u.checks[i] = formControl(h, "BUTTON", name, 0x10003, 22+int32(i%4)*178, 50+int32(i/4)*31, 169, 29, pCheckbox20+uintptr(i))
 		setTick(u.checks[i], b.Mask&(1<<i) != 0)
 	}
 	button(pSave20, "保存选择", 602, 104, 133)
 	label("照片按内容匹配。评分与审美绑定当前档案，人物仅交换人工决定。", 22, 148, 711, 26)
-	label("全组排除和回收在设备管理单独确认。显示设置、目录和轮换时间保留在本机。", 22, 175, 713, 29)
+	label("全组排除和回收在设备管理单独确认。显示器设置、目录和轮换时间保留在本机。", 22, 175, 713, 29)
 	u.caption = label("", 22, 215, 402, 28)
 	send(u.caption, 0x30, boldFont, 1)
 	u.toggle = button(pHistory20, "查看历史", 452, 207, 140)
@@ -214,6 +214,10 @@ func pLabel20(k, v string) string {
 		var a pVote20
 		pParse20(v, &a)
 		return fmt.Sprintf("偏好 %+d", a.Level)
+	case pLook20:
+		var look pLookSettings20
+		pParse20(v, &look)
+		return fmt.Sprintf("主题 %d · 预设 %d · 颜色 %d · 取色 %t · 光晕 %t · 背景 %t", look.Theme, look.Preset, look.FixedColor, !look.NoTint, !look.NoGlow, !look.NoBackdrop)
 	case pRule20:
 		var g scoreGate
 		pParse20(v, &g)
@@ -246,7 +250,7 @@ func (u *pWindow20) refresh(b *pBook20) {
 		}
 	}
 	u.rows = slices.DeleteFunc(u.rows, func(r pChange20) bool {
-		return !pAllowed20(mask, r.Key) || r.Key != pRuleKey20 && r.Key != pWeightKey20 && (b.files[r.Key[1:65]] == "" || sensitivePending(r.Key[1:65]) || vaultHidden(b.files[r.Key[1:65]]))
+		return !pAllowed20(mask, r.Key) || r.Key != pLookKey20 && r.Key != pRuleKey20 && r.Key != pWeightKey20 && (b.files[r.Key[1:65]] == "" || sensitivePending(r.Key[1:65]) || vaultHidden(b.files[r.Key[1:65]]))
 	})
 	setText(u.caption, fmt.Sprintf("%s  ·  %d 项", title, len(u.rows)))
 	setText(u.toggle, toggle)
@@ -254,6 +258,9 @@ func (u *pWindow20) refresh(b *pBook20) {
 	var lines []string
 	for _, r := range u.rows {
 		name := filepath.Base(b.files[r.Key[1:65]])
+		if r.Key == pLookKey20 {
+			name = "界面外观"
+		}
 		if r.Key == pRuleKey20 {
 			name = "评分筛选"
 		}

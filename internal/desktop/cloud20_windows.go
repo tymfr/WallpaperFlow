@@ -386,7 +386,7 @@ func (c *cloudState20) publish() {
 	}
 	if personalEnabled20(c.group) && vaultGalleryAllowed() {
 		wire.Mask = personalMask20(c.group)
-		if len(c.files) > 0 {
+		if c.files != nil {
 			wire.Profile = personalExport20(c.group, c.files)
 		}
 		if len(wire.Profile) > 10<<20 {
@@ -405,7 +405,7 @@ func (c *cloudState20) process(d *lanDisk, item cloudInbox20) {
 	if c.mergeRequests(item.peer, item.data) {
 		_ = c.persist()
 	}
-	if len(item.data.Profile) > 0 && len(c.files) > 0 && vaultGalleryAllowed() && personalEnabled20(c.group) {
+	if len(item.data.Profile) > 0 && c.files != nil && vaultGalleryAllowed() && personalEnabled20(c.group) {
 		if msg := personalImport20(c.group, item.peer, c.files, item.data.Profile); msg != "" {
 			c.note = msg
 		}

@@ -29,12 +29,13 @@ const (
 	pFeedback20
 	pRule20
 	pPeople20
+	pLook20
 	pKinds20
 	pAll20 = 1<<pKinds20 - 1
 	pMax20 = 10 << 20
 )
 
-var pNames20 = [pKinds20]string{"我的评分", "收藏", "手动标签", "自定义相册", "AI 评分", "摄影笔记", "审美反馈", "评分筛选规则", "人物人工标注"}
+var pNames20 = [pKinds20]string{"我的评分", "收藏", "手动标签", "自定义相册", "AI 评分", "摄影笔记", "审美反馈", "评分筛选规则", "人物人工标注", "界面外观"}
 
 type pVector20 map[string]uint64
 type pCell20 struct {
@@ -220,6 +221,21 @@ type pVote20 struct {
 }
 type pMarks20 [6]int
 
+// Only propagate portable styling. Window geometry, onboarding, language,
+// screen layout and OS access preferences stay with the local device.
+type pLookSettings20 struct {
+	Theme, Preset, FixedColor  int
+	NoTint, NoGlow, NoBackdrop bool
+}
+
+func lookSettings20(a appearanceSettings) pLookSettings20 {
+	return pLookSettings20{a.Theme, a.Preset, a.FixedColor, a.NoTint, a.NoGlow, a.NoBackdrop}
+}
+func (s pLookSettings20) valid() bool {
+	return s.Theme >= 0 && s.Theme <= 3 && s.FixedColor >= 0 && s.FixedColor < len(flowColors) && s.Preset >= 0 && s.Preset <= len(visualPresets) && (s.Preset == 0 || visualPresets[s.Preset-1].mode == s.Theme)
+}
+
+var pLookKey20 = pKey20(pLook20, strings.Repeat("0", 64), "")
 var pRuleKey20 = pKey20(pRule20, strings.Repeat("0", 64), "")
 var pWeightKey20 = pKey20(pFeedback20, strings.Repeat("0", 64), "weights")
 
@@ -243,6 +259,9 @@ func pValid20(k, v string) bool {
 	}
 	extra := k[65:]
 	switch kind {
+	case pLook20:
+		var look pLookSettings20
+		return k == pLookKey20 && (v == "" || pParse20(v, &look) && look.valid())
 	case pAlbum20:
 		if strings.TrimSpace(extra) == "" || strings.TrimSpace(extra) != extra || !pClean20(extra, 64) || strings.ContainsAny(extra, "/\r\n") {
 			return false

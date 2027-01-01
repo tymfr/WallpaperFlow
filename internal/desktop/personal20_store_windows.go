@@ -32,7 +32,7 @@ func (s *pSnapshot20) accept(k string) bool {
 		return false
 	}
 	id := k[1:65]
-	if k == pRuleKey20 || k == pWeightKey20 {
+	if k == pLookKey20 || k == pRuleKey20 || k == pWeightKey20 {
 		return true
 	}
 	if s.files[id] == "" {
@@ -66,6 +66,13 @@ func pRead20(mask uint64, files map[string]string) *pSnapshot20 {
 		if validHash110(id) && filepath.IsAbs(path) && !vaultHidden(path) && !sensitivePending(id) {
 			paths[catKey(path)] = id
 			s.files[id] = path
+		}
+	}
+	if mask&(1<<pLook20) != 0 {
+		if look := lookSettings20(appearance); !look.valid() {
+			s.blocked[pLookKey20] = true
+		} else if look != (pLookSettings20{}) {
+			s.values[pLookKey20] = pValue20(look)
 		}
 	}
 	if mask&(1<<pRule20) != 0 && prefs.ScoreGate != (scoreGate{}) {
@@ -183,6 +190,18 @@ func (s *pSnapshot20) apply(changes map[string]pCell20) []string {
 		}
 	}
 	var applied []string
+	if len(by[pLook20]) == 1 {
+		var look pLookSettings20
+		data := changes[pLookKey20].V
+		if (data == "" || pParse20(data, &look)) && look.valid() {
+			a := appearance
+			a.Theme, a.Preset, a.FixedColor = look.Theme, look.Preset, look.FixedColor
+			a.NoTint, a.NoGlow, a.NoBackdrop = look.NoTint, look.NoGlow, look.NoBackdrop
+			if saveHome(a) == nil {
+				applied = append(applied, pLookKey20)
+			}
+		}
+	}
 	if keys := append(by[pTags20], by[pAI20]...); len(keys) > 0 && s.writeRows(keys, changes) {
 		applied = append(applied, keys...)
 	}

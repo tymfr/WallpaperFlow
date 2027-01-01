@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/color"
+	"net/netip"
 	"os"
 	"runtime"
 	"strings"
@@ -171,7 +172,7 @@ func TestCloud20NativeBrowser(t *testing.T) {
 	d.cloud.cfg.Seen[id] = cloudSeen20{Kind: "desktop", Name: "书房电脑", Address: "192.0.2.7", Count: 121, Bytes: 524280000, At: time.Now()}
 	d.cloud.cfg.Seen[lanshare.NewCode()] = cloudSeen20{Kind: "laptop", Name: "笔记本", Address: "192.0.2.5", Count: 83, Bytes: 100000000, At: time.Now()}
 	oldJob := sharing
-	sharing = &lanJob{disk: d, session: &lanshare.Session{}}
+	sharing = &lanJob{disk: d, session: &lanshare.Session{}, network: lanshare.Binding{Prefix: netip.MustParsePrefix("192.0.2.3/24")}}
 	defer func() { sharing = oldJob }()
 	v.refresh(true)
 	if len(v.current) != 3 {
@@ -221,5 +222,32 @@ func TestCloud20NativeBrowser(t *testing.T) {
 	closePrivateViews()
 	if hub20 != nil {
 		t.Fatal("not closed")
+	}
+}
+func TestCloud20LookScope(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	autoFixture(t)
+	old := appearance
+	defer func() { appearance = old; personalClose20() }()
+	appearance = appearanceSettings{Language: 1, Welcomed: true, PanelRatio: 62, ReduceMotion: true}
+	if e := atomicJSON(dataPath("appearance.json"), appearance); e != nil {
+		t.Fatal(e)
+	}
+	look := pValue20(pLookSettings20{Theme: 2, NoGlow: true})
+	if !pValid20(pLookKey20, look) || pValid20(pLookKey20, pValue20(pLookSettings20{Theme: 8})) || pValid20(pLookKey20, pValue20(appearance)) {
+		t.Fatal("theme allowlist")
+	}
+	raw := pInbound20(t, map[string]string{pLookKey20: look}, 1)
+	if len(personalFilter20(raw, 1<<pRule20)) != 0 {
+		t.Fatal("theme without consent")
+	}
+	if e := pLocal20("look").options(1 << pLook20); e != nil {
+		t.Fatal(e)
+	}
+	status := personalImport20("look", "study", map[string]string{}, raw)
+	var stored appearanceSettings
+	if e := readJSON("appearance.json", &stored); e != nil || stored.Theme != 2 || !stored.NoGlow || stored.Language != 1 || !stored.Welcomed || stored.PanelRatio != 62 || !stored.ReduceMotion {
+		t.Fatal(e, status, stored)
 	}
 }
