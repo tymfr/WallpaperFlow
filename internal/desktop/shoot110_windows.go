@@ -31,6 +31,7 @@ const (
 var shootLabels110 = [...]string{"等效 mm", "主体 cm", "顶点 %", "底点 %", "地平 %", "机高 cm", "站位 °"}
 
 type shootPanel110 struct {
+	light light20
 	mark  uintptr
 	input photolab.ViewInput
 	plan  photolab.ViewPlan
@@ -56,6 +57,7 @@ func closeShoot110() {
 
 func (u *studyUI) setupShoot110(btn func(uintptr, uintptr, string, int32, int32, int32)) {
 	btn(psShoot110, psMentor, "机位推演", 595, 115, 107)
+	btn(shootLamp20, psShoot110, "切换主光", 771, 243, 157)
 	for i, s := range []string{"标顶点", "标底点", "标地平线"} {
 		btn(shootTop110+uintptr(i), psShoot110, s, 20+int32(i)*116, 382, 109)
 	}
@@ -121,6 +123,16 @@ func (u *studyUI) parseShoot110(values [7]string) (photolab.ViewInput, error) {
 func (u *studyUI) updateShoot110() {
 	s := &u.shoot
 	s.plan = photolab.ViewPlan{}
+	s.light.scenic = u.mentor.scenic
+	if !s.light.manual {
+		s.light.side = u.planRetake().Side
+	}
+	if h := u.controls[shootLamp20]; h != 0 {
+		value := s.light.caption()
+		if editText(h) != value {
+			setText(h, value)
+		}
+	}
 	s.lines = nil
 	s.input, s.err = u.shootInput110()
 	if !u.shot.valid() {
@@ -142,7 +154,12 @@ func (u *studyUI) guidance110() []string {
 	s := u.shoot
 	p := s.plan
 	in := s.input
-	lines := []string{"机位推演 · " + p.Confidence + "   /   " + strings.Join(p.Advice, "")}
+	r := u.shot.rec
+	lines := []string{"原始 EXIF   " + studyMeta(r), "机位推演 · " + p.Confidence + "   /   " + strings.Join(p.Advice, "")}
+	lines = append(lines, s.light.guidance(r.Vision.Light))
+	if !p.HasDistance || !p.HasPitch {
+		lines = append(lines, "补充信息   输入等效焦距与主体实高，标顶、底和真实地平线。站位由你选择，图示不按比例。")
+	}
 	if in.SubjectCM > 0 {
 		lines = append(lines, fmt.Sprintf("参照高度   %.1f cm · 同一地面上的竖直主体", in.SubjectCM))
 	}
@@ -159,8 +176,7 @@ func (u *studyUI) guidance110() []string {
 		lines = append(lines, "依据   "+strings.Join(p.Evidence, ""))
 	}
 	lines = append(lines, "条件   "+strings.Join(p.Limits, ""))
-	r := u.shot.rec
-	lines = append(lines, "文件记录   "+studyMeta(r))
+	lines = append(lines, frameAdvice20(r.Vision))
 	if r.Vision.Confidence >= .25 {
 		lines = append(lines, fmt.Sprintf("视觉重心估计   距左 %.0f%% · 距顶 %.0f%%。复拍时先匹配画面边缘。", 100*r.Vision.X, 100*r.Vision.Y))
 	}
@@ -173,7 +189,7 @@ func (u *studyUI) guidance110() []string {
 	if kit.Example {
 		equip = "示例器材（可在「我的器材」录入）"
 	}
-	lines = append(lines, fmt.Sprintf("器材建议   %s · %.3g mm（等效 %.3g mm）· F%.2g · 1/%d s 起 · 现场测光", equip, kit.Setup.Focal, kit.Setup.Focal*kit.Kit.Crop, kit.Setup.Aperture, kit.Speed))
+	lines = append(lines, fmt.Sprintf("器材建议   %s · %.3g mm（等效 %.3g mm）· F%.2g · 1/%d s 起 · 自动 ISO，现场测光", equip, kit.Setup.Focal, kit.Setup.Focal*kit.Kit.Crop, kit.Setup.Aperture, kit.Speed))
 	if p.Equivalent > 0 && math.Abs(kit.Setup.Focal*kit.Kit.Crop-p.Equivalent) > 1 {
 		lines = append(lines, "视角有差异。保持原机位可保留透视。按「用我的镜头」重算同占比试拍距离。")
 	}
@@ -185,7 +201,7 @@ func (u *studyUI) guidance110() []string {
 		lines = append(lines, "试拍口令   "+cue)
 	}
 	advice := u.fieldAdvice()
-	lines = append(lines, "光线建议   "+advice[1]+"先试自然光，再用白色反光板从暗侧补光，比较阴影。", "试拍检查   "+advice[3]+" "+advice[4])
+	lines = append(lines, "试拍检查   "+advice[2]+advice[4], "后期建议   "+advice[3])
 	return lines
 }
 
@@ -218,6 +234,11 @@ func (u *studyUI) shootAction110(id uintptr) error {
 		return nil
 	case shootRecall110:
 		return u.recallShoot110()
+	case shootLamp20:
+		u.shoot.light.cycle()
+		u.updateShoot110()
+		u.notice = u.shoot.light.caption() + " · 方向以相机看向主体为准，点击按钮可切换。"
+		return nil
 	case shootCompare110:
 		if e := u.file(true); e != nil {
 			return e
@@ -278,7 +299,7 @@ func (u *studyUI) shootAction110(id uintptr) error {
 			}
 			fields[i] = shootLabels110[i] + "=" + v
 		}
-		return u.appendGuidance(strings.Join(u.shoot.lines, "\r\n") + "\r\n" + shootStamp110 + strings.Join(fields[:], " · "))
+		return u.appendGuidance(strings.Join(u.shoot.lines, "\r\n") + "\r\n" + shootStamp110 + strings.Join(fields[:], " · ") + u.shoot.light.stamp())
 	}
 	return nil
 }
@@ -300,7 +321,7 @@ func (u *studyUI) recallShoot110() error {
 	if i < 0 {
 		return errors.New("本图尚无标线记录，请先追加到笔记或导入拍摄笔记。")
 	}
-	raw, _, _ := strings.Cut(note[i+len(shootStamp110):], "\n")
+	raw, extra, _ := strings.Cut(note[i+len(shootStamp110):], "\n")
 	parts := strings.Split(strings.TrimSpace(raw), " · ")
 	var fields [7]string
 	bad := errors.New("笔记中的标线参数不完整，请检查原文。")
@@ -329,6 +350,7 @@ func (u *studyUI) recallShoot110() error {
 	}
 	u.binding = false
 	u.shoot.mark = 0
+	u.shoot.light = recallLight20(extra)
 	u.updateShoot110()
 	u.notice = "已按本图笔记中最近一次保存的标线重新推演。"
 	return nil

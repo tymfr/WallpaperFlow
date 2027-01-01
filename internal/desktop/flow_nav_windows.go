@@ -61,7 +61,7 @@ type navSection struct {
 }
 
 var navigation = map[int][]navSection{
-	0: {{"", "", []navItem{{idOverview, "桌面总览"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idHomeFullscreen, "全屏浏览    F11"}, {idRotationHub, "轮换管理"}}},
+	0: {{"", "", []navItem{{idOverview, "桌面总览"}, {idBrief20, "摄影日报"}, {idStart, "播放或暂停"}, {idNext, "下一张"}, {idPeek, "预览下一张"}, {idHomeFullscreen, "全屏浏览    F11"}, {idRotationHub, "轮换管理"}}},
 		{"多屏与场景", "Displays and scenes", []navItem{{idDisplaySettings, "显示器设置"}, {idSpaces, "桌面空间"}, {idRules, "智能场景"}, {idMedia, "动态桌面"}, {idLANShare, "局域网同享"}}},
 		{"播放记录", "Playback", []navItem{{idHistory, "播放历史"}, {idSceneHistory, "整组历史"}, {idCoverageLab, "轮换洞察"}}},
 		{"作品欣赏", "Showcase", []navItem{{idSpot, "私人精选"}, {idJournal, "今日画报"}, {idArtGallery, "艺术画廊"}, {idMemoryRoom, "那年今日"}, {idSalon, "私人策展人"}}}},
@@ -178,7 +178,7 @@ func layoutHome() {
 	moveHome(idFlowTheme, hero.Right-131-extra, 15, 40, 38)
 	moveHome(idMini, hero.Right-86, 15, 40, 38)
 	moveHome(idHide, hero.Right-40, 15, 40, 38)
-	moveHome(idAskLibrary, hero.Left+174, 15, hero.Right-hero.Left-488-extra, 38)
+	layoutBrief20(hero.Left+174, hero.Right-hero.Left-488-extra)
 	layoutPhotoTools(flowPanels())
 	appearance.Home.Rail.place(!hideHomeRail())
 	deskShow(controlID(idRailToggle), !hideHomeRail())
@@ -236,6 +236,11 @@ func layoutPhotoTools(panels []rect) {
 			continue
 		}
 		x, y := r.Right-210, r.Top+12
+		// In narrow two/three-display views the selected photo may sit
+		// directly under the monitor tabs or pager. Keep both clickable.
+		if x < desk.monitorRight+8 {
+			y += 46
+		}
 		if flow.toolOrigin == (point{x, y}) {
 			return
 		}
@@ -403,6 +408,8 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openAssistant95()
 	case idAssets95:
 		return true, openAssets95()
+	case idBrief20, idBriefCloud20, idBriefInbox20, idBriefPicks20, idBriefShoot20, idBriefTaste20:
+		return true, openBriefLink20(id)
 	case idHomeMode:
 		return true, homeModeMenu()
 	case idSalon, idSalonTaste:

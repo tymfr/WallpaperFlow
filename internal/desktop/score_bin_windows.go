@@ -75,6 +75,9 @@ func purgeRecord(book *recycleBook, index int, dirs []string) error {
 	if n != r.Size || hex.EncodeToString(hash.Sum(nil)) != r.Digest {
 		return errors.New(iqText("回收文件已变化，已停止。", "Recycled file changed. Stopped."))
 	}
+	if err := rememberPurge20(r.Digest); err != nil {
+		return err
+	}
 	flag := [4]byte{1}
 	if err := windows.SetFileInformationByHandle(h, windows.FileDispositionInfo, &flag[0], uint32(len(flag))); err != nil {
 		return err

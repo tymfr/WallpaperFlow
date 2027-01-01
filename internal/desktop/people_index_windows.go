@@ -500,5 +500,6 @@ func applyPersonEdits(base string, edits []personEdit) ([]personEdit, error) {
 	if e = d.query("COMMIT", nil); e != nil {
 		return nil, e
 	}
+	pEpoch20.Add(1)
 	return reverse, nil
 }

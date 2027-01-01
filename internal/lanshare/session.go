@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -119,6 +120,11 @@ type Source interface {
 
 type Session struct {
 	observer   Observer
+	gate       interface{ AllowDevice(string) bool }
+	pull       sync.Mutex
+	activity   sync.Mutex
+	meters     map[netip.AddrPort]*deviceMeter
+	retry      map[ID]string
 	receipts   sync.Mutex
 	pending    map[string]pendingTransfer
 	closed     sync.WaitGroup
@@ -176,13 +182,14 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 	}
 	ctx, cancel := context.WithCancel(parent)
 	d := net.Dialer{Timeout: 4 * time.Second, LocalAddr: &net.TCPAddr{IP: local.Addr().AsSlice()}}
-	transport := &http.Transport{TLSClientConfig: cfg.Clone(), DialContext: d.DialContext, MaxConnsPerHost: 2, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second, DisableCompression: true, MaxResponseHeaderBytes: 4096}
+	transport := &http.Transport{TLSClientConfig: cfg.Clone(), DialContext: d.DialContext, MaxConnsPerHost: 2, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 15 * time.Second, DisableCompression: true, MaxResponseHeaderBytes: 4096}
 	client := &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	s := &Session{ctx: ctx, cancel: cancel, local: ln.Addr().(*net.TCPAddr).AddrPort(), allow: allow, client: client, peers: make(map[netip.AddrPort]time.Time), joined: make(chan struct{}, 1)}
 	if o, ok := src.(Observer); ok && validToken(o.DeviceID()) != "" {
 		s.observer = o
 		s.pending = make(map[string]pendingTransfer)
 	}
+	s.gate, _ = src.(interface{ AllowDevice(string) bool })
 	requests := make(chan struct{}, 4)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		receipt := strings.HasPrefix(r.URL.Path, "/v1/receipt/")
@@ -203,7 +210,27 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 				w.Header().Set("X-WF-Name", encodedName(s.observer))
 			}
 		}
+		device := validToken(r.Header.Get("X-WF-Device"))
+		if r.URL.Path != "/v1/device" && !s.permits(device) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		switch {
+		case r.URL.Path == "/v2/cloud":
+			cloud, ok := src.(interface{ CloudData(string) []byte })
+			if !ok || s.observer == nil || device == "" || device == s.observer.DeviceID() {
+				http.NotFound(w, r)
+				return
+			}
+			data := cloud.CloudData(device)
+			if len(data) == 0 || len(data) > maxCloud || !s.permits(device) {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			_, _ = w.Write(data)
 		case r.URL.Path == "/v1/device":
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("Content-Length", "0")
@@ -234,7 +261,15 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 				return
 			}
 			w.Header().Set("Content-Type", "application/octet-stream")
-			for _, id := range ids {
+			width := 32
+			if sizes != nil {
+				width = 36
+			}
+			w.Header().Set("Content-Length", fmt.Sprint(len(ids)*width))
+			for i, id := range ids {
+				if i%512 == 0 && !s.permits(device) {
+					return
+				}
 				if _, err := w.Write(id[:]); err != nil {
 					return
 				}
@@ -257,12 +292,7 @@ func listen(parent context.Context, local netip.AddrPort, cfg *tls.Config, src S
 						http.NotFound(w, r)
 						return
 					}
-					w.Header().Set("Content-Type", "application/octet-stream")
-					w.Header().Set("Content-Length", fmt.Sprint(size))
-					w.Header().Set("X-WF-Format", ext)
-					row := s.begin(w, r, ID(raw), size)
-					n, err := io.CopyN(w, f, size)
-					s.finish(row, err == nil && n == size)
+					s.serveImage(w, r, src, device, ID(raw), f, ext, size)
 					return
 				}
 			}
@@ -377,6 +407,9 @@ func (s *Session) Peers() []netip.AddrPort {
 	return peers
 }
 func (s *Session) fetch(a netip.AddrPort, path string, max int) (*http.Response, error) {
+	return s.request(a, path, max, 0)
+}
+func (s *Session) request(a netip.AddrPort, path string, max int, offset int64) (*http.Response, error) {
 	if !s.allow(a.Addr()) {
 		return nil, ErrAddress
 	}
@@ -394,16 +427,44 @@ func (s *Session) fetch(a netip.AddrPort, path string, max int) (*http.Response,
 	if path == "/v1/list" {
 		req.Header.Set("X-WF-Sizes", "1")
 	}
-	res, err := s.client.Do(req)
+	client := s.client
+	image := strings.HasPrefix(path, "/v1/image/")
+	if image {
+		if offset > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+		}
+		// A low-bandwidth peer can take longer than the default request timeout.
+		// Reset an idle deadline on each chunk, while keeping a hard upper bound.
+		clone := *client
+		clone.Timeout = 75 * time.Minute
+		client = &clone
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	if res.StatusCode != http.StatusOK || res.ContentLength > int64(max) {
+	peerID := validToken(res.Header.Get("X-WF-Device"))
+	if path == "/v1/device" || path == "/v1/list" {
+		s.notePeer(a, peerID, res.Header.Get("X-WF-Name"))
+	}
+	// 19.15 returns its ID on the 404 response for this newer capability.
+	if path == "/v1/device" && res.StatusCode == http.StatusNotFound && peerID != "" {
+		return res, nil
+	}
+	if res.StatusCode == http.StatusForbidden || path != "/v1/device" && !s.permits(peerID) {
+		res.Body.Close()
+		return nil, errDevice
+	}
+	if res.StatusCode != http.StatusOK && !(image && offset > 0 && res.StatusCode == http.StatusPartialContent) || res.ContentLength > int64(max) {
 		res.Body.Close()
 		return nil, errors.New("对方暂时无法提供图片")
 	}
-	if path == "/v1/list" || path == "/v1/device" {
-		s.notePeer(a, res.Header.Get("X-WF-Device"), res.Header.Get("X-WF-Name"))
+	if image && res.StatusCode == http.StatusPartialContent {
+		n := offset + res.ContentLength
+		if res.ContentLength <= 0 || n > MaxBytes || res.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", offset, n-1, n) {
+			res.Body.Close()
+			return nil, errors.New("无效的续传范围")
+		}
 	}
 	return res, nil
 }
@@ -442,8 +503,8 @@ func (s *Session) manifest(a netip.AddrPort) ([]ID, []int64, error) {
 	return ids, sizes, nil
 }
 
-// Pull runs serially per device, so two peers advertising the same picture
-// cannot race each other to save it. Successful saves become immediately visible.
+// A library must accept simultaneous downloads of distinct IDs. Successful
+// saves become visible before the receiver confirms them.
 type Library interface {
 	Source
 	Has(ID) bool
@@ -453,79 +514,6 @@ type Progress struct {
 	Online, Missing, Added, Failed int
 	Duplicates, Unknown            int
 	Bytes                          int64
-}
-
-func (s *Session) Pull(lib Library, report func(Progress)) Progress {
-	var p Progress
-	missing := map[ID][]netip.AddrPort{}
-	sizes := map[ID]int64{}
-	for _, a := range s.Peers() {
-		ids, lengths, e := s.manifest(a)
-		if e != nil {
-			p.Failed++
-			continue
-		}
-		p.Online++
-		for i, id := range ids {
-			if lib.Has(id) {
-				p.Duplicates++
-				continue
-			}
-			if len(missing[id]) > 0 {
-				p.Duplicates++
-			}
-			if lengths[i] > 0 {
-				sizes[id] = lengths[i]
-			}
-			choices := missing[id]
-			if len(choices) == 0 || choices[len(choices)-1] != a {
-				missing[id] = append(choices, a)
-			}
-		}
-	}
-	p.Missing = len(missing)
-	p.Unknown = p.Missing - len(sizes)
-	for _, n := range sizes {
-		p.Bytes += n
-	}
-	report(p)
-	if check, ok := lib.(interface{ CanReceive(Progress) bool }); ok && p.Missing > 0 && !check.CanReceive(p) {
-		return p
-	}
-	for id, addrs := range missing {
-		if s.ctx.Err() != nil {
-			break
-		}
-		if lib.Has(id) {
-			p.Missing--
-			continue
-		}
-		ok := false
-		for _, a := range addrs {
-			res, e := s.fetch(a, "/v1/image/"+encoding.EncodeToString(id[:]), MaxBytes)
-			if e != nil {
-				continue
-			}
-			if res.ContentLength > 0 && lib.Save(s.ctx, id, res.Header.Get("X-WF-Format"), res.ContentLength, res.Body) == nil {
-				ok = true
-			}
-			res.Body.Close()
-			if ok {
-				s.saved(a, id, res)
-			}
-			if ok || s.ctx.Err() != nil {
-				break
-			}
-		}
-		if ok {
-			p.Added++
-			p.Missing--
-		} else {
-			p.Failed++
-		}
-		report(p)
-	}
-	return p
 }
 
 func (s *Session) begin(w http.ResponseWriter, r *http.Request, id ID, n int64) Transfer {
@@ -543,7 +531,7 @@ func (s *Session) begin(w http.ResponseWriter, r *http.Request, id ID, n int64) 
 		defer s.receipts.Unlock()
 		if len(s.pending) >= 256 {
 			for key, p := range s.pending {
-				if row.At.Sub(p.row.At) > time.Minute {
+				if p.sent && row.At.Sub(p.row.At) > time.Minute {
 					delete(s.pending, key)
 				}
 			}
@@ -567,6 +555,7 @@ func (s *Session) finish(row Transfer, ok bool) {
 		delete(s.pending, row.Ticket)
 	} else if row.Ticket != "" {
 		p.sent = true
+		p.row.At = time.Now()
 		s.pending[row.Ticket] = p
 	}
 	if ok {
@@ -587,7 +576,7 @@ func (s *Session) confirm(r *http.Request) bool {
 	s.receipts.Lock()
 	defer s.receipts.Unlock()
 	p, ok := s.pending[ticket]
-	if !ok || p.ack || p.row.Device != r.Header.Get("X-WF-Device") || p.row.Address != addr.Addr().String() || time.Since(p.row.At) > time.Minute {
+	if !ok || p.ack || p.row.Device != r.Header.Get("X-WF-Device") || p.row.Address != addr.Addr().String() || p.sent && time.Since(p.row.At) > time.Minute {
 		return false
 	}
 	if p.sent {
@@ -616,4 +605,125 @@ func (s *Session) saved(a netip.AddrPort, id ID, res *http.Response) {
 			reply.Body.Close()
 		}
 	}
+}
+
+const maxCloud = 16 << 20
+
+var errDevice = errors.New("请确认双方设备授权")
+
+func (s *Session) permits(device string) bool {
+	return s.gate == nil || s.gate.AllowDevice(device)
+}
+
+// Resolve the requesting peer before sending any per-image identifier.
+// A v1 peer may lack /v1/device. Its list response still goes through the
+// same local policy, including the explicit legacy (empty ID) decision.
+func (s *Session) identify(a netip.AddrPort) string {
+	if s.observer == nil {
+		return ""
+	}
+	if res, err := s.fetch(a, "/v1/device", 0); err == nil {
+		res.Body.Close()
+		return validToken(res.Header.Get("X-WF-Device"))
+	}
+	return ""
+}
+func (s *Session) CloudPull(consume func(peerID string, data []byte)) {
+	if consume == nil || s.observer == nil {
+		return
+	}
+	for _, a := range s.Peers() {
+		if s.ctx.Err() != nil {
+			return
+		}
+		peer := s.identify(a)
+		if peer == "" || peer == s.observer.DeviceID() || !s.permits(peer) {
+			continue
+		}
+		res, e := s.fetch(a, "/v2/cloud", maxCloud)
+		if e != nil {
+			continue
+		}
+		if validToken(res.Header.Get("X-WF-Device")) != peer {
+			res.Body.Close()
+			continue
+		}
+		b, e := io.ReadAll(io.LimitReader(res.Body, maxCloud+1))
+		res.Body.Close()
+		if e == nil && len(b) > 0 && len(b) <= maxCloud && s.ctx.Err() == nil && s.permits(peer) {
+			consume(peer, b)
+		}
+	}
+}
+
+func (s *Session) serveImage(w http.ResponseWriter, r *http.Request, src Source, device string, id ID, f io.Reader, ext string, size int64) {
+	var offset int64
+	if rg := r.Header.Get("Range"); rg != "" {
+		n, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(rg, "bytes="), "-"), 10, 64)
+		if err != nil || n <= 0 || n >= size || fmt.Sprintf("bytes=%d-", n) != rg {
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		if seeker, ok := f.(io.Seeker); ok {
+			if pos, e := seeker.Seek(n, io.SeekStart); e != nil || pos != n {
+				http.NotFound(w, r)
+				return
+			}
+			offset = n
+		}
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", fmt.Sprint(size-offset))
+	w.Header().Set("X-WF-Format", ext)
+	row := s.begin(w, r, id, size)
+	if offset > 0 {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, size-1, size))
+		w.WriteHeader(http.StatusPartialContent)
+	}
+	ctrl := http.NewResponseController(w)
+	reader := &streamReader{source: f, ctx: r.Context(), limiter: limiter(src), allowed: func() bool { return s.permits(device) }, touch: func(int) { _ = ctrl.SetWriteDeadline(time.Now().Add(30 * time.Second)) }}
+	n, err := io.CopyN(w, reader, size-offset)
+	s.finish(row, err == nil && n == size-offset)
+}
+
+func (s *Session) download(lib Library, a netip.AddrPort, device string, id ID) error {
+	if !s.permits(device) {
+		return errDevice
+	}
+	resume, ok := lib.(resumable)
+	var offset int64
+	if ok {
+		offset = resume.Offset(id)
+	}
+	path := "/v1/image/" + encoding.EncodeToString(id[:])
+	res, e := s.request(a, path, MaxBytes, offset)
+	if e != nil {
+		return e
+	}
+	defer res.Body.Close()
+	if res.ContentLength <= 0 || validToken(res.Header.Get("X-WF-Device")) != device {
+		return errDevice
+	}
+	if res.StatusCode == http.StatusOK {
+		offset = 0
+	}
+	size := res.ContentLength + offset
+	timer := time.AfterFunc(45*time.Second, func() { res.Body.Close() })
+	defer timer.Stop()
+	reader := &streamReader{source: res.Body, ctx: s.ctx, limiter: limiter(lib), allowed: func() bool { return s.permits(device) }, touch: func(n int) {
+		timer.Reset(45 * time.Second)
+		s.track(a, int64(n))
+	}}
+	ext := res.Header.Get("X-WF-Format")
+	if ok {
+		e = resume.SaveRange(s.ctx, id, ext, size, offset, reader)
+	} else {
+		e = lib.Save(s.ctx, id, ext, size, reader)
+	}
+	if e == nil {
+		res.Body.Close()
+		res.ContentLength = size
+		s.saved(a, id, res)
+	}
+	return e
 }

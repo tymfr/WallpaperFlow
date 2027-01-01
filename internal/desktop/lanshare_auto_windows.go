@@ -176,6 +176,10 @@ func startLAN(cfg lanConfig, p netip.Prefix, manual bool) error {
 	disk.limitToSelection(current.Directories)
 	disk.out = filepath.Join(cfg.destination(), "局域网同享")
 	disk.history = lanHistory()
+	if err := disk.initCloud20(cfg.Code); err != nil {
+		cancel()
+		return err
+	}
 	session, e := lanshare.Start(ctx, p, cfg.Code, disk)
 	if e != nil {
 		cancel()

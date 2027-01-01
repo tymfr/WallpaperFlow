@@ -64,6 +64,7 @@ func photoReview(path string) reviewScore {
 	return reviewScore{-1, -1}
 }
 func originalAI(r *catalogRow) int {
+	r = withSharedScores20(r)
 	if r == nil || r.AI == nil || r.AI.Version != aiVersion {
 		return -1
 	}
@@ -71,6 +72,7 @@ func originalAI(r *catalogRow) int {
 	return taste6Score(r.Digest, r.AutoTags, *r.AI, base).Total
 }
 func rowScore(r *catalogRow) reviewScore {
+	r = withSharedScores20(r)
 	v := reviewScore{-1, -1}
 	if r == nil || r.Broken {
 		return v

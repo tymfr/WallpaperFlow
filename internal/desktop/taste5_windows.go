@@ -76,6 +76,7 @@ func taste5Change(name string, create bool) error {
 	if err := tasteStoreProfile(target, false); err != nil {
 		return err
 	}
+	pInvalidate20()
 	taste5Refresh()
 	taste5ResetViewer()
 	return nil

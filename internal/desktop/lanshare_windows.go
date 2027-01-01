@@ -27,6 +27,8 @@ type lanFile struct {
 	size, stamp int64
 }
 type lanDisk struct {
+	cloud       *cloudState20
+	perf        lanPerformance
 	excluded    map[string]bool
 	history     *lanJournal
 	estimate    atomic.Value
@@ -55,7 +57,7 @@ func (d *lanDisk) Sizes() map[lanshare.ID]int64 {
 	defer d.mu.RUnlock()
 	m := make(map[lanshare.ID]int64, len(d.byID))
 	for id, f := range d.byID {
-		if !vaultHidden(f.path) && !lanSensitive(id) {
+		if !vaultHidden(f.path) && !lanSensitive(id) && !d.cloudBlocked(id) {
 			m[id] = f.size
 		}
 	}
@@ -113,23 +115,31 @@ func (d *lanDisk) List() []lanshare.ID {
 	defer d.mu.RUnlock()
 	ids := make([]lanshare.ID, 0, len(d.byID))
 	for id, f := range d.byID {
-		if !vaultHidden(f.path) && !lanSensitive(id) {
+		if !vaultHidden(f.path) && !lanSensitive(id) && !d.cloudBlocked(id) {
 			ids = append(ids, id)
 		}
 	}
 	return ids
 }
 func (d *lanDisk) Has(id lanshare.ID) bool {
+	d.perf.visibility.Lock()
+	defer d.perf.visibility.Unlock()
+	return d.hasLocked(id)
+}
+func (d *lanDisk) hasLocked(id lanshare.ID) bool {
+	if d.perf.restored[id] {
+		return true
+	}
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	_, ok := d.byID[id]
-	return ok || lanSensitive(id)
+	return ok || lanSensitive(id) || d.cloudBlocked(id)
 }
 func (d *lanDisk) Open(ctx context.Context, id lanshare.ID) (io.ReadCloser, string, int64, error) {
 	d.mu.RLock()
 	f, ok := d.byID[id]
 	d.mu.RUnlock()
-	if !ok || ctx.Err() != nil || vaultHidden(f.path) || lanSensitive(id) || !privacyLocalPath(f.path) {
+	if !ok || ctx.Err() != nil || vaultHidden(f.path) || lanSensitive(id) || d.cloudBlocked(id) || !privacyLocalPath(f.path) {
 		return nil, "", 0, fs.ErrPermission
 	}
 	file, e := os.Open(f.path)
@@ -159,11 +169,29 @@ func lanCachedID(path string, size, stamp int64) (lanshare.ID, bool) {
 	return id, false
 }
 
-// One worker owns cache and Save. Concurrent HTTP handlers only read byID.
+// One scanner owns cache. Concurrent HTTP handlers only read byID.
 func (d *lanDisk) scan(ctx context.Context) (int, error) {
-	next := make(map[string]lanFile)
-	files := make(map[lanshare.ID]lanFile)
+	files := make(map[lanshare.ID]lanFile, len(d.cache))
 	skipped := 0
+	d.perf.visibility.Lock()
+	version, dirty := d.perf.revision, d.perf.applied != d.perf.revision
+	d.perf.visibility.Unlock()
+	if d.reuseScan(ctx) && !dirty {
+		for _, f := range d.cache {
+			if vaultHidden(f.path) || lanSensitive(f.id) || d.cloudBlocked(f.id) {
+				skipped++
+				continue
+			}
+			files[f.id] = f
+		}
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		d.installScan20(files, version)
+		return skipped, nil
+	}
+	d.perf.rescan = time.Time{}
+	next := make(map[string]lanFile, len(d.cache))
 	d.unavailable = 0
 	counts := map[string]int{}
 	for _, root := range d.dirs {
@@ -206,6 +234,13 @@ func (d *lanDisk) scan(ctx context.Context) (int, error) {
 			} else if id, ok := lanCachedID(path, f.size, f.stamp); ok {
 				f.id = id
 			} else {
+				if d.lowImpact() && len(next)%32 == 0 {
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(15 * time.Millisecond):
+					}
+				}
 				digest, e := curationHash(ctx, path)
 				if e != nil {
 					skipped++
@@ -214,7 +249,7 @@ func (d *lanDisk) scan(ctx context.Context) (int, error) {
 				copy(f.id[:], digest)
 			}
 			next[key] = f
-			if lanSensitive(f.id) {
+			if lanSensitive(f.id) || d.cloudBlocked(f.id) {
 				skipped++
 				return nil
 			}
@@ -230,11 +265,12 @@ func (d *lanDisk) scan(ctx context.Context) (int, error) {
 		}
 		counts[catKey(root)] = len(next) - before
 	}
+	if skipped == 0 && d.unavailable == 0 {
+		d.perf.rescan = time.Now().Add(5 * time.Minute)
+	}
 	d.counts.Store(counts)
 	d.cache = next
-	d.mu.Lock()
-	d.byID = files
-	d.mu.Unlock()
+	d.installScan20(files, version)
 	if len(counts) == 0 {
 		d.estimate.Store("所有目录暂不可用，稍后自动重试")
 		return skipped, errLocalOnly
@@ -263,17 +299,21 @@ func lanFormat(ext string, b []byte) bool {
 	return false
 }
 func (d *lanDisk) Save(ctx context.Context, id lanshare.ID, ext string, size int64, r io.Reader) error {
-	if ctx.Err() != nil || size < 12 || size > lanshare.MaxBytes || !privacyLocalPath(d.out) || vaultHidden(d.out) || lanSensitive(id) {
+	return d.save(ctx, id, ext, size, 0, r, false)
+}
+
+func (d *lanDisk) SaveRange(ctx context.Context, id lanshare.ID, ext string, size, offset int64, r io.Reader) error {
+	return d.save(ctx, id, ext, size, offset, r, true)
+}
+
+func (d *lanDisk) save(ctx context.Context, id lanshare.ID, ext string, size, offset int64, r io.Reader, resume bool) error {
+	if ctx.Err() != nil || size < 12 || size > lanshare.MaxBytes || offset < 0 || offset >= size || !privacyLocalPath(d.out) || vaultHidden(d.out) || lanSensitive(id) || d.cloudBlocked(id) {
 		return fs.ErrPermission
 	}
 	if d.Has(id) {
 		return fs.ErrExist
 	}
-	var head [12]byte
-	if _, e := io.ReadFull(r, head[:]); e != nil || !lanFormat(ext, head[:]) {
-		return fs.ErrInvalid
-	}
-	if free, ok := lanFree(filepath.Dir(d.out)); !ok || size > free {
+	if free, ok := lanFree(filepath.Dir(d.out)); !ok || size-offset > free {
 		return errors.New("接收目录不可用或空间不足")
 	}
 	if e := os.Mkdir(d.out, 0700); e != nil && !os.IsExist(e) {
@@ -282,24 +322,72 @@ func (d *lanDisk) Save(ctx context.Context, id lanshare.ID, ext string, size int
 	if e := syncParents(d.out); e != nil {
 		return e
 	}
-	f, e := os.CreateTemp(d.out, ".lan-*.tmp")
-	if e != nil {
-		return e
+	var head [12]byte
+	f := d.takePart(id)
+	if f != nil && offset == 0 {
+		dropLANPart(f)
+		f = nil
+	}
+	if offset > 0 {
+		if f == nil {
+			return fs.ErrInvalid
+		}
+		pos, e := f.Seek(0, io.SeekEnd)
+		if e != nil || pos != offset || !privacyLocalPath(f.Name()) {
+			dropLANPart(f)
+			return fs.ErrInvalid
+		}
+	} else {
+		if _, e := io.ReadFull(r, head[:]); e != nil || !lanFormat(ext, head[:]) {
+			return fs.ErrInvalid
+		}
+		r = io.MultiReader(bytes.NewReader(head[:]), r)
+		var e error
+		f, e = os.CreateTemp(d.out, ".lan-*.tmp")
+		if e != nil {
+			return e
+		}
 	}
 	tmp := f.Name()
-	defer os.Remove(tmp)
+	keep := false
+	defer func() {
+		if !keep {
+			dropLANPart(f)
+		}
+	}()
 	h := sha256.New()
-	n, e := io.Copy(io.MultiWriter(f, h), io.LimitReader(io.MultiReader(bytes.NewReader(head[:]), r), size+1))
-	if ce := f.Close(); e == nil {
-		e = ce
+	if offset > 0 {
+		if _, e := f.ReadAt(head[:], 0); e != nil || !lanFormat(ext, head[:]) {
+			return fs.ErrInvalid
+		}
+		if _, e := f.Seek(0, io.SeekStart); e != nil {
+			return e
+		}
+		if n, e := io.CopyN(h, curationReader{ctx, f}, offset); e != nil || n != offset {
+			return fs.ErrInvalid
+		}
 	}
-	if e != nil {
-		return e
+	n, e := io.Copy(io.MultiWriter(f, h), io.LimitReader(r, size-offset+1))
+	if e != nil || offset+n != size {
+		d.perf.visibility.Lock()
+		defer d.perf.visibility.Unlock()
+		if resume && n+offset >= 12 && n+offset < size && ctx.Err() == nil && !d.cloudBlocked(id) && !lanSensitive(id) {
+			keep = d.keepPart(ctx, id, f, n+offset, size)
+		}
+		if e != nil {
+			return e
+		}
+		return io.ErrUnexpectedEOF
 	}
-	if n != size || !bytes.Equal(h.Sum(nil), id[:]) {
+	if !bytes.Equal(h.Sum(nil), id[:]) {
 		return errors.New("图片校验失败")
 	}
-	if ctx.Err() != nil || vaultHidden(d.out) || !privacyLocalPath(d.out) || lanSensitive(id) {
+	if e = f.Close(); e != nil {
+		return e
+	}
+	d.perf.visibility.Lock()
+	defer d.perf.visibility.Unlock()
+	if ctx.Err() != nil || vaultHidden(d.out) || !privacyLocalPath(tmp) || d.hasLocked(id) {
 		return fs.ErrPermission
 	}
 	name := hex.EncodeToString(id[:])
@@ -311,6 +399,9 @@ func (d *lanDisk) Save(ctx context.Context, id lanshare.ID, ext string, size int
 		}
 		if !os.IsExist(e) || i > 100 {
 			return e
+		}
+		if !privacyLocalPath(dest) || vaultHidden(dest) {
+			return fs.ErrPermission
 		}
 		if digest, e := curationHash(ctx, dest); e == nil && bytes.Equal([]byte(digest), id[:]) {
 			break
@@ -325,6 +416,9 @@ func (d *lanDisk) Save(ctx context.Context, id lanshare.ID, ext string, size int
 	d.mu.Lock()
 	d.byID[id] = item
 	d.mu.Unlock()
+	// A save can race delivery of directory notifications. Never replace
+	// the accepted ID with an older idle cache on the next comparison.
+	d.perf.revision++
 	return nil
 }
 
@@ -354,6 +448,7 @@ func (j *lanJob) run(ctx context.Context) {
 		if e != nil && ctx.Err() == nil {
 			j.note.Store("目录读取失败，请检查本机壁纸目录并重试")
 		} else if e == nil {
+			j.exchange20(ctx)
 			base := j.added.Load()
 			count := len(j.disk.List())
 			first := true
@@ -378,6 +473,7 @@ func (j *lanJob) run(ctx context.Context) {
 	}
 }
 func lanTick() {
+	cloudTick20()
 	lanHistoryTick(time.Now())
 	refreshLANDetails()
 	j := sharing
@@ -410,6 +506,8 @@ func lanTick() {
 	lanRefresh()
 }
 func stopLAN(message string) {
+	personalClose20()
+	closeHub20()
 	if j := sharing; j != nil {
 		j.cancel()
 		j.session.Close()
@@ -422,6 +520,8 @@ func stopLAN(message string) {
 	lanRefresh()
 }
 func closeLANShare() {
+	personalClose20()
+	closeHub20()
 	closeLANDetails()
 	if sharing != nil {
 		stopLAN("已停止共享")

@@ -13,6 +13,7 @@ type Transfer struct {
 	Device, Address, Digest string
 	Size                    int64
 	Received, Confirmed     bool
+	Failed                  bool   `json:",omitempty"`
 	Ticket                  string `json:"-"`
 }
 

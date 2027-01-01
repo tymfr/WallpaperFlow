@@ -129,11 +129,15 @@ var facesByPath105 map[string][]personMember
 
 func publishPeople95(rows []personMember) {
 	confirmed95 = nil
+	briefPending20 = nil
 	facesByPath105 = nil
 	if rows != nil && peopleAccess95() {
 		confirmed95 = map[string][]personRef95{}
 		facesByPath105 = map[string][]personMember{}
 		for _, m := range rows {
+			if personPending(m, "") {
+				briefPending20 = append(briefPending20, personRef95{m.Path, m.Digest})
+			}
 			if m.Source != "手动" || m.Name == "" || m.Suggest != "" || strings.HasPrefix(m.Name, "单独 · ") || m.Digest == "" {
 				continue
 			}

@@ -53,6 +53,7 @@ func refreshHomeTick() {
 		return
 	}
 	if !flow.focus {
+		flowSetCaption(idBriefCloud20, briefCloudLabel20())
 		flowPrepare()
 	}
 	prev := flow.update

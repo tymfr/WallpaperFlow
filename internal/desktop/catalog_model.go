@@ -39,10 +39,11 @@ type catalogRow struct {
 	Ingested95 int64 `json:",omitempty"`
 	editDigest string
 	// Zero means a pre-health-index row. Detail is stored as score+1.
-	HealthDetail uint8    `json:",omitempty"`
-	HealthMark   bool     `json:",omitempty"`
-	Balance      int      `json:",omitempty"`
-	AI           *aiMarks `json:",omitempty"`
+	HealthDetail uint8     `json:",omitempty"`
+	HealthMark   bool      `json:",omitempty"`
+	Balance      int       `json:",omitempty"`
+	AI           *aiMarks  `json:",omitempty"`
+	SharedAI20   *pMarks20 `json:",omitempty"`
 	CatalogItem
 	Digest   string
 	Stamp    int64

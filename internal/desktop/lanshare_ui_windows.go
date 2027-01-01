@@ -23,6 +23,7 @@ const (
 	lanManage
 	lanRecords
 	lanDevices
+	lanHub20
 )
 const lanClass = "WallpaperFlowLANShare"
 
@@ -92,7 +93,8 @@ func openLANShare() error {
 		u.buttons[id] = formControl(h, "BUTTON", title, 0x1000b, x, y, w, 36, id)
 	}
 	label("局域网同享", 24, 18, 252, true)
-	u.localName = label("", 240, 18, 255, false)
+	u.localName = label("", 160, 18, 190, false)
+	button(lanHub20, "我的设备", 358, 12, 136)
 	button(lanDevices, "电脑与备注", 506, 12, 147)
 	label("首台生成共享码，其他电脑填入同一个码。同组可见本机显示名，备注仅本机可见。", 24, 57, 633, false)
 	label("本机地址", 24, 100, 102, false)
@@ -264,7 +266,7 @@ func lanRefresh() {
 			user.NewProc("EnableWindow").Call(h, v)
 		}
 	}
-	estimate := "只补缺，不同步删除 · 点击「收发记录」按电脑查看最近 24 小时"
+	estimate := "默认只补缺 · 打开「我的设备」管理同步内容和处理请求"
 	if sharing != nil && sharing.disk != nil {
 		if line, ok := sharing.disk.estimate.Load().(string); ok {
 			estimate = line
@@ -340,6 +342,8 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		}
 		u.warning = ""
 		switch w & 0xffff {
+		case lanHub20:
+			openCloud20()
 		case lanManage, lanRecords, lanDevices:
 			if e := openLANDetails(w & 0xffff); e != nil {
 				u.warning = e.Error()

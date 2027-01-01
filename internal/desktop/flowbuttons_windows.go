@@ -216,6 +216,8 @@ func drawFlowButton(d drawItem) bool {
 			box(dc, r, flowWash(), glassLine(), 15)
 		}
 		homeHeader(dc)
+	case id >= idBrief20 && id <= idBriefTaste20:
+		drawBriefLink20(d)
 	case id == idAskLibrary:
 		glassButtonBase(d, bg)
 		edge := glassLine()
@@ -227,13 +229,24 @@ func drawFlowButton(d drawItem) bool {
 			fill = hoverSurface95(d, fill, glassSurface(d, flowWash(), 182))
 		}
 		box(dc, r, fill, edge, 19)
+		if r.Right < 104 {
+			label(dc, r, "\ue721", desk.symbol, flowInk(), 1)
+			if d.State&0x210 == 0x10 {
+				flowFocusRing(dc, r)
+			}
+			break
+		}
 		label(dc, rect{7, 0, 41, r.Bottom}, "\ue721", desk.symbol, flowInk(), 1)
 		hint := "搜索照片或描述画面"
 		if r.Right < 212 {
 			hint = "搜索照片"
 		}
-		label(dc, rect{46, 0, r.Right - 46, r.Bottom}, tr(hint), smallFont, readable95(glassText(), fill), 0x8000)
-		label(dc, rect{r.Right - 44, 0, r.Right - 7, r.Bottom}, "\ue72a", desk.symbol, flowInk(), 1)
+		end := r.Right - 10
+		if r.Right >= 165 {
+			end = r.Right - 46
+			label(dc, rect{r.Right - 44, 0, r.Right - 7, r.Bottom}, "\ue72a", desk.symbol, flowInk(), 1)
+		}
+		label(dc, rect{40, 0, end, r.Bottom}, tr(hint), smallFont, readable95(glassText(), fill), 0x8000)
 		if d.State&0x210 == 0x10 {
 			flowFocusRing(dc, r)
 		}

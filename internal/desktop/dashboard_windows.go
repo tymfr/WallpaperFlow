@@ -142,6 +142,7 @@ var desk struct {
 	cards                               [3]uintptr
 	previews                            [3]deskPreview
 	offset, count, selected             int
+	monitorRight                        int32
 	tick                                time.Time
 	stats                               struct {
 		Date   string
@@ -194,6 +195,9 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 		return child
 	}
 	home(idHomeMode, "首页布局", 201, 8, 159, 49)
+	for i, title := range briefLinks20 {
+		home(idBrief20+uintptr(i), title, 0, 0, 40, 38)
+	}
 	home(idRotationSource, "轮换来源", 201, 59, 601, 37)
 	home(idSourceAction, "管理目录", 812, 59, 127, 37)
 	home(idAskLibrary, "全局搜索    Ctrl+K", 415, 14, 226, 38)
@@ -342,6 +346,14 @@ func layoutMonitors() {
 	}
 	moveHome(idPrevScreen, xPair+110, y, 36, 38)
 	moveHome(idMoreScreen, xPair+150, y, 36, 38)
+	desk.monitorRight = xPair
+	if k > 1 {
+		desk.monitorRight = xPair + 105
+	}
+	if n > 3 {
+		desk.monitorRight = xPair + 186
+	}
+	layoutPhotoTools(flowPanels())
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
@@ -356,7 +368,7 @@ func deskDialog(child uintptr) uintptr {
 			return h
 		}
 	}
-	for _, h := range []uintptr{reportUI105.h, dirUI105.h, profile95.h, inbox95.h, assetsWindow95(), assistantWindow95(), spaceWindow(), tastePortraitWindow(), assetCenterWindow(), scoreWindow(), dashboardRotation.h, cullingWindow(), photoStudioWindow(), photoCoachWindow(), journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
+	for _, h := range []uintptr{reportUI105.h, dirUI105.h, profile95.h, inbox95.h, brief20.h, assetsWindow95(), assistantWindow95(), spaceWindow(), tastePortraitWindow(), assetCenterWindow(), scoreWindow(), dashboardRotation.h, cullingWindow(), photoStudioWindow(), photoCoachWindow(), journalWindow(), productCenterWindow(), spotWindow(), peopleWindow(), taste6Window(), pickRulesWindow(), pickReviewWindow(), taste5Window(), organizerWindow(), tasteWindow(), reportWindow(), tasteLabWindow(), dnaWindow(), healthWindow(), privacyCenterWindow(), vaultWindow(), sensitiveWindow(), artGalleryWindow(), sceneDialogWindow()} {
 		if h != 0 && belongs(h, child) {
 			return h
 		}

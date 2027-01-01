@@ -141,6 +141,7 @@ func restorePeople95(snap peopleSnapshot95) (int, error) {
 		_ = savePeopleSettings95(old)
 		return 0, err
 	}
+	pEpoch20.Add(1)
 	return n, nil
 }
 

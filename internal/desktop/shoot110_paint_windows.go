@@ -20,7 +20,7 @@ func (u *studyUI) shootFrame110() rect {
 	return rect{r.Left + int32(to.x), r.Top + int32(to.y), r.Left + int32(to.x+to.w), r.Top + int32(to.y+to.h)}
 }
 
-const shootX110, shootY110 = 514, 196
+const shootX110, shootY110 = 467, 196
 
 func (u *studyUI) shootPoint110(p point) {
 	if !u.shot.valid() || privateMode() || !vaultGalleryAllowed() {
@@ -133,10 +133,12 @@ func (u *studyUI) paintShoot110(dc uintptr) {
 		x := int32(377 + 81*i)
 		studyLineText(dc, x, 393, x+79, l, studyDim)
 	}
-	box(dc, rect{376, 110, 652, 282}, studyCard, studyLine, 14)
-	box(dc, rect{662, 110, 940, 282}, studyCard, studyLine, 14)
-	studyLineText(dc, 391, 117, 641, "俯视 · 点击圆环试站位", studyText)
-	studyLineText(dc, 676, 117, 929, "侧视 · 镜头中心与朝向示意", studyText)
+	for i, caption := range []string{"俯视 · 点环选站位", "侧视 · 镜头朝向", "布光 · 从相机看"} {
+		x := int32(376 + 190*i)
+		box(dc, rect{x, 110, x + 182, 282}, studyCard, studyLine, 14)
+		studyLineText(dc, x+12, 117, x+174, caption, studyText)
+	}
+	s.light.paint(dc, line, dot)
 	for n := 0; n < 48; n++ {
 		x, y := shootXY110(float64(n) * 7.5)
 		c := uintptr(studyLine)
@@ -152,45 +154,45 @@ func (u *studyUI) paintShoot110(dc uintptr) {
 	line(shootX110-5, shootY110+10, shootX110, shootY110+15, studyGold)
 	line(shootX110+5, shootY110+10, shootX110, shootY110+15, studyGold)
 	box(dc, rect{cx - 7, cy - 5, cx + 7, cy + 5}, studyMint, studyMint, 3)
-	studyLineText(dc, 390, 181, 453, "主体右", studyDim)
-	studyLineText(dc, 578, 181, 643, "主体左", studyDim)
+	studyLineText(dc, 385, 181, 409, "右", studyDim)
+	studyLineText(dc, 532, 181, 554, "左", studyDim)
 	dist := "距离待校准"
 	if p.HasDistance {
 		dist = fmt.Sprintf("约 %.2f m", p.Distance)
 	}
-	studyLineText(dc, 395, 252, 647, fmt.Sprintf("建议站位 %+.0f°   ·   %s", p.Azimuth, dist), studyMint)
+	studyLineText(dc, 386, 252, 554, fmt.Sprintf("%+.0f° · %s", p.Azimuth, dist), studyMint)
 	subj, cam, aim := s.side110()
 	level := func(v float64) int32 { return 242 - int32(math.Round(v*87)) }
 	sy, ly := level(subj), level(cam)
-	line(679, 243, 927, 243, studyDim)
-	line(706, ly, 706, 242, studyDim)
-	line(706, ly, 689, 242, studyDim)
-	line(706, ly, 723, 242, studyDim)
-	line(706, ly, 896, ly, studyLine)
+	line(577, 243, 737, 243, studyDim)
+	line(596, ly, 596, 242, studyDim)
+	line(596, ly, 582, 242, studyDim)
+	line(596, ly, 610, 242, studyDim)
+	line(596, ly, 717, ly, studyLine)
 	end := max(-.05, min(1.1, aim))
-	tx := int32(896)
+	tx := int32(717)
 	if end != aim {
-		tx = 706 + int32(190*(end-cam)/(aim-cam))
+		tx = 596 + int32(121*(end-cam)/(aim-cam))
 	}
-	line(706, ly, tx, level(end), studyMint)
+	line(596, ly, tx, level(end), studyMint)
 	if p.HasCamera {
-		box(dc, rect{697, ly - 6, 715, ly + 6}, studyMint, studyMint, 4)
+		box(dc, rect{587, ly - 6, 605, ly + 6}, studyMint, studyMint, 4)
 	} else {
-		studyOutline(dc, rect{697, ly - 6, 715, ly + 6}, studyDim)
+		studyOutline(dc, rect{587, ly - 6, 605, ly + 6}, studyDim)
 	}
 	if sy < 220 {
-		dot(896, sy+6, 6, studyGold)
-		line(896, sy+12, 896, level(subj*.4), studyGold)
-		line(886, level(subj*.57), 896, level(subj*.72), studyGold)
-		line(906, level(subj*.57), 896, level(subj*.72), studyGold)
-		line(896, level(subj*.4), 886, 242, studyGold)
-		line(896, level(subj*.4), 906, 242, studyGold)
+		dot(717, sy+6, 6, studyGold)
+		line(717, sy+12, 717, level(subj*.4), studyGold)
+		line(707, level(subj*.57), 717, level(subj*.72), studyGold)
+		line(727, level(subj*.57), 717, level(subj*.72), studyGold)
+		line(717, level(subj*.4), 707, 242, studyGold)
+		line(717, level(subj*.4), 727, 242, studyGold)
 	} else {
-		line(896, sy, 896, 242, studyGold)
+		line(717, sy, 717, 242, studyGold)
 	}
-	height := "机高待校准"
+	height := "待测高"
 	if p.HasCamera {
-		height = fmt.Sprintf("机高 %.0f cm", p.CameraCM)
+		height = fmt.Sprintf("高 %.0fcm", p.CameraCM)
 	}
-	studyLineText(dc, 678, 252, 935, height+"   ·   "+shootAngle110(p), studyMint)
+	studyLineText(dc, 574, 252, 746, height+" · "+shootAngle110(p), studyMint)
 }

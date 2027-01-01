@@ -118,6 +118,7 @@ func (b *recycleBook) moveMarked(path, digest string, size int64, dirs []string,
 		return errors.Join(err, atomicJSON(dataPath("recycle.json"), b))
 	}
 	*b = next
+	cloudRecycled20(r.Digest, true)
 	return nil
 }
 func (b *recycleBook) restore(index int, dirs []string) error {
@@ -142,6 +143,7 @@ func (b *recycleBook) restore(index int, dirs []string) error {
 		return fmt.Errorf(tr("原位置不可用或已存在同名文件，未覆盖：%w"), err)
 	}
 	b.Records[index].Restored = time.Now().Unix()
+	cloudRecycled20(r.Digest, false)
 	if err := atomicJSON(dataPath("recycle.json"), b); err != nil {
 		return fmt.Errorf(tr("图片已恢复，更新记录失败：%w"), err)
 	}

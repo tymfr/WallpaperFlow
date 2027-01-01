@@ -658,7 +658,7 @@ func (u *studyUI) action(id uintptr) error {
 		u.page(id)
 	case id >= proofChoose && id <= proofReturn:
 		return u.proofAction(id)
-	case id >= psShoot110 && id <= shootReturn110:
+	case id >= psShoot110 && id <= shootReturn110 || id == shootLamp20:
 		return u.shootAction110(id)
 	case id >= psMentor && id <= psGenre:
 		return u.mentorAction(id)

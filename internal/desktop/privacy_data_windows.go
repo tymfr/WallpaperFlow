@@ -35,6 +35,9 @@ func privacyResetOnStart(base string) error {
 	if err := photoLibraryClear(base); err != nil {
 		return err
 	}
+	if err := pDiscard20(base, pAll20); err != nil {
+		return err
+	}
 	if err := peopleClear(base); err != nil {
 		return err
 	}
@@ -134,6 +137,11 @@ func privacyForget() error {
 		return e
 	}
 	if e := aiResetProfile(); e != nil {
+		return e
+	}
+	pInvalidate20()
+	personalClose20()
+	if e := pDiscard20(appBase, 1<<pFeedback20|1<<pRating20); e != nil {
 		return e
 	}
 	if e := privacyClearAudit(); e != nil {

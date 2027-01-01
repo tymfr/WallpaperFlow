@@ -43,7 +43,7 @@ func TestHomeMenuRouting(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 93 || !seen[idFileSync] || !seen[idRetouch] || !seen[idLANShare] {
+	if len(seen) != 94 || !seen[idBrief20] || !seen[idFileSync] || !seen[idRetouch] || !seen[idLANShare] {
 		t.Fatal("missing actions", len(seen))
 	}
 	if !slices.ContainsFunc(settingsButtons, func(item navItem) bool { return item.id == idLANShare }) {
@@ -119,7 +119,7 @@ func TestHomeResizeNative(t *testing.T) {
 		for _, compact := range []bool{true, false} {
 			appearance.CompactRail = compact
 			showDeskPage(false)
-			check(idHomeMode, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idHomeRate, idHomeExif, idPickStar, idFlowFocus, idFlowExclude, idFlowLock, idFlowDelete, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
+			check(idHomeMode, idBrief20, idBriefCloud20, idAskLibrary, idHomeFullscreen, idFlowAdd, idAppearance, idMini, idHide, idFlowTheme, idRotationSource, idSourceAction, idDeskScreen, idDeskScreen+1, idDeskScreen+2, idFlowPair, idPrevScreen, idMoreScreen, idHomeRate, idHomeExif, idPickStar, idFlowFocus, idFlowExclude, idFlowLock, idFlowDelete, idPrev, idStart, idNext, idPeek, idJournalCover, idFlowLibrary, idFlowTile, idFlowTile+4, idSafe, idRotationHub)
 			showDeskPage(true)
 			ids := []uintptr{idFolders, idBrowse, idRemove, idAuto, idWelcome, idSave, idMini, idHide, idDifferent, idIndependent, idPreview, idInstall}
 			for i := range settingsButtons {

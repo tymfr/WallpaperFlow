@@ -61,6 +61,9 @@ func TestHomeRepaintScope(t *testing.T) {
 				if r.Left < last || r.Right > panel.Right || r.Right <= r.Left || r.Top < panel.Top || r.Bottom > panel.Bottom {
 					t.Fatal("tool outside selected panel", id, index, r, panel)
 				}
+				if r.Left < desk.monitorRight && r.Top < hero.Top+51 {
+					t.Fatal("photo action overlaps monitor tabs", id, r, desk.monitorRight)
+				}
 				last = r.Right
 			}
 			note := homeNotice()

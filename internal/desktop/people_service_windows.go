@@ -87,6 +87,15 @@ func peopleConsent(mode int, erase bool) error {
 		return e
 	}
 	people.mode = mode
+	pEpoch20.Add(1)
+	pCache20 = nil
+	pInvalidate20()
+	if mode == 0 {
+		personalClose20()
+		if e := pDiscard20(people.base, 1<<pPeople20); e != nil {
+			return e
+		}
+	}
 	publishPeople95(nil)
 	people.settings95 = peopleSettings95{}
 	if mode != 0 {

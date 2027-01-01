@@ -22,6 +22,7 @@ const (
 	ldPrev
 	ldNext
 	ldRefresh
+	ldBrowse20
 )
 const ldClass = "WallpaperFlowLANDetails"
 const lanPage = 12
@@ -136,7 +137,7 @@ func openLANDetails(kind uintptr) error {
 	} else {
 		label("仅保存在本机 · 到期自动清理记录，保留照片", 379, 17, 342)
 		v.combo = formCombo(h, 22, 59, 255, []string{"全部电脑"}, ldPeer)
-		v.filter = formCombo(h, 287, 59, 142, []string{"全部方向", "我发出的", "我收到的", "对方已保存", "未确认"}, ldDirection)
+		v.filter = formCombo(h, 287, 59, 142, []string{"全部方向", "我发出的", "我收到的", "对方已保存", "未确认", "失败"}, ldDirection)
 		v.query = formControl(h, "EDIT", "", 0x810080, 439, 57, 176, 31, ldSearch)
 		send(v.query, 0xc5, 100, 0)
 		btn(ldRefresh, "查询", 625, 55, 91)
@@ -147,7 +148,8 @@ func openLANDetails(kind uintptr) error {
 		send(v.list, 0x30, smallFont, 1)
 		v.details = formControl(h, "EDIT", "", 0x810880, 22, 382, 694, 28, 0)
 		label("可搜电脑名、备注、文件名或摘要 · 双击查看本机图片", 22, 414, 695)
-		btn(lanDevices, "电脑与备注", 22, 453, 150)
+		btn(lanDevices, "电脑与备注", 22, 453, 127)
+		btn(ldBrowse20, "图片浏览", 155, 453, 132)
 		v.back = btn(ldPrev, "上一页", 301, 453, 112)
 		v.next = btn(ldNext, "下一页", 425, 453, 112)
 		btn(2, "关闭", 556, 453, 160)
@@ -250,6 +252,9 @@ func (r lanRecord) peer() string {
 	return r.Address
 }
 func (r lanRecord) state() string {
+	if r.Failed {
+		return "接收失败"
+	}
 	if r.Received {
 		return "我已收到"
 	}
@@ -266,6 +271,9 @@ func (r lanRecord) name() string {
 }
 func (r lanRecord) matches(peer string, filter int, word string) bool {
 	if peer != "" && peer != r.peer() {
+		return false
+	}
+	if filter == 5 && !r.Failed || r.Failed && filter != 0 && filter != 5 {
 		return false
 	}
 	if filter == 1 && r.Received || filter == 2 && !r.Received || filter == 3 && !r.Confirmed || filter == 4 && (r.Received || r.Confirmed) {
@@ -285,7 +293,7 @@ func (v *lanDetailsWindow) showRecords() {
 	rows := lanHistory().snapshot(now)
 	v.rows = nil
 	devices := lanHistory().names.Load().computers(rows, lanLivePeers(), true)
-	tx, rx, ack := 0, 0, 0
+	tx, rx, ack, failed := 0, 0, 0, 0
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		if vaultHidden(r.Path) || sensitivePending(r.Digest) {
@@ -299,7 +307,9 @@ func (v *lanDetailsWindow) showRecords() {
 			continue
 		}
 		v.rows = append(v.rows, r)
-		if r.Received {
+		if r.Failed {
+			failed++
+		} else if r.Received {
 			rx++
 		} else {
 			tx++
@@ -328,7 +338,7 @@ func (v *lanDetailsWindow) showRecords() {
 	}
 	pages := max(1, (len(v.rows)+lanPage-1)/lanPage)
 	v.page = min(max(v.page, 0), pages-1)
-	setText(v.summary, fmt.Sprintf("当前结果   发出 %d 张 · 对方已保存 %d 张 · 未确认 %d 张 · 收到 %d 张     %d / %d 页", tx, ack, tx-ack, rx, v.page+1, pages))
+	setText(v.summary, fmt.Sprintf("当前结果   发出 %d 张 · 对方已保存 %d 张 · 未确认 %d 张 · 收到 %d 张 · 失败 %d     %d / %d 页", tx, ack, tx-ack, rx, failed, v.page+1, pages))
 	lines := []string{}
 	for _, r := range v.rows[v.page*lanPage : min(len(v.rows), (v.page+1)*lanPage)] {
 		lines = append(lines, fmt.Sprintf("%s    %-15s    %s    %s    %s", r.At.Local().Format("02日 15:04:05"), devices[r.peer()].title(), r.state(), lanAmount(r.Size), r.name()))
@@ -419,6 +429,15 @@ func lanDetailsProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 		} else if event == 0 {
 			switch id {
+			case ldBrowse20:
+				peer := ""
+				if i := selected(v.combo); i >= 0 && i < len(v.peers) {
+					peer = v.peers[i]
+				}
+				openCloud20()
+				if hub20 != nil {
+					hub20.showTransfers(peer, selected(v.filter), strings.ToLower(editText(v.query)))
+				}
 			case lanDevices:
 				_ = openLANDetails(lanDevices)
 			case 2:

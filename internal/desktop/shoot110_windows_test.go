@@ -91,6 +91,11 @@ func TestShoot110Native(t *testing.T) {
 		defer func() { mainWindow = old }()
 		capturePlayer(t, filepath.Join(dest, "shoot110.png"), studyW, studyH)
 	}
+	cmd(shootLamp20)
+	if !u.shoot.light.manual || !strings.Contains(u.shoot.fieldCard110(), u.shoot.light.direction()) || !strings.Contains(editText(u.controls[shootText110]), "布光建议") {
+		t.Fatal("manual lighting did not update the guide")
+	}
+	lamp := u.shoot.light
 	set(5, "110")
 	if !u.shoot.plan.HasCamera || u.shoot.plan.CameraCM < 109.9 || u.shoot.plan.CameraCM > 110.1 {
 		t.Fatal("height", u.shoot.plan.CameraCM)
@@ -129,7 +134,7 @@ func TestShoot110Native(t *testing.T) {
 	u.book.Items[u.shot.rec.Digest] = imported.Items[u.shot.rec.Digest]
 	cmd(shootReset110)
 	cmd(shootRecall110)
-	if u.shoot.plan.Azimuth != 30 || !u.shoot.plan.HasDistance || u.shoot.input.CameraCM != 110 {
+	if u.shoot.light != lamp || u.shoot.plan.Azimuth != 30 || !u.shoot.plan.HasDistance || u.shoot.input.CameraCM != 110 {
 		t.Fatal("note recall failed", u.notice)
 	}
 	invalid := u.book.Items[u.shot.rec.Digest]
@@ -145,7 +150,7 @@ func TestShoot110Native(t *testing.T) {
 		t.Fatal("accepted replaced file")
 	}
 	cmd(psNext)
-	if editText(u.controls[shootField110]) != "" || u.shoot.mark != 0 {
+	if editText(u.controls[shootField110]) != "" || u.shoot.mark != 0 || u.shoot.light.manual {
 		t.Fatal("stale annotations")
 	}
 	cmd(shootReturn110)
