@@ -31,11 +31,7 @@ func (u *sceneForm) draw(d drawItem) {
 	box(dc, b, fill, edge, 9)
 	label(dc, b, editText(d.Window), font, fg, 1)
 	if d.State&0x210 == 0x10 {
-		b.Left += 4
-		b.Top += 4
-		b.Right -= 4
-		b.Bottom -= 4
-		user.NewProc("DrawFocusRect").Call(dc, uintptr(unsafe.Pointer(&b)))
+		flowFocusRing(dc, b)
 	}
 }
 func (u *sceneForm) paint() {

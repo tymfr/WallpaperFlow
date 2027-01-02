@@ -64,6 +64,7 @@ func TestSettingsPaneNative(t *testing.T) {
 			t.Fatalf("page %d: active %d, root %d want %d, child %d, host %d, enabled %d", page, pane.page, root, h, pane.child, pane.host, enabled)
 		}
 	}
+	resize := func(w, hgt uintptr) { user.NewProc("SetWindowPos").Call(h, 0, 0, 0, w, hgt, 2|4|swpNoActivate) }
 	for i, item := range append([]navItem{{idWelcome, "初始向导"}}, settingsButtons...) {
 		open(item.id)
 		if pane.limit != (point{}) {
@@ -73,6 +74,15 @@ func TestSettingsPaneNative(t *testing.T) {
 			t.Fatalf("settings %s not filling host: %v %v", item.label, b, windowBounds(pane.host))
 		}
 		captureSettings(t, h, fmt.Sprintf("%02d-%s", 18+i, item.label))
+		resize(panelW, panelH)
+		if pane.limit != (point{}) || windowBounds(pane.child) != windowBounds(pane.host) || !visible(controlID(idSettingsBack)) || visible(controlID(settingsButton)) {
+			t.Fatalf("compact settings %s %v", item.label, pane.limit)
+		}
+		captureSettings(t, h, fmt.Sprintf("设置小窗口-%s", item.label))
+		resize(1920, 1009)
+		if !visible(controlID(settingsButton)) {
+			t.Fatal("missing settings navigation after maximize")
+		}
 		switch item.id {
 		case idOptions:
 			setText(opts.brightness, "83")
@@ -110,11 +120,10 @@ func TestSettingsPaneNative(t *testing.T) {
 	if lanForm.revealed {
 		t.Fatal("LAN code remained visible")
 	}
-	resize := func(w, hgt uintptr) { user.NewProc("SetWindowPos").Call(h, 0, 0, 0, w, hgt, 2|4|swpNoActivate) }
 	resize(panelW, panelH)
 	send(pane.host, 0x114, 7, 0)
 	send(pane.host, 0x115, 7, 0)
-	if pane.offset != pane.limit || pane.limit.X <= 0 || pane.limit.Y <= 0 {
+	if pane.offset != pane.limit || pane.limit != (point{}) {
 		t.Fatal(pane.offset, pane.limit)
 	}
 	revealSettingsControl(lanForm.buttons[lanHub20])

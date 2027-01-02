@@ -124,10 +124,27 @@ func (u *rtUI) paint(dc uintptr) {
 	u.hit = map[int]rect{}
 	const edge = 0xdce6ea
 	box(dc, rect{0, 0, u.width, u.height}, bg, bg, 0)
+	// Reclaim the repeated panel heading on short windows, keeping row spacing intact.
+	sideShift := int32(0)
+	if dy < 0 {
+		sideShift = -41
+	}
 	txt := func(x, y, w int32, s string, color uintptr) {
+		if x >= 776+dx && y >= 101 && y < 540 {
+			y += sideShift
+		}
 		label(dc, rect{x, y, x + w, y + 28}, s, font, color, 0x8800)
 	}
 	btn := func(id int, x, y, w int32, s string, on bool) {
+		if y == 10 && dx < 0 {
+			if id >= 10 && id <= 13 {
+				x -= dx
+			}
+			x, w = x*u.width/1100, w*u.width/1100
+		}
+		if x >= 776+dx && y >= 101 && (y < 540 || id == 31) {
+			y += sideShift
+		}
 		r := rect{x, y, x + w, y + 30}
 		u.hit[id] = r
 		fill, line, fg := uintptr(white), uintptr(edge), uintptr(ink)
@@ -138,7 +155,9 @@ func (u *rtUI) paint(dc uintptr) {
 			fill, line, fg = teal, teal, accentText()
 		}
 		box(dc, r, fill, line, 6)
-		label(dc, r, s, font, fg, 1)
+		if !markedCaption(dc, r, s, font, fg) {
+			label(dc, r, s, font, fg, 1)
+		}
 	}
 	btn(1, 12, 10, 120, "＋ 添加目录", true)
 	btn(2, 141, 10, 120, "＋ 添加照片", true)
@@ -160,7 +179,9 @@ func (u *rtUI) paint(dc uintptr) {
 		name = filepath.Base(u.items[u.index].Path)
 	}
 	if u.zoom > 0 && u.tab >= rtLocal && !u.compare {
-		txt(20, 57, 135+dx, name, ink)
+		if dx > -110 {
+			txt(20, 57, 135+dx, name, ink)
+		}
 		btn(49, 161+dx, 56, 93, "抓手平移", u.hand)
 	} else {
 		txt(20, 57, 230+dx, name, ink)
@@ -200,21 +221,22 @@ func (u *rtUI) paint(dc uintptr) {
 			hint = "左键涂抹 · 右键平移 · 可切换抓手平移"
 		}
 	}
-	txt(297, 490+dy, 368, hint, muted)
+	txt(297, 490+dy, 368+min(dx, 0), hint, muted)
 	btn(21, 674+dx, 489+dy, 34, "‹", false)
 	btn(22, 717+dx, 489+dy, 34, "›", false)
 	for j := 0; j < 8 && u.offset+j < len(u.items); j++ {
 		i := u.offset + j
 		it := u.items[i]
-		x := int32(17+j*93) + dx/2
-		r := rect{x, 524 + dy, x + 87, 584 + dy}
+		step := 93 + min(dx, 0)/8
+		x := 17 + int32(j)*step + max(dx, 0)/2
+		r := rect{x, 524 + dy, x + step - 6, 584 + dy}
 		line := uintptr(edge)
 		if i == u.index {
 			line = teal
 		}
 		box(dc, r, line, line, 4)
-		drawGalleryImage(dc, u.thumbs.get(it.Path), rect{x + 2, 526 + dy, x + 85, 582 + dy})
-		u.hit[60+j] = rect{x + 24, 524 + dy, x + 87, 584 + dy}
+		drawGalleryImage(dc, u.thumbs.get(it.Path), rect{x + 2, 526 + dy, r.Right - 2, 582 + dy})
+		u.hit[60+j] = rect{x + 24, 524 + dy, r.Right, 584 + dy}
 		u.hit[70+j] = rect{x, 524 + dy, x + 24, 584 + dy}
 		check := rect{x + 2, 526 + dy, x + 23, 547 + dy}
 		box(dc, check, white, line, 3)
@@ -224,7 +246,9 @@ func (u *rtUI) paint(dc uintptr) {
 		}
 	}
 	box(dc, rect{776 + dx, 51, 1090 + dx, 589 + dy}, white, edge, 9)
-	label(dc, rect{792 + dx, 58, 1074 + dx, 95}, "人像精修", headingFont, ink, 0)
+	if sideShift == 0 {
+		label(dc, rect{792 + dx, 58, 1074 + dx, 95}, "人像精修", headingFont, ink, 0)
+	}
 	nf := 0
 	if u.photo != nil {
 		nf = len(u.photo.faces)
@@ -267,6 +291,7 @@ func (u *rtUI) paint(dc uintptr) {
 	}
 	slider := func(i int, y int32, name string, value, percent int) {
 		txt(792+dx, y, 83, name, ink)
+		y += sideShift
 		u.hit[50+i] = rect{881 + dx, y, 1021 + dx, y + 29}
 		box(dc, rect{881 + dx, y + 12, 1021 + dx, y + 16}, edge, edge, 2)
 		x := 881 + dx + int32(percent*140/100)
@@ -441,7 +466,7 @@ func (u *rtUI) paint(dc uintptr) {
 		btn(44, 887+dx, 502, 92, rtCheck(u.scope.SkinOnly)+"仅皮肤", u.scope.SkinOnly)
 		btn(45, 983+dx, 502, 92, rtCheck(u.scope.Guard)+"护五官", u.scope.Guard)
 	}
-	applyY := int32(540) + dy
+	applyY := int32(540) + max(0, dy)
 	if u.bodyPanel {
 		applyY = max(applyY, 550)
 	}
@@ -453,7 +478,9 @@ func (u *rtUI) paint(dc uintptr) {
 	txt(14, 593+dy, 335, "PNG  ·  "+dest, ink)
 	btn(4, 355, 593+dy, 64, "更改", false)
 	btn(5, 425, 593+dy, 68, "默认", false)
-	txt(507, 593+dy, 195, "无损导出  ·  保留原图", muted)
+	if dx >= -5 {
+		txt(507, 593+dy, 195, "无损导出  ·  保留原图", muted)
+	}
 	if u.failed > 0 && !u.running && !u.paused {
 		btn(7, 708+dx, 593+dy, 88, "失败详情", false)
 		btn(6, 801+dx, 593+dy, 94, "重试失败", false)

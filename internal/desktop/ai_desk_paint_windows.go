@@ -316,10 +316,7 @@ func (u *studioUI) paintDetails(dc uintptr, c aiCard) {
 }
 
 func studioWrap(dc uintptr, b rect, s string, fg uintptr) {
-	gdi.NewProc("SetBkMode").Call(dc, 1)
-	gdi.NewProc("SetTextColor").Call(dc, rgb(fg))
-	gdi.NewProc("SelectObject").Call(dc, smallFont)
-	user.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(wide(s))), 0xffffffff, uintptr(unsafe.Pointer(&b)), 0x8810)
+	label(dc, b, s, smallFont, fg, 0x8010)
 }
 
 func studioCard(dc uintptr, b rect, title string) {

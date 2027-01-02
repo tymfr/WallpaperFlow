@@ -31,8 +31,19 @@ func TestPageGrid(t *testing.T) {
 		}
 	}
 }
+func TestCompactSyncLayout(t *testing.T) {
+	for w := int32(panelW); w <= syncWidth; w++ {
+		for h := int32(panelH - 38); h <= syncHeight; h++ {
+			g := pageGrid{idFileSync, point{syncWidth, syncHeight}, point{w, h}}
+			m := detailGeometry(g)
+			if g.x(syncWidth) != w || g.y(syncHeight) != h || m.right-m.left < 700 || m.bottom-48-215-123 < 3*detailStep || g.y(587)+40 > h {
+				t.Fatal(g, m)
+			}
+		}
+	}
+}
 func TestSyncRowLayout(t *testing.T) {
-	for h := int32(syncHeight); h <= 2300; h++ {
+	for h := int32(panelH - 38); h <= 2300; h++ {
 		grid := pageGrid{idFileSync, point{syncWidth, syncHeight}, point{1640, h}}
 		n := grid.syncRows()
 		if n < 4 || n > syncRowLimit || grid.y(384)+7+int32(n-1)*44+30 >= grid.y(575) {

@@ -92,6 +92,8 @@ var settingCheckProc = syscall.NewCallback(paintSettingCheck)
 
 func settingCheck(parent, id uintptr, title string, x, y, w, height int32) uintptr {
 	h := formControl(parent, "BUTTON", title, 0x10003, x, y, w, height, id)
+	// This checkbox has its own switch presentation.
+	settingsComctl.NewProc("RemoveWindowSubclass").Call(h, nativeButtonProc, 1)
 	settingsComctl.NewProc("SetWindowSubclass").Call(h, settingCheckProc, 1, 0)
 	return h
 }
@@ -129,6 +131,10 @@ func settingMenu(owner, btn uintptr, items []navItem) uintptr {
 	}
 	defer user.NewProc("DestroyMenu").Call(menu)
 	for _, item := range items {
+		if item.id == 0 && item.label == "" {
+			menuItem(menu, 0, "", 0x800)
+			continue
+		}
 		menuItem(menu, item.id, tr(item.label), 0)
 	}
 	r := windowBounds(btn)

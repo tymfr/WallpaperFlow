@@ -38,7 +38,9 @@ func attachSheet(h uintptr, title string, primary uintptr, groups ...sheetGroup)
 func (p *settingsSheet) x(v int32) int32 {
 	return expandAxis(v, 32, sheetW-32, p.w-sheetW) + min(0, p.w-sheetW)*v/sheetW
 }
-func (p *settingsSheet) y(v int32) int32 { return expandAxis(v, 60, sheetH-60, p.h-sheetH) }
+func (p *settingsSheet) y(v int32) int32 {
+	return expandAxis(v, 60, sheetH-60, p.h-sheetH) + min(0, p.h-sheetH)*v/sheetH
+}
 func (p *settingsSheet) resize() {
 	for _, i := range p.items {
 		b := i.b

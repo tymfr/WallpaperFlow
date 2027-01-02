@@ -36,6 +36,11 @@ func (u *lanWindow) metrics() lanMetrics {
 	m.row = 59 + extra/8
 	m.head = 45 + extra/11
 	m.summary = 48 + extra/10
+	if rail == 0 && u.height < lanMinH+top {
+		m.y = 116
+		m.h = u.height - m.y - 12
+		m.step, m.head = 51, 40
+	}
 	available := m.h - 2*m.step - 2*m.head - m.summary
 	m.capacity = max(3, min(8, int(available/m.row)))
 	if u.expanded != "" {

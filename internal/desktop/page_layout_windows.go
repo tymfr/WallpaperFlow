@@ -21,6 +21,9 @@ func expandAxis(v, first, last, extra int32) int32 {
 }
 func (g pageGrid) x(x int32) int32 {
 	dx := g.size.X - g.base.X
+	if dx < 0 {
+		return x * g.size.X / g.base.X
+	}
 	if g.route == idFileSync && g.base.X == syncWidth {
 		// Keep the task rail compact and spend the remaining width on both paths.
 		rail := min(int32(92), dx/5)
@@ -29,6 +32,9 @@ func (g pageGrid) x(x int32) int32 {
 	return expandAxis(x, 20, g.base.X-20, dx)
 }
 func (g pageGrid) y(y int32) int32 {
+	if g.size.Y < g.base.Y {
+		return y * g.size.Y / g.base.Y
+	}
 	top, end := int32(48), g.base.Y-64
 	switch g.route {
 	case idQuickSearch:

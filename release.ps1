@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='FTP 和 SFTP 默认跳过同路径同大小文件。等大改图请开启完整校验。同步记录区分校验和传输。'
+ [string]$Notes='同步详情可查看完整路径和处理冲突。改进小窗口布局、按钮边缘和文字显示。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot

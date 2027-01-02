@@ -27,6 +27,8 @@ type syncWindow struct {
 	draft                   syncTask
 	dirty, loading, history bool
 	plan                    *syncPreview
+	detail                  *syncDetails
+	wantDetails             bool
 	notice                  string
 	thumbs                  *galleryThumbs
 }
@@ -98,6 +100,8 @@ func openFileSync() error {
 	u.controls[49] = formCombo(h, 670, 264, 145, []string{"并发 1 路", "并发 2 路", "并发 3 路", "并发 4 路", "并发 5 路", "并发 6 路", "并发 7 路", "并发 8 路"}, 49)
 	btn(50, "完整校验", 826, 260, 158, 32)
 	btn(37, "重新扫描", 860, 313, 124, 33)
+	btn(39, "详情", 633, 313, 88, 33)
+	u.initDetails(btn)
 	for i := range syncRowLimit {
 		btn(syncRowID+i, "处理 ›", 902, 391+int32(i%4)*44, 74, 30)
 	}
@@ -105,6 +109,13 @@ func openFileSync() error {
 	btn(46, "›", 811, 314, 34, 31)
 	btn(47, "重新启动", 720, 589, 122, 39)
 	btn(48, "启动同步", 854, 589, 130, 39)
+	// Keep native text fields selectable and use the same scale as the file list.
+	for _, id := range []int{20, 24, 25, 33, 35, 49, detailSearch, detailPathA, detailPathB} {
+		send(u.controls[id], 0x30, smallFont, 0)
+		if id != 35 && id != 49 {
+			settingsComctl.NewProc("SetWindowSubclass").Call(u.controls[id], syncEditProc, uintptr(id), 0)
+		}
+	}
 	u.selectTask(min(0, len(syncManager.Tasks)-1))
 	user.NewProc("SetTimer").Call(h, 1, 250, 0)
 	displayForm(h)
@@ -113,6 +124,7 @@ func openFileSync() error {
 func (u *syncWindow) selectTask(i int) {
 	u.loading = true
 	u.index = i
+	u.wantDetails = false
 	u.history = false
 	u.plan = nil
 	u.page = 0
@@ -223,6 +235,11 @@ func (u *syncWindow) layoutRows(g pageGrid) {
 	for i := range u.capacity {
 		settingMove(u.controls[syncRowID+i], g.x(902), g.y(384)+7+int32(i)*44, g.x(976)-g.x(902), 30)
 	}
+	if u.detail != nil {
+		u.layoutDetails(g)
+		u.detailThumbs()
+		return
+	}
 	if old != u.capacity {
 		u.refresh()
 	}
@@ -242,6 +259,9 @@ func (u *syncWindow) refresh() {
 		return
 	}
 	busy := syncManager.meter != nil
+	if u.detail != nil && (u.history || busy || u.plan == nil) {
+		u.closeDetails()
+	}
 	for side, e := range u.draft.Ends {
 		s := "本地"
 		if e.Protocol != "" {
@@ -250,6 +270,12 @@ func (u *syncWindow) refresh() {
 		setText(u.controls[28+side], s+" ▾")
 	}
 	deskShow(u.controls[37], !busy)
+	deskShow(u.controls[39], !busy && !u.history)
+	if u.plan == nil {
+		setText(u.controls[39], "扫描详情")
+	} else {
+		setText(u.controls[39], "详情 ›")
+	}
 	deskShow(u.controls[49], u.draft.remote())
 	deskShow(u.controls[50], u.draft.remote())
 	deskShow(u.controls[47], busy || u.plan != nil)
@@ -272,6 +298,10 @@ func (u *syncWindow) refresh() {
 	}
 	deskShow(u.controls[33], u.draft.Kind == 2)
 	deskShow(u.controls[13], u.index >= 0)
+	if u.detail != nil {
+		u.refreshDetails()
+		return
+	}
 	u.page = max(0, min(u.page, u.pages()-1))
 	paths := []string{}
 	for i := range syncRowLimit {
@@ -322,6 +352,7 @@ func (u *syncWindow) resolve(id int) {
 	if u.plan == nil || j >= len(u.plan.Rows) {
 		return
 	}
+
 	c := &u.plan.Rows[j]
 	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
 	defer user.NewProc("DestroyMenu").Call(menu)
@@ -335,22 +366,35 @@ func (u *syncWindow) resolve(id int) {
 		menuItem(menu, 0, []string{"左侧    ", "右侧    "}[i]+detail, 1)
 	}
 	menuItem(menu, 0, "", 0x800)
-	if c.Left.exists() {
-		menuItem(menu, 1, "使用左侧版本 →", 0)
-	}
-	if u.draft.Both && c.Right.exists() {
-		menuItem(menu, 2, "使用右侧版本 ←", 0)
-	}
-	if c.Left.exists() && c.Right.exists() {
-		menuItem(menu, 3, "保留双方（左侧 _v1，右侧 _v2，已有编号顺延）", 0)
-	}
-	menuItem(menu, 4, "跳过此文件", 0)
-	if u.draft.Delete && (!c.Left.exists() || !c.Right.exists()) && u.draft.Base[strings.ToLower(syncRelative(u.draft, *c))] != "" && (u.draft.Both || !c.Left.exists()) {
-		menuItem(menu, 5, "移入历史目录", 0)
+	for i, name := range []string{"使用左侧版本 →", "使用右侧版本 ←", "保留双方（左侧 _v1，右侧 _v2，已有编号顺延）", "跳过此文件", "移入历史目录"} {
+		if u.draft.canResolve(*c, i+1) {
+			menuItem(menu, uintptr(i+1), name, 0)
+		}
 	}
 	b := windowBounds(u.controls[id])
 	n, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(b.Left), uintptr(b.Bottom), 0, u.h, 0)
-	if n == 0 {
+	u.applyResolution(j, int(n))
+}
+
+func (t syncTask) canResolve(c syncChange, n int) bool {
+	switch n {
+	case 1:
+		return c.Left.exists()
+	case 2:
+		return t.Both && c.Right.exists()
+	case 3:
+		return c.Left.exists() && c.Right.exists()
+	case 4:
+		return true
+	case 5:
+		return t.Delete && c.Left.exists() != c.Right.exists() && (t.Both || !c.Left.exists()) && t.Base[strings.ToLower(syncRelative(t, c))] != ""
+	}
+	return false
+}
+
+func (u *syncWindow) applyResolution(j, n int) {
+	c := &u.plan.Rows[j]
+	if !u.draft.canResolve(*c, n) {
 		return
 	}
 	c.Reverse = n == 2
@@ -386,7 +430,13 @@ func (u *syncWindow) action(id int) error {
 		return nil
 	}
 	switch {
-	case id == 10 || id >= 100:
+	case id == 39 && u.plan != nil:
+		u.openDetails()
+		return nil
+	case id >= detailFirst && id <= detailLast:
+		u.detailAction(id)
+		return nil
+	case id == 10 || id >= 100 && id < 107:
 		if u.dirty && !albumConfirm(u.h, "放弃未保存的设置？") {
 			return nil
 		}
@@ -457,7 +507,7 @@ func (u *syncWindow) action(id int) error {
 		}
 		u.draft.Delete = !u.draft.Delete
 		u.changed()
-	case id == 37 || id == 47 || id == 48:
+	case id == 37 || id == 39 || id == 47 || id == 48:
 		if u.dirty || u.index < 0 {
 			if e := u.save(); e != nil {
 				return e
@@ -477,11 +527,19 @@ func (u *syncWindow) action(id int) error {
 			}
 			u.plan = nil
 			s.start(u.index, false, nil)
-		} else if id == 37 {
+		} else if id == 37 || id == 39 {
 			u.plan = nil
 			s.start(u.index, true, nil)
+			u.wantDetails = id == 39 && s.result != nil
 		} else {
-			if len(u.plan.Rows) > 0 && !albumConfirm(u.h, "执行预览中的变更？未处理的冲突将跳过，旧版本移入 .shijing-history。") {
+			prompt := "执行预览中的变更？未处理的冲突将跳过，旧版本移入 .shijing-history。"
+			if u.detail != nil {
+				if u.detail.executable() == 0 {
+					return nil
+				}
+				prompt = u.detail.confirm()
+			}
+			if len(u.plan.Rows) > 0 && !albumConfirm(u.h, prompt) {
 				return nil
 			}
 			p := u.plan
@@ -500,6 +558,10 @@ func (u *syncWindow) action(id int) error {
 }
 func (u *syncWindow) draw(d drawItem) {
 	id := int(d.ID)
+	if id >= detailFirst && id <= detailLast {
+		u.drawDetailControl(d)
+		return
+	}
 	b := d.Bounds
 	dc := d.DC
 	active := id == 22 && !u.draft.Both || id == 23 && u.draft.Both || id == 30+u.draft.Kind || id == 34 && u.draft.Recursive || id == 36 && u.draft.Delete || id >= 100 && id-100+u.offset == u.index
@@ -510,6 +572,9 @@ func (u *syncWindow) draw(d drawItem) {
 	}
 	if id == 48 {
 		fill, edge, fg = teal, teal, accentText()
+		if d.State&4 != 0 {
+			fill, edge, fg = settingsSide, settingsLine, muted
+		}
 	}
 	if d.State&16 != 0 {
 		edge = teal
@@ -534,11 +599,8 @@ func (u *syncWindow) draw(d drawItem) {
 		return
 	}
 	if id == 34 || id == 36 || id == 50 {
-		if active {
-			s = "✓  " + s
-		} else {
-			s = "□  " + s
-		}
+		toggleCaption(dc, b, s, active, font, fg)
+		return
 	}
 	label(dc, b, s, font, fg, 1)
 }
@@ -552,6 +614,10 @@ func (u *syncWindow) paint(dc uintptr) {
 	}
 	title := func(x, y int32, s string) { label(dc, grid.area(rect{x, y, x + 184, y + 36}), s, headingFont, ink, 0) }
 	title(18, 16, "同步任务")
+	if u.detail != nil {
+		u.paintDetails(dc, grid)
+		return
+	}
 	box(dc, grid.area(rect{232, 16, 532, 56}), white, 0xdce6ea, 7)
 	arrow, hint := "→", "仅从左侧复制到右侧"
 	names := []string{"来源文件夹", "目标文件夹"}
@@ -650,7 +716,15 @@ func (u *syncWindow) paint(dc uintptr) {
 		for _, c := range u.plan.Rows {
 			counts[c.Action]++
 		}
-		txt(376, 315, 352, fmt.Sprintf("新增 %d    更新 %d    冲突 %d    删除 %d", counts["新增"], counts["更新"]+counts["保留双方"], counts["冲突"], counts["删除"]), teal)
+		summary := fmt.Sprintf("新增 %d    更新 %d    冲突 %d    删除 %d", counts["新增"], counts["更新"]+counts["保留双方"], counts["冲突"], counts["删除"])
+		area := grid.area(rect{336, 315, 628, 345})
+		area.Left = max(area.Left, grid.x(232)+133)
+		style := font
+		if area.Right-area.Left < 355 {
+			style = smallFont
+			summary = strings.ReplaceAll(summary, "    ", "  ")
+		}
+		label(dc, area, summary, style, teal, 0x8800)
 		box(dc, grid.area(rect{232, 354, 984, 384}), white, 0xdce6ea, 4)
 		txt(246, 354, 300, "文件名 / 相对路径", muted)
 		txt(638, 354, 100, "大小", muted)
@@ -709,7 +783,7 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x14:
 			return 1
 		case 0x133, 0x138:
-			gdi.NewProc("SetTextColor").Call(w, rgb(ink))
+			gdi.NewProc("SetTextColor").Call(w, rgb(uiTextInk(ink)))
 			gdi.NewProc("SetBkColor").Call(w, rgb(white))
 			return whiteBrush
 		case 0x2b:
@@ -718,6 +792,10 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 1
 		case wmTimer:
+			if u.detail != nil {
+				u.detailThumbs()
+				return 0
+			}
 			if u.thumbs.changed() || syncManager.meter != nil {
 				user.NewProc("InvalidateRect").Call(h, 0, 0)
 			}
@@ -727,6 +805,10 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				return 0
 			}
 			id := int(w & 0xffff)
+			if id == detailSearch || id == detailList || id == detailPathA || id == detailPathB {
+				u.detailNotify(id, w>>16)
+				return 0
+			}
 			if w>>16 == 0x300 || (id == 35 || id == 49) && w>>16 == 1 {
 				u.changed()
 			} else if w>>16 == 0 {

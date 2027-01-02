@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"unsafe"
 )
 
 const gallerySide = 286
@@ -74,8 +73,6 @@ func paintGallerySidebar(dc uintptr) {
 	line(415, fmt.Sprintf(tr("画质    %s    ·    %d / 100"), qualityGrade(item.Quality), item.Quality), boldFont, teal)
 	line(445, fmt.Sprintf(tr("推荐    %.0f / 100"), 100*item.Score), boldFont, ink)
 	r := rect{x, 486, right, 608}
-	gdi.NewProc("SetTextColor").Call(dc, rgb(muted))
-	gdi.NewProc("SelectObject").Call(dc, font)
-	user.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(wide(galleryRecommendation(item.Recommendation)))), 0xffffffff, uintptr(unsafe.Pointer(&r)), 0x810)
+	label(dc, r, galleryRecommendation(item.Recommendation), font, muted, 0x10)
 	line(612, "右键图片可复制路径、查看相似图", smallFont, muted)
 }

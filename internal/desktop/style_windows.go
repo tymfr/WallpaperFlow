@@ -27,10 +27,11 @@ func initStyle() {
 		h, _, _ := gdi.NewProc("CreateFontW").Call(uintptr(-size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(wide("Microsoft YaHei UI"))))
 		return h
 	}
-	font = makeFont(16, 400)
-	boldFont = makeFont(17, 600)
-	headingFont = makeFont(30, 700)
-	smallFont = makeFont(14, 400)
+	font = makeFont(14, 400)
+	boldFont = makeFont(15, 600)
+	headingFont = makeFont(22, 700)
+	smallFont = makeFont(13, 400)
+	appType.init()
 	whiteBrush, _, _ = gdi.NewProc("GetStockObject").Call(0)
 	initDeskStyle(makeFont)
 	// Draw the original alpha channel over the actual sidebar, including
@@ -52,6 +53,7 @@ func drawBrand(dc, x, y uintptr) {
 }
 
 func freeStyle() {
+	appType.close()
 	freeDeskStyle()
 	if headerIcon != 0 {
 		user.NewProc("DestroyIcon").Call(headerIcon)
@@ -74,6 +76,16 @@ func refreshPanel() {
 
 func rgb(c uintptr) uintptr { c = themeColor(c); return c&0xff00 | c<<16&0xff0000 | c>>16 }
 func box(dc uintptr, r rect, fill, border uintptr, radius int32) {
+	if r.Right <= r.Left || r.Bottom <= r.Top {
+		return
+	}
+	if radius > 0 && smoothBox(dc, r, fill, border, radius) {
+		return
+	}
+	gdiBox(dc, r, fill, border, radius)
+}
+
+func gdiBox(dc uintptr, r rect, fill, border uintptr, radius int32) {
 	brush, _, _ := gdi.NewProc("GetStockObject").Call(18)
 	pen, _, _ := gdi.NewProc("GetStockObject").Call(19)
 	gdi.NewProc("SelectObject").Call(dc, brush)
@@ -89,13 +101,21 @@ func label(dc uintptr, r rect, text string, face, color, alignment uintptr) {
 			text = tr(text)
 		}
 	}
-	gdi.NewProc("SetBkMode").Call(dc, 1)
-	if color == white {
-		color = 0xfefefe
+	if text == "" || r.Right <= r.Left || r.Bottom <= r.Top {
+		return
 	}
+	color = uiTextInk(color)
+	if appType.draw(dc, r, text, appType.face(face), color, alignment) {
+		return
+	}
+	gdi.NewProc("SetBkMode").Call(dc, 1)
 	gdi.NewProc("SetTextColor").Call(dc, rgb(color))
 	gdi.NewProc("SelectObject").Call(dc, face)
-	user.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(wide(text))), 0xffffffff, uintptr(unsafe.Pointer(&r)), 0x824|alignment)
+	flags := uintptr(0x824)
+	if alignment&0x10 != 0 {
+		flags = 0x800
+	}
+	user.NewProc("DrawTextW").Call(dc, uintptr(unsafe.Pointer(wide(text))), 0xffffffff, uintptr(unsafe.Pointer(&r)), flags|alignment)
 }
 
 func paintPanel(hwnd uintptr) {
@@ -238,11 +258,7 @@ func drawControl(param uintptr) uintptr {
 		label(dc, r, editText(d.Window), font, fg, 1)
 	}
 	if d.State&0x10 != 0 && d.State&0x200 == 0 {
-		r.Left += 4
-		r.Top += 4
-		r.Right -= 4
-		r.Bottom -= 4
-		user.NewProc("DrawFocusRect").Call(dc, uintptr(unsafe.Pointer(&r)))
+		flowFocusRing(dc, r)
 	}
 	return 1
 }

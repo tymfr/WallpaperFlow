@@ -151,8 +151,8 @@ var desk struct {
 }
 
 func initDeskStyle(makeFont func(int32, uintptr) uintptr) {
-	desk.title = makeFont(24, 650)
-	desk.number = makeFont(25, 600)
+	desk.title = makeFont(20, 650)
+	desk.number = makeFont(22, 600)
 	desk.exposureFont = makeFont(12, 400)
 	name := wide("Segoe MDL2 Assets")
 	h := int32(-18)
@@ -540,6 +540,11 @@ func paintDashboard(dc uintptr) {
 	}
 	p := centerLayout()
 	box(dc, rect{railWidth(), 0, board.Right, board.Bottom}, white, white, 0)
+	if p.body == p.left {
+		label(dc, rect{p.left + 14, 4, p.right - 250, 50}, tr("设置中心"), boldFont, ink, 0)
+		settingRule(dc, p.left, 53, p.right)
+		return
+	}
 	label(dc, rect{p.left, 15, p.right - 170, 53}, tr("设置中心"), desk.title, ink, 0)
 	description := desktopLabel()
 	if !privateMode() && !vaultLocked() {

@@ -72,7 +72,7 @@ func (u *studioUI) resizeStudio() {
 	u.fit()
 	var b rect
 	user.NewProc("GetClientRect").Call(u.h, uintptr(unsafe.Pointer(&b)))
-	u.dx, u.dy = max(0, b.Right-studioW), max(0, b.Bottom-studioH)
+	u.dx, u.dy = max(panelW-studioW, b.Right-studioW), max(0, b.Bottom-studioH)
 	u.positionControls()
 	u.layoutPanels()
 	u.syncSelection()

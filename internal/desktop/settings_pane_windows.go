@@ -57,10 +57,11 @@ func createSettingsForm(ex uintptr, class, title string, width, height int32, st
 
 func showSettingsControls() {
 	detail := pane.child != 0
+	p := centerLayout()
 	for _, h := range desk.setup {
 		id, _, _ := user.NewProc("GetDlgCtrlID").Call(h)
 		nav := id == idWelcome || id >= settingsButton && id < settingsButton+uintptr(len(settingsButtons))
-		deskShow(h, desk.settings && (nav || (id == idSettingsBack) == detail))
+		deskShow(h, desk.settings && (nav && p.body != p.left || !nav && (id == idSettingsBack) == detail))
 		if nav {
 			settingInvalidate(h)
 		}
@@ -220,6 +221,10 @@ func positionSettingsPane(p settingsCenterLayout) {
 	w, h := p.right-p.body, p.bottom-p.top
 	settingMove(pane.host, p.body, p.top, w, h)
 	minW, minH, fixed := paneDimensions(pane.page)
+	design := point{minW, minH}
+	if p.body == p.left {
+		minW, minH = min(minW, panelW-184-24), min(minH, panelH-54)
+	}
 	bw, _, _ := user.NewProc("GetSystemMetrics").Call(2)
 	bh, _, _ := user.NewProc("GetSystemMetrics").Call(3)
 	view := paneArea(w, h, minW, minH, int32(bw), int32(bh))
@@ -236,7 +241,7 @@ func positionSettingsPane(p settingsCenterLayout) {
 	size := point{max(minW, view.X), max(minH, view.Y)}
 	settingMove(pane.child, -pane.offset.X, -pane.offset.Y, size.X, size.Y)
 	if fixed {
-		pane.flow.resize(pane.child, pane.page, point{minW, minH}, size)
+		pane.flow.resize(pane.child, pane.page, design, size)
 	}
 }
 

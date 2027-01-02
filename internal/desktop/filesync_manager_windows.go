@@ -230,6 +230,13 @@ func (s *syncService) finish(r syncResult) {
 			}
 		}
 		u.notice = msg
+		if u.wantDetails {
+			u.wantDetails = false
+			if u.plan != nil && u.index == r.index && r.preview && r.err == nil {
+				u.openDetails()
+				return
+			}
+		}
 		u.refresh()
 	}
 }

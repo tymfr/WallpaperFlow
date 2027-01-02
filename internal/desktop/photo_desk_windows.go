@@ -31,6 +31,7 @@ const (
 	workRestore
 	workKept
 	workInfo
+	workMenu
 )
 
 type workEntry struct {
@@ -89,11 +90,11 @@ func workLookup(id uintptr) (workEntry, int, bool) {
 func (a workEntry) text() string { return iqText(a.name, a.en) }
 
 type workPage struct {
-	flow     pageFlow
-	h, route uintptr
-	min      point
-	grow     bool
-	offset   point
+	flow        pageFlow
+	h, route    uintptr
+	min, design point
+	grow        bool
+	offset      point
 }
 type photoDesk struct {
 	keptPaths                                      []string
@@ -107,7 +108,7 @@ type photoDesk struct {
 	back, forward                                  []uintptr
 	last                                           [2]uintptr
 	section                                        int
-	shown, focus, changing                         bool
+	shown, focus, changing, compact                bool
 	width, height, left, rail, top                 int32
 	navOffset, navMax                              int32
 	groups                                         map[string]int32
@@ -153,7 +154,7 @@ func (u *photoDesk) create() error {
 	for _, a := range workAux {
 		add(a.id, a.text())
 	}
-	for id, name := range map[uintptr]string{workLib: "图库", workPickSection: "选片", idLayout: "设置", idOverview: "桌面", workNavPrev: "←", workNavNext: "→", workFocus: "专注  F11", workUp: "⌃", workDown: "⌄", workChoose: "去选片", workReturn: "在图库查看", workEmpty: "", workRestore: "返回", idClean85: "智能清理", idOrganizer: "智能整理", idArchiveDesk: "归档助手", idMatch111: "照片匹配", idAssets95: "副本核对"} {
+	for id, name := range map[uintptr]string{workMenu: "导航", workLib: "图库", workPickSection: "选片", idLayout: "设置", idOverview: "桌面", workNavPrev: "←", workNavNext: "→", workFocus: "专注  F11", workUp: "⌃", workDown: "⌄", workChoose: "去选片", workReturn: "在图库查看", workEmpty: "", workRestore: "返回", idClean85: "智能清理", idOrganizer: "智能整理", idArchiveDesk: "归档助手", idMatch111: "照片匹配", idAssets95: "副本核对"} {
 		add(id, tr(name))
 	}
 	u.controls[workFolderList] = formCombo(h, 0, 0, 200, []string{"全部文件夹"}, workFolderList)
@@ -186,19 +187,31 @@ func (u *photoDesk) layout(reveal bool) {
 	if u.focus {
 		u.left, u.rail, u.top = 0, 0, 46
 	}
+	a, _, _ := workLookup(u.page)
+	extra := int32(0)
+	if len(a.tabs) > 0 || u.page == workFolders {
+		extra = 42
+	}
+	u.compact = false
+	if p := u.pages[u.active]; p != nil && (w-u.left < p.min.X || h-u.top-extra < p.min.Y) {
+		// Move navigation into the header before resorting to outer scrolling.
+		// Do not switch focus mode or change the user's navigation history.
+		u.compact = true
+		u.left, u.rail, u.top = 0, 0, 38
+	}
 	used := map[uintptr]bool{}
 	place := func(id uintptr, x, y, width, height int32) {
 		used[id] = true
 		settingMove(u.controls[id], x, y, width, height)
 	}
-	a, _, _ := workLookup(u.page)
 	u.groups = map[string]int32{}
-	if !u.focus {
+	if !u.focus && !u.compact {
 		r := u.rail
 		for i, id := range []uintptr{idOverview, workLib, workPickSection, idLayout} {
 			place(id, 6, 60+int32(i)*62, r-12, 56)
 		}
-		place(idJobs, 6, h-73, r-12, 57)
+		// Leave room for the full four-character task label in the 60px rail.
+		place(idJobs, 1, h-73, r-2, 57)
 		place(workBasket, r+10, h-54, u.left-r-20, 41)
 		pos := int32(0)
 		var here int32
@@ -242,6 +255,9 @@ func (u *photoDesk) layout(reveal bool) {
 	place(workNavPrev, u.left+12, mid, 34, 34)
 	place(workNavNext, u.left+48, mid, 34, 34)
 	place(workFocus, w-114, mid, 100, 34)
+	if u.compact && !u.focus {
+		place(workMenu, 88, mid, 166, 34)
+	}
 	if !u.focus {
 		place(idQuickSearch, w-270, mid, 144, 34)
 	}
@@ -263,10 +279,16 @@ func (u *photoDesk) layout(reveal bool) {
 				if i == 0 {
 					id = workEmpty
 				}
-				place(id, u.left+17+int32(i)*131, u.top, 126, 33)
+				if u.compact {
+					place(id, 260+int32(i)*102, mid, 98, 33)
+				} else {
+					place(id, u.left+17+int32(i)*131, u.top, 126, 33)
+				}
 			}
 		}
-		u.top += 42
+		if !u.compact || u.page == workFolders {
+			u.top += 42
+		}
 	}
 	if u.page == workInfo || u.page == workKept || u.page == workViewer || u.endpoint() {
 		if u.page == workKept {
@@ -306,7 +328,7 @@ func (u *photoDesk) position() {
 	size := point{max(p.min.X, v.X), max(p.min.Y, v.Y)}
 	settingMove(p.h, -p.offset.X, -p.offset.Y, size.X, size.Y)
 	if !p.grow {
-		p.flow.resize(p.h, p.route, p.min, size)
+		p.flow.resize(p.h, p.route, p.design, size)
 	}
 	deskShow(p.h, true)
 }
@@ -323,11 +345,14 @@ func (u *photoDesk) draw(id, l uintptr) uintptr {
 	case workLib, workPickSection, idLayout, idOverview, idJobs:
 		glyph = map[uintptr]string{workLib: "\ueb9f", workPickSection: "\ue89f", idLayout: "\ue713", idOverview: "\ue80f", idJobs: "\ue9d5"}[id]
 		on = id == workLib && u.section == 0 || id == workPickSection && u.section == 1 || id == u.page
-	case workNavPrev, workNavNext, workFocus, idQuickSearch, workRestore, workChoose, workReturn, workEmpty, idMatch111, idAssets95, idClean85, idOrganizer, idArchiveDesk:
+	case workMenu, workNavPrev, workNavNext, workFocus, idQuickSearch, workRestore, workChoose, workReturn, workEmpty, idMatch111, idAssets95, idClean85, idOrganizer, idArchiveDesk:
 		fill = white
 		if id == workChoose || id == workReturn {
 			settingAction(d, true, false)
 			return 1
+		}
+		if id == workMenu {
+			text = "☰   " + a.text() + "    ▾"
 		}
 		if id == workEmpty {
 			if a.id == idAsset105 {
@@ -376,7 +401,7 @@ func (u *photoDesk) draw(id, l uintptr) uintptr {
 	return 1
 }
 func (u *photoDesk) paint(dc uintptr) {
-	if !u.focus {
+	if !u.focus && !u.compact {
 		box(dc, rect{0, 0, u.left, u.height}, settingsSide, settingsSide, 0)
 		label(dc, rect{0, 6, u.rail, 55}, "\ue91b", desk.symbol, settingsBlue, 1)
 		label(dc, rect{u.rail + 17, 3, u.left - 4, 56}, tr("拾景"), desk.title, ink, 0)
@@ -392,10 +417,12 @@ func (u *photoDesk) paint(dc uintptr) {
 		title = tr([]string{"图库", "选片"}[u.section]) + "    /    " + title
 	}
 	bottom := u.top
-	if len(a.tabs) > 0 || u.page == workFolders {
+	if len(a.tabs) > 0 && !u.compact || u.page == workFolders {
 		bottom -= 42
 	}
-	label(dc, rect{u.left + 95, 0, u.width - 285, bottom}, title, boldFont, ink, 0x8800)
+	if !u.compact || u.focus && len(a.tabs) == 0 {
+		label(dc, rect{u.left + 95, 0, u.width - 285, bottom}, title, boldFont, ink, 0x8800)
+	}
 	settingRule(dc, u.left, u.top-1, u.width)
 }
 func (u *photoDesk) hide() {
@@ -428,7 +455,11 @@ func (u *photoDesk) attach(id, h uintptr, w, height int32, grow bool) {
 		case idCullHub, workResults:
 			w, height, grow = 660, 480, true
 		}
-		u.pages[h] = &workPage{h: h, route: id, min: point{w, height}, grow: grow}
+		design := point{w, height}
+		if !grow || id == idPeople || id == idSmartShelf || id == idAIStudio || id == idScoreBrowser || id == idClean85 || id == idRecycle85 || id == idRetouch {
+			w, height = min(w, panelW), min(height, panelH-38)
+		}
+		u.pages[h] = &workPage{h: h, route: id, design: design, min: point{w, height}, grow: grow}
 	}
 	u.active = h
 }
@@ -594,6 +625,19 @@ func (u *photoDesk) history(next bool) error {
 }
 func (u *photoDesk) action(id uintptr) error {
 	switch id {
+	case workMenu:
+		items := []navItem{{idOverview, "桌面"}, {idLayout, "设置"}, {idJobs, "任务中心"}, {workBasket, "临时篮"}}
+		for _, group := range workNav {
+			items = append(items, navItem{})
+			for _, e := range group {
+				items = append(items, navItem{e.id, e.text()})
+			}
+		}
+		next := settingMenu(u.root, u.controls[workMenu], items)
+		if next == 0 {
+			return nil
+		}
+		return u.action(next)
 	case workLib, workPickSection:
 		return u.show(u.last[id-workLib], true)
 	case idLayout, idOverview:

@@ -54,7 +54,11 @@ func (u *studyUI) draw(d drawItem) {
 	if id == psPrev || id == psNext || id == psGroupPrev || id == psGroupNext {
 		f = desk.title
 	}
-	label(d.DC, d.Bounds, editText(d.Window), f, fg, 1|0x8000)
+	text := editText(d.Window)
+	if id >= task15 && id < task15+uintptr(len(checklist15)) && markedCaption(d.DC, d.Bounds, text, f, fg) {
+		return
+	}
+	label(d.DC, d.Bounds, text, f, fg, 1|0x8000)
 }
 func (u *studyUI) paint() {
 	var ps paintStruct

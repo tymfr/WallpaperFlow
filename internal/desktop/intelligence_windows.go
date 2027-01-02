@@ -510,7 +510,7 @@ func intelligenceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case wmSize:
 			if w != 1 && u.base != nil && !privateMode() && vaultGalleryAllowed() {
 				u.dx = max(0, int32(l&65535)-912)
-				u.dy = max(0, int32(l>>16&65535)-622)
+				u.dy = max(-10, int32(l>>16&65535)-622)
 				u.layoutGrid()
 				u.detail()
 				u.redraw()

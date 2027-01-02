@@ -95,6 +95,14 @@ func createWindow(ex uintptr, class, caption string, style uintptr, x, y, w, h i
 	if wnd == 0 {
 		return 0, err
 	}
+	if style&wsChild != 0 {
+		if kind := nativeButtonKind(class, style); kind != 0 && !systemContrastButtons() {
+			settingsComctl.NewProc("SetWindowSubclass").Call(wnd, nativeButtonProc, 1, kind)
+		}
+	}
+	if class == "STATIC" && style&wsChild != 0 && style&0x1f <= 2 && style&0x80 != 0 && style&0x08000000 == 0 {
+		settingsComctl.NewProc("SetWindowSubclass").Call(wnd, uiStaticProc, 1, style)
+	}
 	if style&wsChild == 0 && style&0xc00000 != 0 {
 		themeFrame(wnd)
 	}

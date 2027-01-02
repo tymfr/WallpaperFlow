@@ -492,6 +492,14 @@ func flowFocusFade() int {
 	return max(0, 255-int((time.Since(flow.lastMove)-2*time.Second)/time.Millisecond))
 }
 func flowFocusRing(dc uintptr, r rect) {
+	// A light and a dark contour keep keyboard focus visible on both
+	// filled and outline buttons, including controls over a photograph.
+	if min(r.Right-r.Left, r.Bottom-r.Top) >= 16 && drawSmooth(dc, func(g uintptr) bool {
+		return fillRoundPath(g, flowInset(r, 2), 7, 0xfefefe, true) &&
+			fillRoundPath(g, flowInset(r, 3), 6, 0x2259ac, true)
+	}) {
+		return
+	}
 	r = flowInset(r, 3)
 	user.NewProc("DrawFocusRect").Call(dc, uintptr(unsafe.Pointer(&r)))
 }

@@ -90,7 +90,17 @@ func measureSettings(w, h, rail int32) settingsCenterLayout {
 }
 
 func centerLayout() settingsCenterLayout {
-	return measureSettings(board.Right, board.Bottom, railWidth())
+	p := measureSettings(board.Right, board.Bottom, railWidth())
+	if pane.child != 0 {
+		w, h, _ := paneDimensions(pane.page)
+		if p.right-p.body < w || p.bottom-p.top < h {
+			// Keep the main rail and the path back to General. Give the
+			// remaining width to the active settings sheet.
+			p.left, p.right = railWidth()+12, board.Right-12
+			p.body, p.top, p.bottom = p.left, 54, board.Bottom
+		}
+	}
+	return p
 }
 func (p settingsCenterLayout) navTop(i int32) int32 {
 	y := p.top + p.navHeader + i*p.navStep
@@ -106,6 +116,15 @@ func positionSettings() {
 		return
 	}
 	p := centerLayout()
+	if p.body == p.left {
+		moveHome(idSettingsBack, p.right-242, 12, 136, 36)
+		showSettingsControls()
+		positionSettingsPane(p)
+		return
+	}
+	if pane.child != 0 {
+		showSettingsControls()
+	}
 	width := p.navRight - p.left - 16
 	for i := range settingsButtons {
 		moveHome(settingsButton+uintptr(i), p.left+8, p.navTop(int32(i)), width, p.navStep-5)

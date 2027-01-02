@@ -332,10 +332,17 @@ func TestPhotoDeskNative(t *testing.T) {
 		t.Fatal("result overwrote original tab", len(gallery.tiles), len(v.sel.paths))
 	}
 	resize(1920, 1009)
+	// Exercise the actual album, not the first-use permissions page.
+	oldMode := people.mode
+	people.mode = 1
+	defer func() { people.mode = oldMode }()
 	for _, id := range []uintptr{workFolders, idFavorites, workExcluded, workBasket, idAlbums, idPeople, idSmartShelf, idAssets, idSeries105, idAsset105, idAssets95, idMatch111, idArchiveDesk, idDedup, idOrganizer, idClean85, idRecycle85, idFileSync, idOffline, idInbox95, idCurate, idPickReview6, idScoreBrowser, idMyTaste, idAIStudio, idPhotoStudio, idRetouch, idQuickSearch, idJobs} {
 		t.Log("opening", id)
 		if err := u.show(id, true); err != nil {
 			t.Fatal(err)
+		}
+		if id == idPeople && (peopleView == nil || u.active != peopleView.h) {
+			t.Fatal("expected people album")
 		}
 		if id == idAsset105 && u.active == 0 && u.message != "" {
 			continue
@@ -352,15 +359,26 @@ func TestPhotoDeskNative(t *testing.T) {
 			}
 		}
 		verifyFit()
-		if !p.grow {
-			start := windowBounds(u.active)
-			resize(960, 650)
-			verifyFit()
-			resize(1920, 1009)
-			verifyFit()
-			if windowBounds(u.active) != start {
-				t.Fatal("layout drift", a.name)
+		start := windowBounds(u.active)
+		resize(960, 650)
+		verifyFit()
+		if u.limit != (point{}) {
+			t.Errorf("cropped %d %s: %v", id, a.name, u.limit)
+		}
+		if u.compact && !u.focus {
+			if on, _, _ := user.NewProc("IsWindowVisible").Call(u.controls[workMenu]); on == 0 {
+				t.Error("missing compact navigation", a.name)
 			}
+		}
+		if os.Getenv("WF_COMPACT_CAPTURE") != "" {
+			take(fmt.Sprintf("小窗口-%d-%s", id, a.name))
+		}
+		resize(1920, 1009)
+		verifyFit()
+		if windowBounds(u.active) != start {
+			t.Fatal("layout drift", a.name)
+		}
+		if !p.grow {
 			for _, ctrl := range p.flow.controls {
 				if on, _, _ := user.NewProc("IsWindowVisible").Call(ctrl.h); on != 0 {
 					b := windowBounds(ctrl.h)
@@ -386,6 +404,7 @@ func TestPhotoDeskNative(t *testing.T) {
 			}
 			syncUI.refresh()
 			take("同步预览")
+			testEmbeddedSyncDetails(t, syncUI, take, resize)
 			syncUI.page = 1
 			oldRow := syncUI.rowsPerPage()
 			resize(1280, 740)
@@ -403,6 +422,12 @@ func TestPhotoDeskNative(t *testing.T) {
 			check(idFileSync)
 			d := endpointUI
 			take("连接设置")
+			resize(panelW, panelH)
+			if u.limit != (point{}) {
+				t.Errorf("连接设置 clipped at minimum size: %v", u.limit)
+			}
+			take("小窗口-连接设置")
+			resize(1920, 1009)
 			send(d.h, wmCommand, 73, 0)
 			if d.browser == nil || !u.endpoint() {
 				t.Fatal("embedded remote browser", editText(d.status))
@@ -417,6 +442,12 @@ func TestPhotoDeskNative(t *testing.T) {
 				t.Fatal("remote path", b.current, b.notice)
 			}
 			take("远程浏览")
+			resize(panelW, panelH)
+			if u.limit != (point{}) {
+				t.Errorf("远程浏览 clipped at minimum size: %v", u.limit)
+			}
+			take("小窗口-远程浏览")
+			resize(1920, 1009)
 			click(workRestore)
 			if d.browser != nil {
 				t.Fatal("browser back")

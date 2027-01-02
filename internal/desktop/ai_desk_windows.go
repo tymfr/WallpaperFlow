@@ -1305,11 +1305,12 @@ func (u *studioUI) saveTags(automatic bool) error {
 func (u *studioUI) fit() {
 	var b rect
 	user.NewProc("GetClientRect").Call(u.h, uintptr(unsafe.Pointer(&b)))
-	if b.Right >= studioW && b.Bottom >= studioH {
+	if b.Right >= panelW && b.Bottom >= studioH {
+		u.offset, u.limit = point{}, point{}
 		user.NewProc("ShowScrollBar").Call(u.h, 3, 0)
 		return
 	}
-	for axis, size := range []int{studioW, studioH} {
+	for axis, size := range []int{panelW, studioH} {
 		n := b.Right
 		if axis == 1 {
 			n = b.Bottom
@@ -1318,7 +1319,7 @@ func (u *studioUI) fit() {
 		scroll.size = uint32(unsafe.Sizeof(scroll))
 		user.NewProc("SetScrollInfo").Call(u.h, uintptr(axis), uintptr(unsafe.Pointer(&scroll)), 1)
 	}
-	u.limit = point{max(0, studioW-b.Right), max(0, studioH-b.Bottom)}
+	u.limit = point{max(0, panelW-b.Right), max(0, studioH-b.Bottom)}
 }
 func (u *studioUI) scroll(vertical bool, w uintptr) {
 	old := u.offset

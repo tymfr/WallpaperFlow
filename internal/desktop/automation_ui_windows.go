@@ -400,12 +400,7 @@ func automationProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		box(d.DC, d.Bounds, fill, border, 8)
 		label(d.DC, d.Bounds, editText(d.Window), font, fg, 1)
 		if d.State&0x10 != 0 && d.State&0x200 == 0 {
-			r := d.Bounds
-			r.Left += 4
-			r.Right -= 4
-			r.Top += 4
-			r.Bottom -= 4
-			user.NewProc("DrawFocusRect").Call(d.DC, uintptr(unsafe.Pointer(&r)))
+			flowFocusRing(d.DC, d.Bounds)
 		}
 		gdi.NewProc("RestoreDC").Call(d.DC, saved)
 		return 1
