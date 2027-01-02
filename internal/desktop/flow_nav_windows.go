@@ -501,6 +501,9 @@ func navCommand(id uintptr) (bool, error) {
 		return true, openQuickSearch()
 	}
 	if id >= idNavGroup && id < idNavGroup+uintptr(len(homeGroups)) {
+		if id == idNavGroup+1 || id == idNavGroup+3 {
+			return true, photoUI.show(map[uintptr]uintptr{idNavGroup + 1: idLibrary, idNavGroup + 3: idCullHub}[id], true)
+		}
 		if picked := homePopup(id, int(id-idNavGroup)); picked != 0 {
 			return true, command(picked)
 		}

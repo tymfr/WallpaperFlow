@@ -655,6 +655,9 @@ func galleryDetails(followScreen bool) {
 		setText(gallery.desc, "可更换筛选条件或等待图库索引完成。")
 		bindGalleryTags(CatalogItem{})
 	}
+	if v := gallery.view; v != nil && v.inDesk() {
+		v.workSelection()
+	}
 	user.NewProc("InvalidateRect").Call(h, 0, 0)
 }
 
@@ -700,6 +703,17 @@ func openGallery() error {
 func galleryAction(id uintptr) error {
 	if privateMode() {
 		return nil
+	}
+	switch id {
+	case gDeskAdd:
+		id = gImport
+	case gDeskBasket:
+		id = gAddBasket
+	case gDeskStar:
+		id = gFavorite
+	}
+	if id == gDeskExtras {
+		return gallery.view.workExtras()
 	}
 	if id >= gPrev95 && id <= gPin95 && gallery.view != nil {
 		return gallery.view.browserAction95(id)
@@ -751,6 +765,9 @@ func galleryAction(id uintptr) error {
 		gallery.view.zoom(map[uintptr]int{gZoomOut: -1, gZoomIn: 1}[id])
 		return nil
 	case gImport:
+		if workVisible() {
+			return browseFolder()
+		}
 		showPanel()
 		showDeskPage(true)
 		return browseFolder()
@@ -765,6 +782,10 @@ func galleryAction(id uintptr) error {
 		help := tr("Ctrl + 滚轮缩放    ·    方向键浏览    ·    Enter 全屏") + "\n" +
 			tr("Ctrl 多选   ·   Shift 连选   ·   右键更多") + "\n" +
 			tr("F 收藏    ·    W 设为壁纸    ·    I 详情    ·    Ctrl + A 全选") + "\n\n" + tr(galleryHelp)
+		if gallery.view.inDesk() {
+			photoUI.showInfo(help)
+			return nil
+		}
 		user.NewProc("MessageBoxW").Call(gallery.window, uintptr(unsafe.Pointer(wide(help))), uintptr(unsafe.Pointer(wide(tr("图库筛选说明")))), 0x40)
 		return nil
 	case gFilter, gOrder, gSearch:
@@ -933,6 +954,10 @@ func galleryProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	case 0x14:
 		return 1
 	case 0x2b:
+		if photoUI.pages[h] != nil && (w == gDeskExtras || w == gMode || w == gWorkBench || w == gSide85 || w == gTileSize || w == gBatch85 || w == gDeskAdd || w == gDeskBasket || w == gDeskStar) {
+			settingAction(*(**drawItem)(unsafe.Pointer(&l)), false, true)
+			return 1
+		}
 		if w >= gPrev95 && w < gPin95 && gallery.view != nil {
 			return gallery.view.drawTab95(w, l)
 		}

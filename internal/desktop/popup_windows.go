@@ -41,6 +41,9 @@ func centered(class, title string, width, height int32, style uintptr) (uintptr,
 }
 
 func createCentered(ex uintptr, class, title string, width, height int32, style, owner uintptr) (uintptr, error) {
+	if photoUI.opening != 0 && photoUI.active == 0 && owner == 0 {
+		return workCreate(class, title, width, height, style)
+	}
 	target, ok := popupLocation()
 	if !ok {
 		return 0, errors.New("无法获取桌面工作区。")
@@ -78,6 +81,9 @@ func centerPopup(hwnd uintptr) {
 }
 
 func displayForm(hwnd uintptr) {
+	if workDisplay(hwnd) || embeddedSettings(hwnd) {
+		return
+	}
 	iconic, _, _ := user.NewProc("IsIconic").Call(hwnd)
 	if iconic != 0 {
 		user.NewProc("ShowWindow").Call(hwnd, 9)

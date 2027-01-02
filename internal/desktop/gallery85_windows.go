@@ -22,6 +22,16 @@ func (v *galleryView) fold(on bool) {
 		v.details(false)
 	}
 	v.folded = on
+	if v.inDesk() {
+		p := photoUI.pages[gallery.window]
+		p.min = point{650, 464}
+		if !on {
+			p.min = point{850, 644}
+		}
+		if !photoUI.changing && photoUI.active == gallery.window {
+			photoUI.position()
+		}
+	}
 	for _, b := range v.actions {
 		deskShow(b, !on)
 	}
@@ -45,6 +55,10 @@ func (v *galleryView) modeLabel() {
 	setText(galleryChild(gMode), text)
 }
 func (v *galleryView) batchLabel() {
+	if v.inDesk() {
+		v.workSelection()
+		return
+	}
 	count := len(v.sel.paths)
 	if count == v.batchCount {
 		return
@@ -57,7 +71,7 @@ func (v *galleryView) batchLabel() {
 	}
 }
 func (v *galleryView) batchMenu() error {
-	if len(v.sel.paths) < 2 {
+	if len(v.sel.paths) < 2 && !v.inDesk() {
 		return nil
 	}
 	choices := []string{iqText("多屏沉浸画展", "Immersive exhibit"), iqText("加入临时篮", "Add to basket"), tr("多图对比"), tr("复制到文件夹…"), tr("移动到文件夹…"), tr("移到拾景回收站…")}

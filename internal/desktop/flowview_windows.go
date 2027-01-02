@@ -157,8 +157,13 @@ func flowEvent(msg uint32, w, l uintptr) bool {
 			return true
 		}
 		for i, link := range deskLinks[:len(homeGroups)] {
-			if w == link.id && i == 3 && !appearance.CompactRail {
-				describeError(command(idCullHub))
+			if w == link.id && (i == 1 || i == 3) {
+				section := i / 2
+				id := []uintptr{idLibrary, idCullHub}[section]
+				if photoUI.last[section] != 0 {
+					id = photoUI.last[section]
+				}
+				describeError(photoUI.show(id, true))
 				return true
 			}
 			if w == link.id && primarySlot(i) && appearance.CompactRail {

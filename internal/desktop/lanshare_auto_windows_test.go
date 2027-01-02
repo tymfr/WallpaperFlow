@@ -209,6 +209,7 @@ func TestLANCodeWhileSharing(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := &lanForm
+	u.navigate(lanConnection)
 	visible := func(h uintptr) bool { v, _, _ := user.NewProc("IsWindowVisible").Call(h); return v != 0 }
 	for _, show := range []bool{false, true, false, true} {
 		if ticked(u.show) != show {

@@ -66,6 +66,18 @@ func TestHomeMenuRouting(t *testing.T) {
 	}
 }
 
+func TestHomeSettingsGeometry(t *testing.T) {
+	for _, rail := range []int32{68, 184} {
+		for _, w := range []int32{960, 1024, 1280, 1920, 2560, 3840} {
+			for h := int32(panelH); h <= 2160; h++ {
+				p := measureSettings(w, h, rail)
+				if p.left-rail != w-p.right || p.left-rail > 48 || p.right-p.body < 500 || p.navRight+20 > p.body || p.navTop(int32(len(settingsButtons)-1))+p.navStep-5 >= p.bottom-p.navStep-7 || p.folderBottom()-p.top < 160 || p.footer.Top <= p.bottom || p.footer.Bottom > h || p.footer.Bottom < h-16 {
+					t.Fatalf("settings did not fit %dx%d rail=%d: %+v", w, h, rail, p)
+				}
+			}
+		}
+	}
+}
 func TestHomeResizeNative(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -111,7 +123,7 @@ func TestHomeResizeNative(t *testing.T) {
 			boxes = append(boxes, r)
 		}
 	}
-	for _, sz := range []point{{1260, 824}, {1920, 1200}, {2560, 1440}, {3840, 2160}, {1080, 1920}, {960, 650}} {
+	for _, sz := range []point{{1260, 824}, {1920, 1009}, {1920, 1200}, {2560, 1440}, {3840, 2160}, {1080, 1920}, {960, 650}} {
 		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, uintptr(sz.X), uintptr(sz.Y), 2|4|swpNoActivate)
 		if board.Right != sz.X || board.Bottom != sz.Y {
 			t.Fatal("resize", sz, board)
@@ -126,8 +138,13 @@ func TestHomeResizeNative(t *testing.T) {
 				ids = append(ids, settingsButton+uintptr(i))
 			}
 			check(ids...)
-			if flowControlRect(folderList).Left <= railWidth() {
-				t.Fatal("settings under rail")
+			p := centerLayout()
+			list, minutes := flowControlRect(folderList), flowControlRect(timeEdit)
+			if list.Left != p.body+20 || list.Right != p.right-21 || list.Bottom != p.folderBottom()-12 || minutes.Top != p.intervalY()-11 || flowControlRect(controlID(idInstall)).Bottom > p.bottom || flowControlRect(controlID(idWelcome)).Bottom != p.bottom-6 {
+				t.Fatalf("settings drift after resize %+v, list=%v, minutes=%v", p, list, minutes)
+			}
+			if sz.X >= 1920 && sz.Y >= 1009 && (list.Right-list.Left < sz.X*3/5 || list.Bottom-list.Top < 205) {
+				t.Fatal("settings still constrained to compact size", sz, list)
 			}
 		}
 	}
@@ -153,6 +170,41 @@ func TestHomeResizeNative(t *testing.T) {
 		}
 	}
 	showDeskPage(false)
+	if os.Getenv("WF_SETTINGS_CAPTURE") != "" {
+		previous, dirs, screens := folders, current.Directories, displays.screens
+		folders = []string{"D:\\图片\\桌面壁纸", "E:\\摄影\\摄影精选"}
+		displays.screens = screens[:2]
+		current.Directories = folders
+		refillFolders(0)
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, 1280, 800, 2|4|swpNoActivate|swpShow)
+		showDeskPage(true)
+		captureSettings(t, h, "07-设置中心")
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, 1920, 1009, 2|4|swpNoActivate)
+		captureSettings(t, h, "15-设置中心-1920")
+		user.NewProc("SetWindowPos").Call(h, 0, 0, 0, panelW, panelH, 2|4|swpNoActivate)
+		captureSettings(t, h, "16-设置中心-还原")
+		// Maximize a transparent, non-activating native test window only.
+		user.NewProc("SetWindowLongW").Call(h, ^uintptr(19), 0x08080000)
+		user.NewProc("SetLayeredWindowAttributes").Call(h, 0, 0, 2)
+		user.NewProc("SetWindowLongW").Call(h, ^uintptr(15), settingsFrame|wsVisible)
+		user.NewProc("ShowWindow").Call(h, 3)
+		if zoomed, _, _ := user.NewProc("IsZoomed").Call(h); zoomed == 0 || board != homeClient() || flowControlRect(folderList).Right != centerLayout().right-21 {
+			t.Fatal("native maximization failed", board)
+		}
+		captureSettings(t, h, "17-设置中心-系统最大化")
+		user.NewProc("ShowWindow").Call(h, 9)
+		if zoomed, _, _ := user.NewProc("IsZoomed").Call(h); zoomed != 0 || board != homeClient() || flowControlRect(folderList).Right != centerLayout().right-21 {
+			t.Fatal("native restore failed", board)
+		}
+		user.NewProc("ShowWindow").Call(h, 0)
+		user.NewProc("SetWindowLongW").Call(h, ^uintptr(15), wsPopup|0x02000000)
+		user.NewProc("SetWindowLongW").Call(h, ^uintptr(19), 0x08000080)
+		offscreen := int32(-18000)
+		user.NewProc("SetWindowPos").Call(h, 0, uintptr(offscreen), uintptr(offscreen), panelW, panelH, 4|32|swpNoActivate)
+		folders, current.Directories, displays.screens = previous, dirs, screens
+		refillFolders(0)
+		showDeskPage(false)
+	}
 	if target := os.Getenv("WF_HOME_PREVIEW"); target != "" {
 		if e = renderInit(appBase); e != nil {
 			t.Fatal(e)

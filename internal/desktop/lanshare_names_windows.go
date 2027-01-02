@@ -4,13 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
+
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"photo-rotator/internal/lanshare"
 )
@@ -193,158 +192,6 @@ func lanComputerKeys(devices map[string]lanComputer) []string {
 }
 
 const (
-	lnLocal = 28700 + iota
-	lnSaveLocal
-	lnAlias
-	lnSaveAlias
-	lnRemove
-	lnHistory
-	lnReset
+	lnRemove  = 28704
+	lnHistory = 28705
 )
-
-type lanNameEditor struct {
-	local, alias, save, remove, history uintptr
-	key                                 string
-	devices                             map[string]lanComputer
-}
-
-func (v *lanDetailsWindow) buildNames() {
-	editor := &lanNameEditor{}
-	v.editor = editor
-	label := func(s string, x, y, width int32) uintptr {
-		return formControl(v.h, "STATIC", s, 0x4080, x, y, width, 26, 0)
-	}
-	button := func(id uintptr, s string, x, y, width int32) uintptr {
-		return formControl(v.h, "BUTTON", s, 0x1000b, x, y, width, 35, id)
-	}
-	field := func(id uintptr, x, y, width int32) uintptr {
-		h := formControl(v.h, "EDIT", "", 0x810080, x, y, width, 30, id)
-		send(h, 0xc5, lanshare.MaxName*2, 0)
-		return h
-	}
-	prefs := lanHistory().names.Load()
-	label("本机显示名", 22, 66, 116)
-	editor.local = field(lnLocal, 140, 60, 303)
-	setText(editor.local, prefs.Local)
-	button(lnReset, "使用电脑名", 453, 58, 126)
-	button(lnSaveLocal, "保存本机名", 588, 58, 128)
-	label("同组可见，留空使用 Windows 电脑名。不会更改 Windows 中的名称。", 22, 102, 694)
-	label("同组电脑     ·     选择一台设置本机备注，IP 变化后仍可识别", 22, 147, 697)
-	v.list = formControl(v.h, "LISTBOX", "", 0x810101|0x300000, 22, 177, 694, 137, ldList)
-	send(v.list, 0x194, 1900, 0)
-	v.details = label("", 22, 322, 695)
-	label("备注名", 22, 366, 97)
-	editor.alias = field(lnAlias, 118, 360, 316)
-	editor.remove = button(lnRemove, "清除备注", 444, 357, 128)
-	editor.save = button(lnSaveAlias, "保存备注", 582, 357, 134)
-	v.summary = label("备注仅本机可见，例如家里台式机、公司电脑。", 22, 406, 696)
-	editor.history = button(lnHistory, "查看收发记录", 388, 453, 165)
-	button(2, "关闭", 567, 453, 149)
-	v.refreshNames()
-}
-
-func (v *lanDetailsWindow) refreshNames() {
-	v.refresh = time.Now().Add(3 * time.Second)
-	j := lanHistory()
-	e := v.editor
-	e.devices = j.names.Load().computers(j.snapshot(time.Now()), lanLivePeers(), true)
-	keys := lanComputerKeys(e.devices)
-	lines := make([]string, 0, len(keys))
-	for _, key := range keys {
-		lines = append(lines, e.devices[key].listText())
-	}
-	if len(lines) == 0 {
-		lines = append(lines, "暂无电脑 · 请确认另一台电脑已启动共享并加入同组")
-	}
-	if slices.Equal(v.lastLines, lines) && slices.Equal(keys, v.peers) {
-		return
-	}
-	idx := max(0, slices.Index(keys, e.key))
-	v.peers = keys
-	v.lastLines = lines
-	jobListSet(v.list, lines, idx)
-	v.chooseComputer()
-}
-func (v *lanDetailsWindow) chooseComputer() {
-	editor := v.editor
-	i := int(int32(send(v.list, 0x188, 0, 0)))
-	key := ""
-	if i >= 0 && i < len(v.peers) {
-		key = v.peers[i]
-	}
-	c := editor.devices[key]
-	if key != editor.key {
-		setText(editor.alias, c.alias)
-		editor.key = key
-	}
-	valid := lanshare.ValidDeviceID(c.id)
-	for h, on := range map[uintptr]bool{editor.alias: valid, editor.save: valid, editor.remove: valid && c.alias != "", editor.history: key != ""} {
-		var enabled uintptr
-		if on {
-			enabled = 1
-		}
-		user.NewProc("EnableWindow").Call(h, enabled)
-	}
-	note := "同组电脑连接后会自动显示名称。"
-	if valid {
-		name := c.name
-		if name == "" {
-			name = "尚未提供名称"
-		}
-		note = fmt.Sprintf("对方名称  %s    ·    设备 %s    %s", name, c.id[:6], c.addr)
-	} else if key != "" {
-		note = "正在识别电脑。如长时间只显示 IP，请更新对方的拾景。"
-	}
-	setText(v.details, note)
-}
-func (v *lanDetailsWindow) nameCommand(id uintptr) {
-	e := v.editor
-	key, value := e.key, editText(e.alias)
-	msg := "已保存备注，仅在本机显示。"
-	switch id {
-	case lnReset, lnSaveLocal:
-		key, value = "", editText(e.local)
-		if id == lnReset {
-			value = ""
-		}
-		msg = "已保存本机显示名。同组电脑下次连接时会更新。"
-	case lnSaveAlias, lnRemove:
-		if key == "" {
-			return
-		}
-		if id == lnRemove {
-			value = ""
-		}
-		if value == "" {
-			msg = "备注已清除。"
-		}
-	case lnHistory:
-		if key != "" {
-			closeLANDetails()
-			if err := openLANDetails(lanRecords); err == nil && ld != nil {
-				if idx := slices.Index(ld.peers, key); idx >= 0 {
-					setSelection(ld.combo, idx)
-					ld.showRecords()
-				}
-			}
-		}
-		return
-	case 2:
-		closeLANDetails()
-		return
-	default:
-		return
-	}
-	if err := lanHistory().saveName(key, value); err != nil {
-		setText(v.summary, err.Error())
-		return
-	}
-	if key == "" {
-		setText(e.local, value)
-	} else {
-		setText(e.alias, value)
-	}
-	setText(v.summary, msg)
-	v.refreshNames()
-	lanRefresh()
-}

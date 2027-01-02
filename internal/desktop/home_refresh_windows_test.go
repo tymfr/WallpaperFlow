@@ -176,6 +176,12 @@ func TestHomeRepaintScope(t *testing.T) {
 	if tick() != board {
 		t.Error("new wallpaper did not refresh backdrop")
 	}
+	showDeskPage(true)
+	user.NewProc("SetWindowPos").Call(h, 0, 0, 0, 1920, 1009, 2|4|swpNoActivate)
+	flow.hot = 0
+	if damage := tick(); damage != centerLayout().footer || dirty(folderList) != (rect{}) {
+		t.Errorf("settings clock damaged more than the footer: %v / %v", damage, dirty(folderList))
+	}
 }
 
 func TestHomeDecoderWake(t *testing.T) {

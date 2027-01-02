@@ -15,20 +15,30 @@ func portableLabel() string {
 	return "启用便携模式"
 }
 func setupDataHub() {
-	hubLabel("数据与恢复", 26, 24, 556, true)
-	hubLabel("配置、播放记录与缩略图保存在本机。", 26, 74, 560, false)
-	formControl(hub.window, "EDIT", appBase, 0x810880, 26, 112, 565, 30, 0)
-	hubBtn(hubFolder, "打开目录", 26, 169, 170)
-	hubBtn(hubRestore, "恢复备份", 208, 169, 170)
-	hubBtn(hubExport, "导出配置", 390, 169, 194)
-	hubLabel("仅在本机保存，跨设备配置发送已禁用。", 26, 222, 565, false)
-	hubBtn(hubPush, "隐私中心", 26, 258, 162)
-
-	hubBtn(hubReport, "导出诊断", 208, 258, 170)
-	hubBtn(hubPortable, portableLabel(), 390, 258, 194)
-	hub.resource = hubLabel(resourceSummary(), 26, 306, 550, false)
-	user.NewProc("SetTimer").Call(hub.window, 1, 2000, 0)
-	hubBtn(hubClose, "关闭", 446, 387, 144)
+	h := hub.window
+	sheetLabel(h, "配置、播放记录与缩略图保存在本机。", 53, 85, 500)
+	formControl(h, "EDIT", appBase, 0x108880, 53, 118, 535, 28, 0)
+	hubBtn(hubFolder, "打开目录", 596, 99, 149)
+	actions := []struct {
+		id         uintptr
+		name, desc string
+	}{
+		{hubExport, "导出配置", iqText("保存一份本机设置副本", "Save a copy of your settings")},
+		{hubRestore, "恢复备份", iqText("从已有备份恢复设置", "Restore from a backup")},
+		{hubPortable, portableLabel(), iqText("便携模式", "Portable mode")},
+		{hubPush, "隐私中心", iqText("管理联网权限和本机隐私", "Network and privacy controls")},
+		{hubReport, "导出诊断", iqText("仅保存到本机，不上传原图", "Local diagnostics only")},
+	}
+	for i, a := range actions {
+		y := int32(i)*58 + 190
+		sheetLabel(h, a.desc, 53, y, 474)
+		hubBtn(a.id, a.name, 543, y-4, 202)
+	}
+	hub.resource = hubLabel(resourceSummary(), 34, 471, 720, false)
+	send(hub.resource, 0x30, smallFont, 0)
+	user.NewProc("SetTimer").Call(h, 1, 2000, 0)
+	hubBtn(hubClose, "关闭", 634, 551, 134)
+	attachSheet(h, "数据与恢复", 0, sheetGroup{68, 91, 1}, sheetGroup{175, 58, 5})
 }
 func openLocal(path string) error {
 	if _, err := os.Stat(path); err != nil {

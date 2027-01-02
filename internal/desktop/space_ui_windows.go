@@ -451,14 +451,15 @@ func spaceProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 }
 
 func (u *spaceUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, 836, 575}, bg, bg, 0)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, 836, 575}), bg, bg, 0)
 	if privateMode() || vaultLocked() {
 		return
 	}
 	text := func(x, y, width int32, s string, face, color uintptr) {
-		label(dc, rect{x, y, x + width, y + 29}, tr(s), face, color, 0x8000)
+		label(dc, grid.area(rect{x, y, x + width, y + 29}), tr(s), face, color, 0x8000)
 	}
-	card := func(y, b int32) { box(dc, rect{22, y, 814, b}, white, studioLine, 18) }
+	card := func(y, b int32) { box(dc, grid.area(rect{22, y, 814, b}), white, studioLine, 18) }
 	switch u.tab {
 	case idSpaces:
 		card(71, 282)
@@ -473,18 +474,18 @@ func (u *spaceUI) paint(dc uintptr) {
 		}
 		dark := uintptr(0x101c30)
 		colors := []uintptr{0x6eb0df, 0x8095ea, 0x72c7c2, 0x74d999, 0xffb275, 0x9b95e9, 0xf2b8dd, 0xe89d71}
-		banner := rect{22, 299, 814, 428}
+		banner := grid.area(rect{22, 299, 814, 428})
 		flowRound(dc, banner, 18, func() {
 			for x := int32(22); x < 814; x++ {
 				col := flowMix(dark, colors[m], uintptr((x-22)*92/792))
-				box(dc, rect{x, 299, x + 1, 428}, col, col, 0)
+				box(dc, grid.area(rect{x, 299, x + 1, 428}), col, col, 0)
 			}
 			a, b := selected(u.controls[wsStart]), selected(u.controls[wsEnd])
 			for i := 0; i < 24; i++ {
 				p := spaces.Profile{Mood: m, Morning: a, Evening: b}
 				mode := p.Resolve(time.Date(2026, 2, 2, i, 0, 0, 0, time.Local), false)
 				x := int32(48 + i*31)
-				box(dc, rect{x, 385, x + 27, 396}, colors[mode], colors[mode], 5)
+				box(dc, grid.area(rect{x, 385, x + 27, 396}), colors[mode], colors[mode], 5)
 			}
 		})
 		text(48, 314, 711, spaceNames[m], headingFont, 0xffffff)
@@ -505,7 +506,7 @@ func (u *spaceUI) paint(dc uintptr) {
 				continue
 			}
 			x, y := int32(34+194*(i%4)), int32(156+127*(i/4))
-			r := rect{x, y, x + 185, y + 91}
+			r := grid.area(rect{x, y, x + 185, y + 91})
 			box(dc, r, bg, studioLine, 10)
 			if img := u.thumbs.get(it.Thumb); img != nil {
 				flowRound(dc, r, 10, func() { drawGalleryImage(dc, img, r) })

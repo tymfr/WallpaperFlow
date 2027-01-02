@@ -82,34 +82,30 @@ func cloudCurrent20() *cloudState20 {
 	return nil
 }
 func openCloud20() {
-	if privateMode() || vaultLocked() {
+	if err := openLANShare(); err != nil {
+		describeError(err)
 		return
 	}
+	lanForm.navigate(lanHub20)
+}
+func (u *lanWindow) ensureHub() error {
 	if hub20 != nil {
-		displayForm(hub20.h)
-		return
+		return nil
 	}
 	if !hubRegistered20 {
 		if e := register(hubClass20, hubProc20, whiteBrush); e != nil {
-			describeError(e)
-			return
+			return e
 		}
 		hubRegistered20 = true
 	}
-	h, e := centered(hubClass20, "拾景 · 我的设备", 888, 564, 0x02c80000)
+	h, e := lanPanel(hubClass20)
 	if e != nil {
-		describeError(e)
-		return
+		return e
 	}
 	v := &cloudHub20{h: h, controls: map[uintptr]uintptr{}, thumbs: newGalleryThumbs()}
 	hub20 = v
 	v.heading = v.text(22, 14, 179, true)
-	v.btn(chDevices, "设备", 202, 11, 82)
-	v.btn(chTransfers, "收发 · 24h", 292, 11, 118)
-	v.btn(chReview, "待确认", 418, 11, 103)
-	v.btn(chProfile, "同步内容", 529, 11, 104)
-	v.btn(chSetup, "加入与目录", 641, 11, 117)
-	v.btn(chSettings, "选项  ▾", 766, 11, 100)
+	deskShow(v.heading, false)
 	v.summary = v.text(22, 56, 837, false)
 	v.controls[chPeer] = formCombo(h, 22, 56, 264, []string{"全部电脑"}, chPeer)
 	v.controls[chDirection] = formCombo(h, 295, 56, 178, []string{"全部方向", "我发出的", "我收到的", "对方已保存", "已发未确认", "接收失败"}, chDirection)
@@ -122,17 +118,17 @@ func openCloud20() {
 	v.counter = v.text(22, 423, 360, false)
 	v.btn(chPrev, "上一页", 397, 420, 104)
 	v.btn(chNext, "下一页", 509, 420, 104)
-	v.btn(chSync, "立即同步", 621, 420, 124)
+
 	v.btn(chReset, "回收站", 753, 420, 113)
 	v.notice = v.text(22, 464, 843, false)
 	v.controls[chAction] = formCombo(h, 22, 508, 438, []string{}, chAction)
 	v.controls[chScore] = formControl(h, "EDIT", "90", 0x812080, 474, 509, 88, 31, chScore)
 	send(v.controls[chScore], 0xc5, 3, 0)
 	v.btn(chApply, "执行", 579, 505, 159)
-	v.btn(2, "关闭", 749, 505, 117)
+
 	user.NewProc("SetTimer").Call(h, 1, 250, 0)
 	v.switchTo(chDevices)
-	displayForm(h)
+	return nil
 }
 func closeHub20() {
 	if hub20 != nil {
@@ -153,6 +149,7 @@ func (v *cloudHub20) switchTo(tab uintptr) {
 	v.selected = ""
 	v.chosen = map[string]bool{}
 	deskShow(v.summary, tab == chDevices)
+	deskShow(v.counter, true)
 	for _, id := range []uintptr{chPeer, chDirection, chRefresh, chSelect, chOpen} {
 		deskShow(v.controls[id], tab != chDevices)
 	}
@@ -180,11 +177,36 @@ func (v *cloudHub20) switchTo(tab uintptr) {
 		user.NewProc("MoveWindow").Call(btn, uintptr(22+i%n*w), uintptr(99+i/n*158), uintptr(w-8), 149, 0)
 	}
 	v.refresh(true)
+	if tab == chTransfers || tab == chReview {
+		lanForm.page = tab
+		lanForm.layout()
+	}
 }
 func (v *cloudHub20) showTransfers(peer string, filter int, word string) {
 	v.peer, v.word = peer, word
 	setSelection(v.controls[chDirection], filter)
 	v.switchTo(chTransfers)
+}
+func (v *cloudHub20) arrange(w, h int32) {
+	move := func(id uintptr, x, y, width, height int32) { settingMove(v.controls[id], x, y, width, height) }
+	move(chPeer, 0, 5, w-450, 260)
+	move(chDirection, w-440, 5, 155, 240)
+	move(chRefresh, w-274, 0, 70, 36)
+	move(chSelect, w-195, 0, 92, 36)
+	move(chOpen, w-94, 0, 94, 36)
+	dy := (h - 185) / 2
+	for i := range 8 {
+		move(chTiles+uintptr(i), int32(i%4)*w/4, 49+int32(i/4)*dy, w/4-6, dy-7)
+	}
+	settingMove(v.counter, 0, h-129, w-264, 32)
+	move(chPrev, w-264, h-130, 82, 34)
+	move(chNext, w-177, h-130, 82, 34)
+	move(chReset, w-90, h-130, 90, 34)
+	settingMove(v.notice, 0, h-86, w, 31)
+	move(chAction, 0, h-36, w-246, 270)
+	move(chScore, w-231, h-36, 86, 31)
+	move(chApply, w-132, h-39, 132, 36)
+	settingInvalidate(v.h)
 }
 func (v *cloudHub20) pageSize() int {
 	if v.tab == chDevices {
@@ -247,6 +269,9 @@ func (v *cloudHub20) refresh(force bool) {
 		}
 	}
 	if v.tab != chDevices {
+		if force || (len(cards) == 0) != (len(old) == 0) {
+			settingInvalidate(v.h)
+		}
 		v.thumbs.update(paths)
 	}
 	v.updateCounter()
@@ -257,6 +282,17 @@ func (v *cloudHub20) updateCounter() {
 		text += fmt.Sprintf("    ·    已选 %d", len(v.chosen))
 	}
 	cloudSet20(v.counter, text)
+	if v.tab != chDevices {
+		has := len(v.current) > 0
+		deskShow(v.counter, has)
+		for _, id := range []uintptr{chSelect, chOpen, chAction, chApply} {
+			deskShow(v.controls[id], has)
+		}
+		deskShow(v.controls[chScore], has && v.tab == chTransfers && selected(v.controls[chAction]) == 1)
+		for _, id := range []uintptr{chPrev, chNext} {
+			deskShow(v.controls[id], len(v.current) > v.pageSize())
+		}
+	}
 }
 func deviceRows20(c *cloudState20, rows []lanRecord) map[string]lanComputer {
 	n := lanHistory().names.Load()
@@ -402,8 +438,11 @@ func (v *cloudHub20) results(c *cloudState20) {
 			}
 		}
 		v.status("全组操作需要各台确认。撤回只停止待处理请求，已回收的照片请在对应电脑恢复。")
+		if len(v.current) == 0 {
+			v.status("没有待处理的请求。")
+		}
 		if !c.cfg.Review {
-			v.status("全组操作已关闭。点「选项」启用后，才能收发排除和回收请求。")
+			v.status("全组操作已关闭。在「连接与启动」中启用后，才能收发排除和回收请求。")
 		}
 		return
 	}
@@ -499,7 +538,7 @@ func (v *cloudHub20) paint(d *drawItem) uintptr {
 			}
 		}
 	} else {
-		pic := rect{4, 4, b.Right - 4, 94}
+		pic := rect{4, 4, b.Right - 4, b.Bottom - 56}
 		if im := v.thumbs.get(item.path); im != nil {
 			drawGalleryImage(dc, im, pic)
 		} else {
@@ -509,8 +548,8 @@ func (v *cloudHub20) paint(d *drawItem) uintptr {
 			box(dc, rect{9, 9, 36, 35}, teal, teal, 13)
 			label(dc, rect{9, 9, 36, 35}, "✓", boldFont, white, 1)
 		}
-		text(10, 96, b.Right-8, item.title, font, ink)
-		text(10, 120, b.Right-8, item.line, smallFont, muted)
+		text(10, b.Bottom-54, b.Right-8, item.title, font, ink)
+		text(10, b.Bottom-29, b.Right-8, item.line, smallFont, muted)
 	}
 	return 1
 }
@@ -518,6 +557,27 @@ func hubProc20(h uintptr, msg uint32, w, l uintptr) uintptr {
 	v := hub20
 	if v != nil && v.h == h {
 		switch msg {
+		case 0x14:
+			return 1
+		case wmPaint:
+			settingPaint(h, func(dc uintptr) {
+				if v.tab == chDevices || len(v.current) != 0 {
+					return
+				}
+				var b rect
+				user.NewProc("GetClientRect").Call(h, uintptr(unsafe.Pointer(&b)))
+				cy := (b.Bottom - 80) / 2
+				title, sub := "没有符合条件的照片", "试试切换电脑或收发方向。"
+				if v.tab == chReview {
+					title, sub = "暂无待确认的请求", "其他电脑发来的排除和回收请求会显示在这里。"
+					if v.peer == "self" {
+						title, sub = "暂无已发出的请求", "你发出的全组操作请求会显示在这里。"
+					}
+				}
+				label(dc, rect{0, cy - 20, b.Right, cy + 12}, title, boldFont, settingsText, 1)
+				label(dc, rect{0, cy + 17, b.Right, cy + 46}, sub, smallFont, settingsHint, 1)
+			})
+			return 0
 		case 0x135, 0x138:
 			return formBackground(w)
 		case 0x2b:
@@ -525,7 +585,7 @@ func hubProc20(h uintptr, msg uint32, w, l uintptr) uintptr {
 			if d != nil && d.ID >= chTiles && d.ID < chTiles+8 {
 				return v.paint(d)
 			}
-			return drawControl(l)
+			return settingButton(l, chApply)
 		case wmTimer:
 			if privateMode() || vaultLocked() {
 				closeHub20()

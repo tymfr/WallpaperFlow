@@ -88,8 +88,8 @@ const (
 )
 
 func setupThemePanel(h uintptr) {
-	hubLabel("主题与外观", 24, 17, 220, true)
-	hub.system = formControl(h, "BUTTON", tr("跟随系统"), 0x10003, 247, 15, 136, 30, presetSystem)
+
+	hub.system = settingCheck(h, presetSystem, tr("跟随系统"), 352, 16, 166, 36)
 	setTick(hub.system, appearance.Theme == 0)
 	names := make([]string, len(visualPresets))
 	for i, p := range visualPresets {
@@ -97,36 +97,36 @@ func setupThemePanel(h uintptr) {
 		r := presetRect95(i)
 		hub.presets[i] = formControl(h, "BUTTON", tr(p.Name), 0x1000b, r.Left, r.Top, r.Right-r.Left, r.Bottom-r.Top, presetCard+uintptr(i))
 	}
-	hub.theme = formCombo(h, 390, 15, 198, names, presetCombo)
+	hub.theme = formCombo(h, 549, 20, 215, names, presetCombo)
 	setSelection(hub.theme, appearance.presetIndex())
-	hubLabel("语言", 26, 174, 90, false)
-	hub.language = formCombo(h, 118, 171, 185, []string{"简体中文", "繁體中文", "English"}, 0)
+	hubLabel("语言", 52, 218, 93, false)
+	hub.language = formCombo(h, 154, 218, 221, []string{"简体中文", "繁體中文", "English"}, 0)
 	setSelection(hub.language, appearance.Language)
-	hubLabel("固定颜色", 322, 174, 96, false)
-	hub.fixed = formCombo(h, 422, 171, 166, []string{"薄荷青", "冰川蓝", "落日金", "紫藤", "玫瑰"}, 0)
+	hubLabel("固定颜色", 424, 218, 110, false)
+	hub.fixed = formCombo(h, 551, 218, 192, []string{"薄荷青", "冰川蓝", "落日金", "紫藤", "玫瑰"}, 0)
 	setSelection(hub.fixed, flowFixedIndex())
 	check := func(name string, x, y, w int32, on bool) uintptr {
-		c := formControl(h, "BUTTON", tr(name), 0x10003, x, y, w, 31, 0)
-		setTick(c, on)
-		return c
+		ctrl := settingCheck(h, 0, tr(name), x, y, w, 36)
+		setTick(ctrl, on)
+		return ctrl
 	}
-	hub.backdrop = check("壁纸背景", 26, 218, 133, !appearance.NoBackdrop)
-	hub.tint = check("壁纸跟色", 167, 218, 160, !appearance.NoTint)
-	hub.glow = check("背景微光", 338, 218, 115, !appearance.NoGlow)
-	hub.motion = check("界面动效", 465, 218, 133, !appearance.ReduceMotion)
-	hub.minimal = check("极简", 26, 256, 140, appearance.Minimal)
+	hub.backdrop = check("壁纸背景", 52, 265, 151, !appearance.NoBackdrop)
+	hub.tint = check("壁纸跟色", 225, 265, 177, !appearance.NoTint)
+	hub.glow = check("背景微光", 427, 265, 137, !appearance.NoGlow)
+	hub.motion = check("界面动效", 589, 265, 154, !appearance.ReduceMotion)
+	hub.minimal = check("极简", 52, 317, 151, appearance.Minimal)
 	for i, name := range []string{"ISO", "光圈", "快门", "焦距"} {
-		hub.exposureFields[i] = check(name, 167+int32(i)*106, 256, 102, appearance.HideExposure&(1<<i) == 0)
+		hub.exposureFields[i] = check(name, 52+int32(i)*176, 452, 161, appearance.HideExposure&(1<<i) == 0)
 	}
-	hubLabel("拍摄参数", 311, 304, 104, false)
-	hub.exposure = formCombo(h, 419, 304, 169, []string{"常驻显示", "悬停显示", "关闭显示"}, 0)
+	hubLabel("拍摄参数", 53, 402, 253, false)
+	hub.exposure = formCombo(h, 472, 402, 273, []string{"常驻显示", "悬停显示", "关闭显示"}, 0)
 	setSelection(hub.exposure, appearance.ExposureMode)
 	setText(hub.notice, iqText("拍摄参数仅用于专业视图。语言更改将在重启后生效。", "EXIF is shown in Pro view. Restart to apply language changes."))
-	hubBtn(hubDaylight, "日出日落与壁纸联动", 26, 301, 264)
-	hubBtn(hubClose, "取消", 310, 387, 124)
-	hubBtn(hubApply, "应用", 446, 387, 144)
+	hubBtn(hubDaylight, "日出日落与壁纸联动", 486, 317, 257)
+	hubBtn(hubClose, "取消", 504, 551, 124)
+	hubBtn(hubApply, "应用", 640, 551, 128)
+	attachSheet(h, "外观与语言", hubApply, sheetGroup{206, 52, 3}, sheetGroup{389, 54, 2})
 }
-
 func themePanelEvent(h uintptr, msg uint32, w, l uintptr) bool {
 	id := w & 0xffff
 	if msg == 0x2b && w >= presetCard && w < presetCard+uintptr(len(visualPresets)) {
@@ -156,9 +156,9 @@ func themePanelEvent(h uintptr, msg uint32, w, l uintptr) bool {
 }
 
 func presetRect95(i int) rect {
-	x, y, w := int32(24+i*95), int32(111), int32(89)
+	x, y, w := int32(32+i*124), int32(119), int32(116)
 	if i >= polarPro95-1 {
-		x, y, w = int32(24+(i-polarPro95+1)*114), 55, 108
+		x, y, w = int32(32+(i-polarPro95+1)*149), 62, 140
 	}
 	return rect{x, y, x + w, y + 50}
 }

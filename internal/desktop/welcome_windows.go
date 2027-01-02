@@ -422,8 +422,24 @@ func welcomeHint() string {
 	return fmt.Sprintf(tr("%s 张图片  ·  %d 块屏幕  ·  %s"), n, screens, note)
 }
 
+func drawWelcomeCover(dc uintptr, w, h int32, p []byte) {
+	if len(p) != coverW*welcomeH*4 {
+		return
+	}
+	if w == coverW && h == welcomeH {
+		flowBlit(dc, 0, 0, w, h, p)
+		return
+	}
+	// Crop only the decorative preview, keeping the original aspect ratio.
+	sw, sh := min(int32(coverW), welcomeH*w/h), min(int32(welcomeH), coverW*h/w)
+	info := [10]int32{40, coverW, -welcomeH, 1 | 32<<16}
+	old, _, _ := gdi.NewProc("SetStretchBltMode").Call(dc, 4)
+	gdi.NewProc("StretchDIBits").Call(dc, 0, 0, uintptr(w), uintptr(h), uintptr((coverW-sw)/2), uintptr((welcomeH-sh)/2), uintptr(sw), uintptr(sh), uintptr(unsafe.Pointer(&p[0])), uintptr(unsafe.Pointer(&info)), 0, 0xcc0020)
+	gdi.NewProc("SetStretchBltMode").Call(dc, old)
+}
 func paintWelcome(dc uintptr) {
-	box(dc, rect{0, 0, welcomeW, welcomeH}, white, white, 0)
+	grid := editorGrid(hub.window)
+	box(dc, grid.area(rect{0, 0, welcomeW, welcomeH}), white, white, 0)
 	preview := wizard.result.cover
 	name, desc := tr("星河入梦"), tr("示例壁纸  ·  星河系列")
 	if len(preview) == 0 {
@@ -440,15 +456,17 @@ func paintWelcome(dc uintptr) {
 			desc = fmt.Sprintf(tr("已选 %d 张  ·  %d 块屏幕"), len(wizard.result.photos), max(1, len(displays.screens)))
 		}
 	}
-	flowBlit(dc, 0, 0, coverW, welcomeH, preview)
-	box(dc, rect{22, 23, 155, 56}, 0x0b283e, 0x234457, 16)
-	label(dc, rect{22, 23, 155, 56}, tr("壁纸预览"), smallFont, 0x78e5d8, 1)
-	offline := rect{162, 23, 331, 56}
+	drawWelcomeCover(dc, grid.x(coverW), grid.y(welcomeH), preview)
+	box(dc, grid.area(rect{22, 23, 155, 56}), 0x0b283e, 0x234457, 16)
+	label(dc, grid.area(rect{22, 23, 155, 56}), tr("壁纸预览"), smallFont, 0x78e5d8, 1)
+	offline := grid.area(rect{162, 23, 331, 56})
 	box(dc, offline, 0x0b283e, 0x234457, 16)
 	label(dc, offline, tr("本机处理 · 离线可用"), smallFont, 0x78e5d8, 1|0x8000)
-	label(dc, rect{28, 395, 330, 444}, name, desk.title, white, 0x8000)
-	label(dc, rect{28, 442, 330, 475}, desc, smallFont, white, 0x8000)
-	text := func(y int32, s string, f, color uintptr) { label(dc, rect{384, y, 866, y + 34}, s, f, color, 0x8000) }
+	label(dc, grid.area(rect{28, 395, 330, 444}), name, desk.title, white, 0x8000)
+	label(dc, grid.area(rect{28, 442, 330, 475}), desc, smallFont, white, 0x8000)
+	text := func(y int32, s string, f, color uintptr) {
+		label(dc, grid.area(rect{384, y, 866, y + 34}), s, f, color, 0x8000)
+	}
 	step1, step2 := tr("1  选择图片目录"), tr("2  设置轮换间隔")
 	c := uintptr(muted)
 	if wizard.second {
@@ -456,9 +474,9 @@ func paintWelcome(dc uintptr) {
 		c = teal
 	}
 	text(18, step1, boldFont, teal)
-	box(dc, rect{574, 35, 665, 36}, 0xcfdde1, 0xcfdde1, 0)
-	label(dc, rect{665, 18, 866, 52}, step2, boldFont, c, 2)
-	box(dc, rect{384, 68, 866, 69}, 0xdce6ea, 0xdce6ea, 0)
+	box(dc, grid.area(rect{574, 35, 665, 36}), 0xcfdde1, 0xcfdde1, 0)
+	label(dc, grid.area(rect{665, 18, 866, 52}), step2, boldFont, c, 2)
+	box(dc, grid.area(rect{384, 68, 866, 69}), 0xdce6ea, 0xdce6ea, 0)
 	hintY := int32(348)
 	if !wizard.second {
 		text(87, tr("桌面图片放在哪个文件夹？"), desk.title, ink)
@@ -471,23 +489,23 @@ func paintWelcome(dc uintptr) {
 	} else {
 		text(87, tr("多久换一次壁纸？"), desk.title, ink)
 		text(122, tr("默认每 5 分钟换一次，以后可以随时调整。"), smallFont, muted)
-		label(dc, rect{489, 228, 866, 264}, tr("分钟    ·    可输入 1 至 1440 之间的整数"), smallFont, muted, 0)
+		label(dc, grid.area(rect{489, 228, 866, 264}), tr("分钟    ·    可输入 1 至 1440 之间的整数"), smallFont, muted, 0)
 		hintY = 283
 	}
 	fill, fg := uintptr(pale), uintptr(teal)
 	if wizard.message != "" || (wizard.result.done || wizard.second) && !welcomeReady() {
 		fill, fg = 0xfff2d8, 0x784716
 	}
-	box(dc, rect{384, hintY, 866, hintY + 46}, fill, fill, 10)
-	label(dc, rect{397, hintY, 856, hintY + 46}, welcomeHint(), smallFont, fg, 0x8000)
+	box(dc, grid.area(rect{384, hintY, 866, hintY + 46}), fill, fill, 10)
+	label(dc, grid.area(rect{397, hintY, 856, hintY + 46}), welcomeHint(), smallFont, fg, 0x8000)
 	if tip := welcomeFirstTip(); tip != "" {
 		y := int32(395)
 		if wizard.second {
 			y = 383
 		}
-		label(dc, rect{384, y, 866, 420}, tip, smallFont, muted, 0x8000)
+		label(dc, grid.area(rect{384, y, 866, 420}), tip, smallFont, muted, 0x8000)
 	}
-	box(dc, rect{384, 421, 866, 422}, 0xdce6ea, 0xdce6ea, 0)
+	box(dc, grid.area(rect{384, 421, 866, 422}), 0xdce6ea, 0xdce6ea, 0)
 }
 
 func welcomeFirstTip() string {

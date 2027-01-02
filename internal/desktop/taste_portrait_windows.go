@@ -242,8 +242,13 @@ func tastePortraitProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case 0x201:
 			p := point{int32(int16(l)), int32(int16(l >> 16))}
-			if p.X >= 29 && p.X < 612 && p.Y >= 166 && p.Y < 430 {
-				i := u.index/portraitPage*portraitPage + int(p.Y-166)/44
+			grid := editorGrid(h)
+			for row := range portraitPage {
+				y := int32(166 + row*44)
+				if !grid.area(rect{29, y, 612, y + 44}).contains(p) {
+					continue
+				}
+				i := u.index/portraitPage*portraitPage + row
 				if i < len(u.current().Entries) {
 					u.index = i
 					u.redraw()

@@ -2,10 +2,10 @@ package desktop
 
 import (
 	"errors"
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"photo-rotator/internal/lanshare"
 )
@@ -43,16 +43,14 @@ func (cfg lanConfig) destination() string {
 }
 
 type lanWindow struct {
-	localName                                                uintptr
-	shownName                                                string
-	selection                                                lanConfig
-	estimate, destination                                    uintptr
-	plain                                                    uintptr
-	revealed, readOnly                                       bool
-	h, code, network, folder, status, peers, show, auto, tip uintptr
-	buttons                                                  map[uintptr]uintptr
-	bindings                                                 []lanshare.Binding
-	message, lastStatus, lastPeers, lastTip, warning         string
+	lanLayout
+	selection                    lanConfig
+	plain                        uintptr
+	revealed, readOnly           bool
+	h, code, network, show, auto uintptr
+	buttons                      map[uintptr]uintptr
+	bindings                     []lanshare.Binding
+	message, warning             string
 }
 
 var lanForm lanWindow
@@ -72,7 +70,12 @@ func openLANShare() error {
 		}
 		lanRegistered = true
 	}
-	h, e := centered(lanClass, "拾景 · 局域网同享", 680, 548, 0x02c80000)
+	width, height := int32(1232), int32(800)
+	if target, ok := popupLocation(); ok {
+		width = min(width, max(lanMinW, target.work.Right-target.work.Left-48))
+		height = min(height, max(lanMinH, target.work.Bottom-target.work.Top-64))
+	}
+	h, e := createSettingsForm(0, lanClass, "拾景 · 局域网同享", width, height, settingsFrame, 0)
 	if e != nil {
 		return e
 	}
@@ -82,22 +85,7 @@ func openLANShare() error {
 	if readJSON(lanSettings, &cfg) != nil {
 		cfg = lanConfig{}
 	}
-	label := func(title string, x, y, w int32, bold bool) uintptr {
-		ctrl := formControl(h, "STATIC", title, 0x4080, x, y, w, 26, 0)
-		if bold {
-			send(ctrl, 0x30, boldFont, 1)
-		}
-		return ctrl
-	}
-	button := func(id uintptr, title string, x, y, w int32) {
-		u.buttons[id] = formControl(h, "BUTTON", title, 0x1000b, x, y, w, 36, id)
-	}
-	label("局域网同享", 24, 18, 252, true)
-	u.localName = label("", 160, 18, 190, false)
-	button(lanHub20, "我的设备", 358, 12, 136)
-	button(lanDevices, "电脑与备注", 506, 12, 147)
-	label("首台生成共享码，其他电脑填入同一个码。同组可见本机显示名，备注仅本机可见。", 24, 57, 633, false)
-	label("本机地址", 24, 100, 102, false)
+	u.buildShell(width, height)
 	addresses := []string{}
 	ni := 0
 	preferred, _ := cfg.pick(u.bindings)
@@ -113,17 +101,10 @@ func openLANShare() error {
 	}
 	u.network = formCombo(h, 134, 98, 294, addresses, 0)
 	setSelection(u.network, ni)
-	button(lanPolicy, "联网权限", 506, 93, 147)
-	label("壁纸目录", 24, 148, 104, false)
 	u.selection = lanConfig{Dirs: slices.Clone(cfg.Dirs), Receive: cfg.destination()}
 	if len(u.selection.Dirs) == 0 && len(current.Directories) > 0 {
 		u.selection.Dirs = []string{current.Directories[0]}
 	}
-	u.folder = label("", 134, 148, 355, false)
-	button(lanManage, "管理共享目录", 506, 142, 147)
-	u.destination = label("", 24, 277, 633, false)
-	u.updateFolders()
-	label("共享码", 24, 198, 78, false)
 	u.code = formControl(h, "EDIT", cfg.Code, 0x8100a0, 104, 195, 317, 31, 0)
 	u.plain = formControl(h, "EDIT", "", 0x810080, 104, 195, 317, 31, 0)
 	deskShow(u.plain, false)
@@ -131,21 +112,12 @@ func openLANShare() error {
 		send(field, 0x30, smallFont, 1)
 		send(field, 0xc5, 64, 0)
 	}
-	button(lanNew, "生成", 430, 192, 66)
-	button(lanCopy, "复制", 504, 192, 66)
 	u.show = formControl(h, "BUTTON", "显示", 0x10003, 581, 196, 76, 28, lanShow)
-	label("已有共享码无需重新生成。只给可信设备，子目录中的原图也会同步，可能含 GPS。", 24, 246, 636, false)
-	u.auto = formControl(h, "BUTTON", "登录 Windows 后自动启动拾景并共享", 0x10003, 24, 312, 390, 28, lanAutomatic)
+	u.auto = settingCheck(h, lanAutomatic, "登录后自动共享", 0, 0, 46, 32)
 	setTick(u.auto, cfg.Auto)
-	u.tip = label("", 24, 344, 635, false)
-	u.peers = label("", 24, 378, 634, true)
-	u.status = label("", 24, 406, 634, false)
-	u.estimate = label("", 24, 434, 633, false)
-	button(lanNow, "立即同步", 24, 477, 131)
-	button(lanRecords, "收发记录 · 24h", 166, 477, 166)
-	button(lanStop, "停止共享", 343, 477, 140)
-	button(lanStart, "启动共享", 503, 477, 150)
-	u.message = "未启动 · 关闭窗口后，已启动的共享会在后台继续"
+	u.page = lanHub20
+	u.refreshDevices()
+	u.layout()
 	lanRefresh()
 	displayForm(h)
 	return nil
@@ -168,7 +140,7 @@ func (u *lanWindow) reveal(on bool) {
 	deskShow(old, false)
 	setText(field, editText(old))
 	setText(old, "")
-	deskShow(field, true)
+	deskShow(field, u.page == lanConnection)
 }
 
 func (u *lanWindow) lockCode(lock bool) {
@@ -182,7 +154,6 @@ func (u *lanWindow) lockCode(lock bool) {
 		u.reveal(false)
 		setText(u.code, lanAuto.cfg.Code)
 		u.selection = lanConfig{Dirs: slices.Clone(lanAuto.cfg.Dirs), Receive: lanAuto.cfg.destination()}
-		u.updateFolders()
 	}
 	for _, field := range []uintptr{u.code, u.plain} {
 		send(field, 0xcf, mode, 0) // EM_SETREADONLY keeps the active code selectable.
@@ -205,92 +176,19 @@ func lanRefresh() {
 	if u.h == 0 {
 		return
 	}
-	note, peers := u.message, "本机共享已关闭"
-	prefs := lanHistory().names.Load()
-	if name := prefs.broadcastName(); u.shownName != name {
-		setText(u.localName, "本机 · "+name)
-		u.shownName = name
-	}
-	if lanAuto.cfg.Auto && !lanAuto.paused && lanAuto.waiting != "" {
-		peers = "等待自动共享"
-		note = lanAuto.waiting
-	}
-	tip := "自动共享需自定义联网权限。关闭本窗口不影响正在进行的共享。"
-	if ticked(u.auto) {
-		tip = "点击「启动共享」保存，登录后在原网卡、同一子网自动连接。"
-		if lanAuto.cfg.Auto {
-			tip = "已保存自动共享。取消勾选可关闭，拾景的登录启动项会保留。"
-			if !autoStart {
-				tip = "拾景的登录启动项已关闭。请在设置中重新开启登录启动。"
-			}
-		}
-	}
-	if u.warning != "" {
-		tip = u.warning
-	}
-	if tip != u.lastTip {
-		setText(u.tip, tip)
-		u.lastTip = tip
-	}
-	if j := sharing; j != nil {
-		note, _ = j.note.Load().(string)
-		peers = "正在发现同组电脑 · 请保持各台电脑的共享已启动"
-		var names []string
-		for _, p := range lanLivePeers() {
-			c := prefs.computer(p.Device, p.Address, p.Name, true)
-			title := c.title()
-			if title != p.Address {
-				title += " · " + p.Address
-			}
-			names = append(names, title)
-		}
-		if len(names) > 0 {
-			peers = fmt.Sprintf("已发现 %d 台   %s", len(names), strings.Join(names, "    "))
-		}
-	}
-	if note != u.lastStatus {
-		setText(u.status, note)
-		u.lastStatus = note
-	}
-	if peers != u.lastPeers {
-		setText(u.peers, peers)
-		u.lastPeers = peers
-	}
-	enable := func(h uintptr, on bool) {
-		var v uintptr
-		if on {
-			v = 1
-		}
-		old, _, _ := user.NewProc("IsWindowEnabled").Call(h)
-		if (old != 0) != on {
-			user.NewProc("EnableWindow").Call(h, v)
-		}
-	}
-	estimate := "默认只补缺 · 打开「我的设备」管理同步内容和处理请求"
-	if sharing != nil && sharing.disk != nil {
-		if line, ok := sharing.disk.estimate.Load().(string); ok {
-			estimate = line
-		}
-	}
-	if recentLAN != nil && recentLAN.failed.Load() {
-		estimate = "收发记录暂时无法保存，请检查本机数据目录"
-	}
-	if editText(u.estimate) != estimate {
-		setText(u.estimate, estimate)
-	}
+	u.refreshDevices()
 	u.lockCode(sharing != nil)
-	for _, h := range []uintptr{u.network, u.buttons[lanNew], u.buttons[lanStart]} {
-		enable(h, sharing == nil)
-	}
-	enable(u.buttons[lanNow], sharing != nil)
-	if lanAuto.cfg.Auto && !lanAuto.paused {
-		if editText(u.buttons[lanStop]) != "暂停至重启" {
-			setText(u.buttons[lanStop], "暂停至重启")
+	if u.running != (sharing != nil) || u.waiting != (lanAuto.cfg.Auto && !lanAuto.paused) {
+		u.running = sharing != nil
+		u.waiting = lanAuto.cfg.Auto && !lanAuto.paused
+		if !u.running && (u.page == chProfile || u.page == chReview || u.page == chTransfers) {
+			u.page = lanHub20
 		}
-	} else if editText(u.buttons[lanStop]) != "停止共享" {
-		setText(u.buttons[lanStop], "停止共享")
+		u.layout()
 	}
-	enable(u.buttons[lanStop], sharing != nil || lanAuto.cfg.Auto && !lanAuto.paused)
+	user.NewProc("EnableWindow").Call(u.network, boolWord(sharing == nil))
+	cloudSet20(u.buttons[lanStop], map[bool]string{true: "暂停至重启", false: "停止共享"}[u.waiting])
+	u.notice()
 }
 func lanBegin() error {
 	u := &lanForm
@@ -330,6 +228,11 @@ func lanBegin() error {
 	return nil
 }
 func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if h == lanForm.h {
+		if handled, result := lanForm.shellMessage(msg, w, l); handled {
+			return result
+		}
+	}
 	switch msg {
 	case 0x135, 0x138:
 		return formBackground(w)
@@ -342,12 +245,9 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		}
 		u.warning = ""
 		switch w & 0xffff {
-		case lanHub20:
-			openCloud20()
-		case lanManage, lanRecords, lanDevices:
-			if e := openLANDetails(w & 0xffff); e != nil {
-				u.warning = e.Error()
-			}
+		case lanHub20, lanManage, lanRecords, chProfile, chReview, lanConnection:
+			u.navigate(w & 65535)
+			return 0
 		case lanAutomatic:
 			if err := lanChangeAuto(u); err != nil {
 				setTick(u.auto, lanAuto.cfg.Auto)
@@ -360,7 +260,7 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			if sharing == nil {
 				u.reveal(true)
 				setText(u.plain, lanshare.NewCode())
-				u.message = "请在其他电脑输入同一个共享码，确认后再启动共享"
+				u.warning = "共享码已生成。其他电脑填入同一个码即可加入。"
 			}
 		case lanShow:
 			u.reveal(ticked(u.show))
@@ -368,20 +268,27 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			u.warning = u.copyCode(localClipboard)
 		case lanPolicy:
 			if e := openPrivacyCenter(); e != nil {
-				u.message = e.Error()
+				u.warning = e.Error()
 			} else if privacyView != nil {
 				privacyView.page = pvNetwork
 				privacyView.refresh()
 			}
 		case lanStart:
+			if u.page == lanHub20 && len(editText(u.codeField())) != 26 {
+				u.navigate(lanConnection)
+				return 0
+			}
 			if e := lanBegin(); e != nil {
 				u.warning = e.Error()
+			} else if sharing != nil {
+				u.navigate(lanHub20)
 			}
 		case lanStop:
 			lanAuto.paused = true
 			lanAuto.waiting = ""
 			stopLAN("共享已停止，收到的照片已保留")
 		case lanNow:
+			u.syncNoticeUntil = time.Now().Add(3 * time.Second)
 			if j := sharing; j != nil {
 				select {
 				case j.refresh <- struct{}{}:
@@ -392,7 +299,6 @@ func lanProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		lanRefresh()
 	case wmDestroy:
 		if h == lanForm.h {
-			closeLANDetails()
 			lanForm = lanWindow{}
 		}
 	default:

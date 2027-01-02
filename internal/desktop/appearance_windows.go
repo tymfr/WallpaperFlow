@@ -70,6 +70,20 @@ func updateTheme() {
 func accentText() uintptr { return readable95(0xfefefe, teal) }
 
 func themeColor(c uintptr) uintptr {
+	if darkUI || appearance.Preset > 0 {
+		switch c {
+		case settingsText:
+			c = ink
+		case settingsHint:
+			c = muted
+		case settingsLine:
+			c = 0xdce6ea
+		case settingsSide:
+			c = bg
+		case settingsActive:
+			c = pale
+		}
+	}
 	if c == studyGold {
 		if darkUI {
 			return 0xffcb87

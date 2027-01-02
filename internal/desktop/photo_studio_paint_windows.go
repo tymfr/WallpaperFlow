@@ -84,9 +84,6 @@ func (u *studyUI) paint() {
 		if u.inspect != nil {
 			u.paintInspection(mem)
 		} else {
-			if u.tab != idPhotoStudio {
-				origin15(mem, u.layout.dx/2, u.layout.dy/2)
-			}
 			u.compose(mem)
 			origin15(mem, 0, 0)
 		}
@@ -112,22 +109,18 @@ func studyMeta(r photoRecord) string {
 	return iqText("未读取到曝光参数", "No exposure data")
 }
 func (u *studyUI) compose(dc uintptr) {
-	if u.tab == idPhotoStudio {
-		origin15(dc, u.layout.dx/2, 0)
-	}
 	label(dc, rect{19, 13, 55, 54}, "\ue722", desk.symbol, studyMint, 1)
 	label(dc, rect{61, 9, 199, 56}, tr("摄影工作台"), desk.title, studyText, 0x8000)
-	if u.tab == idPhotoStudio {
-		origin15(dc, u.layout.dx/2, u.layout.dy)
-	}
-	box(dc, rect{20, 565, 940, 566}, studyLine, studyLine, 0)
+	dx, dy := u.layout.dx, u.layout.dy
+	origin15(dc, 0, dy)
+	box(dc, rect{20, 565, 940 + dx, 566}, studyLine, studyLine, 0)
 	left := u.notice
 	color := uintptr(studyGold)
 	if left == "" {
 		left = "仅在本机分析   ·   EXIF 为文件记录，画面推测和复拍建议仅供参考。"
 		color = studyDim
 	}
-	studyLineText(dc, 22, 574, 655, left, color)
+	studyLineText(dc, 22, 574, 655+dx, left, color)
 	summary := fmt.Sprintf("收藏与高分  %d 张", len(u.choices))
 	if s := u.status; s.Total > 0 || s.Running || s.Error != "" {
 		stage := "已分析"
@@ -145,7 +138,8 @@ func (u *studyUI) compose(dc uintptr) {
 			summary = s.Error
 		}
 	}
-	label(dc, rect{652, 570, 938, 599}, summary, smallFont, studyMint, 2|0x8000)
+	label(dc, rect{652 + dx, 570, 938 + dx, 599}, summary, smallFont, studyMint, 2|0x8000)
+	origin15(dc, dx/2, dy/2)
 	if u.tab == hub18 || u.tab == year18 {
 		u.paint18(dc)
 		return
@@ -194,6 +188,9 @@ func (u *studyUI) compose(dc uintptr) {
 		u.paintReview13(dc)
 		return
 	}
+	if u.widePhoto() {
+		origin15(dc, dx, dy/2)
+	}
 	box(dc, rect{610, 112, 940, 509}, studyCard, studyLine, 16)
 	if u.tab == idPhotoPlan {
 		u.paintPlan(dc)
@@ -210,7 +207,15 @@ func (u *studyUI) compose(dc uintptr) {
 		u.paintPractice(dc)
 		return
 	}
-	u.showShot(dc, s, rect{20, 112, 598, 461}, u.tab == idPhotoGrid)
+	if !u.widePhoto() {
+		dx, dy = 0, 0
+	} else {
+		origin15(dc, 0, 0)
+	}
+	u.showShot(dc, s, rect{20, 112, 598 + dx, 461 + dy}, u.tab == idPhotoGrid)
+	if u.widePhoto() {
+		origin15(dc, dx, dy/2)
+	}
 	if !s.valid() {
 		studyHdr(dc, 633, 128, 920, "作品解析")
 		text := "正在提取文件信息和画面特征…"
@@ -219,7 +224,10 @@ func (u *studyUI) compose(dc uintptr) {
 		} else if r.Error != "" {
 			text = r.Error
 		}
-		studyLineText(dc, 23, 474, 591, text, studyDim)
+		if u.widePhoto() {
+			origin15(dc, 0, dy)
+		}
+		studyLineText(dc, 23, 474, 591+dx, text, studyDim)
 		return
 	}
 	meta := studyMeta(r)
@@ -235,7 +243,13 @@ func (u *studyUI) compose(dc uintptr) {
 			meta = u.lighting
 		}
 	}
-	studyLineText(dc, 23, 474, 591, meta, studyMint)
+	if u.widePhoto() {
+		origin15(dc, 0, dy)
+	}
+	studyLineText(dc, 23, 474, 591+dx, meta, studyMint)
+	if u.widePhoto() {
+		origin15(dc, dx, dy/2)
+	}
 	switch u.tab {
 	case idPhotoGrid:
 		studyHdr(dc, 632, 121, 920, "叠加图层")

@@ -120,6 +120,23 @@ func TestRetouchPublicationRecovery(t *testing.T) {
 		t.Fatal("unverified output accepted")
 	}
 }
+
+// The preview and export each create a DirectML session on a cold start.
+// Wait for both workers before closing the window or deleting the source files.
+func waitRetouchCheckpoint(t *testing.T, u *rtUI) {
+	t.Helper()
+	start := time.Now()
+	for time.Since(start) < 90*time.Second {
+		u.tick()
+		if !u.running && !u.loading {
+			t.Logf("preview and export completed in %s", time.Since(start))
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("retouch timeout: exporting=%v loading=%v notice=%s", u.running, u.loading, u.notice)
+}
+
 func TestRetouchResume(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -167,7 +184,7 @@ func TestRetouchResume(t *testing.T) {
 		t.Fatal(e)
 	}
 	u.start(false)
-	waitPhotoLibrary(t, func() bool { u.tick(); return !u.running && !u.loading })
+	waitRetouchCheckpoint(t, u)
 	if u.count != 1 || !u.paused || u.failed != 1 {
 		t.Fatal(u.count, u.paused, u.failed)
 	}
@@ -180,7 +197,7 @@ func TestRetouchResume(t *testing.T) {
 		t.Fatal("lost checkpoint")
 	}
 	u.start(false)
-	waitPhotoLibrary(t, func() bool { u.tick(); return !u.running && !u.loading })
+	waitRetouchCheckpoint(t, u)
 	if u.count != 2 || u.failed != 2 {
 		t.Fatal("failed files not tracked")
 	}
@@ -569,7 +586,7 @@ func TestRetouchPortrait(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.start(false)
-	waitPhotoLibrary(t, func() bool { u.tick(); return !u.running && !u.loading })
+	waitRetouchCheckpoint(t, u)
 	if u.count != 1 || !u.paused || u.failed != 0 {
 		t.Fatal(u.count, u.failed)
 	}

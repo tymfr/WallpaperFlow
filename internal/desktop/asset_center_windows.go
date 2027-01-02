@@ -350,25 +350,26 @@ func (u *assetBoard) action(id uintptr) error {
 }
 
 func (u *assetBoard) paint(dc uintptr) {
-	box(dc, rect{0, 0, assetW, assetH}, bg, bg, 0)
-	label(dc, rect{22, 6, 246, 50}, tr("星级与色标"), desk.title, ink, 0)
-	label(dc, rect{215, 8, 928, 48}, fmt.Sprintf(tr("%d 张  ·  总计 %s  ·  扩展格式 %s  ·  重复副本 %s"), len(u.entries), assetSize(u.bytes), assetSize(u.extended), assetSize(u.duplicate)), smallFont, teal, 2|0x8000)
-	label(dc, rect{130, 498, 351, 534}, fmt.Sprintf("%d / %d   ·   %d", u.page+1, max(1, (len(u.matches)+assetPage-1)/assetPage), len(u.matches)), font, muted, 1)
-	b := rect{480, 112, 926, 320}
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, assetW, assetH}), bg, bg, 0)
+	label(dc, grid.area(rect{22, 6, 246, 50}), tr("星级与色标"), desk.title, ink, 0)
+	label(dc, grid.area(rect{215, 8, 928, 48}), fmt.Sprintf(tr("%d 张  ·  总计 %s  ·  扩展格式 %s  ·  重复副本 %s"), len(u.entries), assetSize(u.bytes), assetSize(u.extended), assetSize(u.duplicate)), smallFont, teal, 2|0x8000)
+	label(dc, grid.area(rect{130, 498, 351, 534}), fmt.Sprintf("%d / %d   ·   %d", u.page+1, max(1, (len(u.matches)+assetPage-1)/assetPage), len(u.matches)), font, muted, 1)
+	b := grid.area(rect{480, 112, 926, 320})
 	x, ok := u.current()
 	if ok {
 		u.picture(dc, x.thumb, b)
-		label(dc, rect{480, 324, 925, 352}, filepath.Base(x.path), boldFont, ink, 0x8000)
-		label(dc, rect{480, 353, 925, 382}, filepath.Base(filepath.Dir(x.path))+"    ·    "+assetSize(x.size)+"    ·    "+strings.ToUpper(strings.TrimPrefix(filepath.Ext(x.path), ".")), smallFont, muted, 0x8000)
+		label(dc, grid.area(rect{480, 324, 925, 352}), filepath.Base(x.path), boldFont, ink, 0x8000)
+		label(dc, grid.area(rect{480, 353, 925, 382}), filepath.Base(filepath.Dir(x.path))+"    ·    "+assetSize(x.size)+"    ·    "+strings.ToUpper(strings.TrimPrefix(filepath.Ext(x.path), ".")), smallFont, muted, 0x8000)
 		if x.broken {
 			label(dc, b, tr("无法读取，请检查文件及 Windows RAW、HEIF、WebP 或 AV1 解码扩展"), smallFont, white, 1|0x8000)
 		}
 	} else {
 		label(dc, b, tr("暂无匹配图片"), font, muted, 1)
 	}
-	box(dc, rect{22, 548, 926, 549}, studioLine, studioLine, 0)
-	label(dc, rect{22, 550, 928, 581}, u.notice, smallFont, ink, 0x8000)
-	label(dc, rect{22, 580, 928, 606}, tr("空间按文件长度统计，不等于可释放容量。RAW、HEIF、AVIF 与 WebP 需相应的 Windows 解码扩展。"), smallFont, muted, 0x8000)
+	box(dc, grid.area(rect{22, 548, 926, 549}), studioLine, studioLine, 0)
+	label(dc, grid.area(rect{22, 550, 928, 581}), u.notice, smallFont, ink, 0x8000)
+	label(dc, grid.area(rect{22, 580, 928, 606}), tr("空间按文件长度统计，不等于可释放容量。RAW、HEIF、AVIF 与 WebP 需相应的 Windows 解码扩展。"), smallFont, muted, 0x8000)
 }
 func assetProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := assetUI; u != nil && u.h == h {

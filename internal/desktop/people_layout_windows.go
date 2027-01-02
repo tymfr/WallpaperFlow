@@ -107,6 +107,10 @@ func (u *peopleUI) screen() rect {
 }
 
 func (u *peopleUI) toggleAlbum() {
+	if photoUI.pages[u.h] != nil {
+		describeError(photoUI.action(workFocus))
+		return
+	}
 	h := u.h
 	if u.restore == nil {
 		if people.mode == 0 || privateMode() || vaultLocked() {

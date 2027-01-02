@@ -436,7 +436,7 @@ func cloudTick20() {
 		default:
 		}
 	}
-	if hub20 != nil {
+	if hub20 != nil && (lanForm.page == chTransfers || lanForm.page == chReview) {
 		hub20.refresh(false)
 	}
 }

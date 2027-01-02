@@ -326,21 +326,22 @@ func (u *pickForm) reviewAction(id uintptr) error {
 	return nil
 }
 func (u *pickForm) paintReview(dc uintptr) {
-	box(dc, rect{22, 74, 593, 449}, white, studioLine, 16)
-	label(dc, rect{663, 258, 862, 288}, fmt.Sprintf("%d / %d   ·   共 %d 张", u.page+1, max(1, (u.total+reviewPageSize-1)/reviewPageSize), u.total), smallFont, muted, 1)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{22, 74, 593, 449}), white, studioLine, 16)
+	label(dc, grid.area(rect{663, 258, 862, 288}), fmt.Sprintf("%d / %d   ·   共 %d 张", u.page+1, max(1, (u.total+reviewPageSize-1)/reviewPageSize), u.total), smallFont, muted, 1)
 	r := u.entry()
 	if r == nil {
-		label(dc, rect{37, 230, 579, 274}, "当前筛选没有图片", boldFont, muted, 1)
+		label(dc, grid.area(rect{37, 230, 579, 274}), "当前筛选没有图片", boldFont, muted, 1)
 		return
 	}
-	left := rect{31, 83, 584, 410}
+	left := grid.area(rect{31, 83, 584, 410})
 	if u.compare != "" && !vaultHidden(u.compare) && privacyLocalPath(u.compare) {
-		left.Right = 304
-		u.picture(dc, u.compare, rect{311, 83, 584, 410})
+		left.Right = grid.x(304)
+		u.picture(dc, u.compare, grid.area(rect{311, 83, 584, 410}))
 	}
 	u.picture(dc, r.Source.Path, left)
-	label(dc, rect{35, 412, 578, 445}, fmt.Sprintf("%s   ·   %d × %d", filepath.Base(r.Source.Path), r.Width, r.Height), font, ink, 0x8000)
-	label(dc, rect{612, 299, 920, 333}, fmt.Sprintf("%s  ·  %d 分    %s", r.Reason, r.score(), r.Verdict), boldFont, teal, 0x8000)
+	label(dc, grid.area(rect{35, 412, 578, 445}), fmt.Sprintf("%s   ·   %d × %d", filepath.Base(r.Source.Path), r.Width, r.Height), font, ink, 0x8000)
+	label(dc, grid.area(rect{612, 299, 920, 333}), fmt.Sprintf("%s  ·  %d 分    %s", r.Reason, r.score(), r.Verdict), boldFont, teal, 0x8000)
 	var reasons []string
 	if r.ReviewHint != "" {
 		reasons = append(reasons, r.ReviewHint)
@@ -361,5 +362,5 @@ func (u *pickForm) paintReview(dc uintptr) {
 	if r.Quality.Notes != "" {
 		reasons = append(reasons, r.Quality.Notes)
 	}
-	studioWrap(dc, rect{611, 335, 914, 458}, strings.Join(reasons, "\r\n"), muted)
+	studioWrap(dc, grid.area(rect{611, 335, 914, 458}), strings.Join(reasons, "\r\n"), muted)
 }

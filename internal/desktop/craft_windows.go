@@ -346,18 +346,19 @@ func (u *craftUI) action(id, code uintptr) error {
 }
 
 func (u *craftUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, 858, 567}, bg, bg, 0)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, 858, 567}), bg, bg, 0)
 	if privateMode() || !vaultGalleryAllowed() {
 		return
 	}
 	text := func(x, y, w int32, s string, face, color uintptr) {
-		label(dc, rect{x, y, x + w, y + 28}, tr(s), face, color, 0x8000)
+		label(dc, grid.area(rect{x, y, x + w, y + 28}), tr(s), face, color, 0x8000)
 	}
 	if u.tab == idArchiveDesk {
 		text(26, 63, 370, "来源目录", smallFont, muted)
 		text(418, 63, 245, "归档规则", smallFont, muted)
 		text(25, 143, 512, "预览    /    目标分组与副本文件名", boldFont, ink)
-		box(dc, rect{558, 151, 829, 433}, white, studioLine, 18)
+		box(dc, grid.area(rect{558, 151, 829, 433}), white, studioLine, 18)
 		n, size, dups, skip := 0, int64(0), 0, 0
 		if u.list != nil {
 			n, size, dups, skip = len(u.list.entries), u.list.size, u.list.duplicates, u.list.excluded
@@ -372,7 +373,7 @@ func (u *craftUI) paint(dc uintptr) {
 	} else {
 		text(25, 76, 790, "归档规则插件    /    JSON · v1", boldFont, ink)
 		text(25, 107, 810, "匹配首条规则。支持标签、画幅、最小宽度与质量分，未匹配的图片会跳过。", smallFont, muted)
-		box(dc, rect{550, 144, 830, 440}, white, studioLine, 18)
+		box(dc, grid.area(rect{550, 144, 830, 440}), white, studioLine, 18)
 		text(573, 161, 230, "拾景进程", boldFont, ink)
 		text(573, 197, 241, fmt.Sprintf("CPU   %.2f%%", u.usage.cpu), font, teal)
 		text(573, 229, 241, fmt.Sprintf("RAM   %s", mib(int64(u.usage.memory))), font, teal)

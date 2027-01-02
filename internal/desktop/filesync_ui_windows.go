@@ -9,9 +9,11 @@ import (
 )
 
 const (
-	syncClass  = "ShijingFileSync"
-	syncWidth  = 1010
-	syncHeight = 646
+	syncClass    = "ShijingFileSync"
+	syncRowID    = 60
+	syncRowLimit = 24
+	syncWidth    = 1010
+	syncHeight   = 646
 )
 
 var syncRegistered bool
@@ -21,6 +23,7 @@ type syncWindow struct {
 	h                       uintptr
 	controls                map[int]uintptr
 	index, offset, page     int
+	capacity                int
 	draft                   syncTask
 	dirty, loading, history bool
 	plan                    *syncPreview
@@ -36,6 +39,10 @@ func openFileSync() error {
 		return vaultGalleryPrompt()
 	}
 	if syncUI != nil {
+		if endpointUI != nil && photoUI.pages[endpointUI.h] != nil {
+			displayForm(endpointUI.h)
+			return nil
+		}
 		displayForm(syncUI.h)
 		return nil
 	}
@@ -88,9 +95,11 @@ func openFileSync() error {
 	btn(34, "包含子文件夹", 818, 214, 166, 32)
 	u.controls[35] = formCombo(h, 324, 264, 178, syncFrequencies, 35)
 	btn(36, "同步删除", 518, 260, 138, 32)
+	u.controls[49] = formCombo(h, 670, 264, 145, []string{"并发 1 路", "并发 2 路", "并发 3 路", "并发 4 路", "并发 5 路", "并发 6 路", "并发 7 路", "并发 8 路"}, 49)
+	btn(50, "完整校验", 826, 260, 158, 32)
 	btn(37, "重新扫描", 860, 313, 124, 33)
-	for i := 0; i < 4; i++ {
-		btn(40+i, "处理 ›", 902, 391+int32(i)*44, 74, 30)
+	for i := range syncRowLimit {
+		btn(syncRowID+i, "处理 ›", 902, 391+int32(i%4)*44, 74, 30)
 	}
 	btn(45, "‹", 733, 314, 34, 31)
 	btn(46, "›", 811, 314, 34, 31)
@@ -120,8 +129,11 @@ func (u *syncWindow) selectTask(i int) {
 		setText(u.controls[id], s)
 	}
 	u.frequencyOptions(t.Frequency)
+	setSelection(u.controls[49], t.workerLimit()-1)
 	u.notice = "启动同步会直接复制，重新扫描仅预览差异"
-	if i >= 0 {
+	if t.remote() {
+		u.notice = "先比对两端目录，再执行变更。冲突会保留供处理。"
+	} else if i >= 0 {
 		u.notice = "先复制缺失文件，再比对同名文件，冲突将跳过"
 	}
 	u.loading = false
@@ -145,6 +157,9 @@ func (u *syncWindow) save() error {
 	t.B = editText(u.controls[25])
 	t.Extensions = editText(u.controls[33])
 	t.Frequency = selected(u.controls[35])
+	if t.remote() {
+		t.RemoteWorkers = selected(u.controls[49]) + 1
+	}
 	if e := t.validate(); e != nil {
 		return e
 	}
@@ -194,6 +209,21 @@ func (u *syncWindow) changed() {
 	u.notice = "设置已修改，请保存或重新扫描"
 	u.refresh()
 }
+func (g pageGrid) syncRows() int {
+	return min(syncRowLimit, max(4, int(g.y(575)-g.y(384))/44))
+}
+func (u *syncWindow) rowsPerPage() int { return max(4, u.capacity) }
+func (u *syncWindow) layoutRows(g pageGrid) {
+	old := u.rowsPerPage()
+	u.capacity = g.syncRows()
+	u.page = u.page * old / u.capacity
+	for i := range u.capacity {
+		settingMove(u.controls[syncRowID+i], g.x(902), g.y(384)+7+int32(i)*44, g.x(976)-g.x(902), 30)
+	}
+	if old != u.capacity {
+		u.refresh()
+	}
+}
 func (u *syncWindow) pages() int {
 	n := 0
 	if u.history {
@@ -201,7 +231,8 @@ func (u *syncWindow) pages() int {
 	} else if u.plan != nil {
 		n = len(u.plan.Rows)
 	}
-	return max(1, (n+3)/4)
+	size := u.rowsPerPage()
+	return max(1, (n+size-1)/size)
 }
 func (u *syncWindow) refresh() {
 	if u != syncUI {
@@ -216,6 +247,8 @@ func (u *syncWindow) refresh() {
 		setText(u.controls[28+side], s+" ▾")
 	}
 	deskShow(u.controls[37], !busy)
+	deskShow(u.controls[49], u.draft.remote())
+	deskShow(u.controls[50], u.draft.remote())
 	deskShow(u.controls[47], busy || u.plan != nil)
 	if busy {
 		setText(u.controls[47], "取消")
@@ -238,9 +271,9 @@ func (u *syncWindow) refresh() {
 	deskShow(u.controls[13], u.index >= 0)
 	u.page = max(0, min(u.page, u.pages()-1))
 	paths := []string{}
-	for i := 0; i < 4; i++ {
-		j := u.page*4 + i
-		show := !busy && !u.history && u.plan != nil && j < len(u.plan.Rows)
+	for i := range syncRowLimit {
+		j := u.page*u.rowsPerPage() + i
+		show := i < u.rowsPerPage() && !busy && !u.history && u.plan != nil && j < len(u.plan.Rows)
 		if show && !u.draft.remote() {
 			a, b := u.plan.Rows[j].pair()
 			if !a.exists() {
@@ -250,7 +283,7 @@ func (u *syncWindow) refresh() {
 				paths = append(paths, a.Path)
 			}
 		}
-		deskShow(u.controls[40+i], show)
+		deskShow(u.controls[syncRowID+i], show)
 	}
 	u.thumbs.update(paths)
 	for _, id := range []int{45, 46} {
@@ -269,7 +302,7 @@ func (u *syncWindow) refresh() {
 	} else {
 		setText(u.controls[14], "同步记录")
 	}
-	for _, id := range []int{20, 24, 25, 33, 35} {
+	for _, id := range []int{20, 24, 25, 33, 35, 49, 50} {
 		var on uintptr = 1
 		if syncManager.result != nil {
 			on = 0
@@ -279,7 +312,10 @@ func (u *syncWindow) refresh() {
 	user.NewProc("RedrawWindow").Call(u.h, 0, 0, 0x81)
 }
 func (u *syncWindow) resolve(id int) {
-	j := u.page*4 + id - 40
+	if id < syncRowID || id >= syncRowID+u.rowsPerPage() {
+		return
+	}
+	j := u.page*u.rowsPerPage() + id - syncRowID
 	if u.plan == nil || j >= len(u.plan.Rows) {
 		return
 	}
@@ -409,6 +445,9 @@ func (u *syncWindow) action(id int) error {
 	case id == 34:
 		u.draft.Recursive = !u.draft.Recursive
 		u.changed()
+	case id == 50:
+		u.draft.FullCheck = !u.draft.FullCheck
+		u.changed()
 	case id == 36:
 		if !u.draft.Delete && !albumConfirm(u.h, "启用同步删除？已同步过的文件被删除后，另一侧未修改的版本将移入 .shijing-history。单向模式仅从左向右生效。") {
 			return nil
@@ -426,7 +465,11 @@ func (u *syncWindow) action(id int) error {
 		}
 		u.history = false
 		if id == 47 || id == 48 && u.plan == nil {
-			if (u.draft.Delete || id == 47) && !albumConfirm(u.h, "立即从头同步？先复制缺失文件，再校验同名同大小文件。冲突将跳过，旧版本移入 .shijing-history。") {
+			prompt := "立即从头同步？先复制缺失文件，再校验同名同大小文件。冲突将跳过，旧版本移入 .shijing-history。"
+			if u.draft.remote() {
+				prompt = "重新比对两端目录后执行变更？冲突将跳过，旧版本移入 .shijing-history。"
+			}
+			if (u.draft.Delete || id == 47) && !albumConfirm(u.h, prompt) {
 				return nil
 			}
 			u.plan = nil
@@ -442,7 +485,7 @@ func (u *syncWindow) action(id int) error {
 			u.plan = nil
 			s.start(u.index, false, p)
 		}
-	case id >= 40 && id <= 43:
+	case id >= syncRowID && id < syncRowID+syncRowLimit:
 		u.resolve(id)
 	case id == 45:
 		u.page--
@@ -457,6 +500,7 @@ func (u *syncWindow) draw(d drawItem) {
 	b := d.Bounds
 	dc := d.DC
 	active := id == 22 && !u.draft.Both || id == 23 && u.draft.Both || id == 30+u.draft.Kind || id == 34 && u.draft.Recursive || id == 36 && u.draft.Delete || id >= 100 && id-100+u.offset == u.index
+	active = active || id == 50 && u.draft.FullCheck
 	fill, edge, fg := uintptr(white), uintptr(0xdce6ea), uintptr(ink)
 	if active || d.State&1 != 0 {
 		fill, edge, fg = pale, teal, readable95(teal, pale)
@@ -486,7 +530,7 @@ func (u *syncWindow) draw(d drawItem) {
 		label(dc, rect{b.Left, 27, b.Right, 51}, mode+"  ·  "+syncFrequencies[t.Frequency], smallFont, muted, 0)
 		return
 	}
-	if id == 34 || id == 36 {
+	if id == 34 || id == 36 || id == 50 {
 		if active {
 			s = "✓  " + s
 		} else {
@@ -496,15 +540,16 @@ func (u *syncWindow) draw(d drawItem) {
 	label(dc, b, s, font, fg, 1)
 }
 func (u *syncWindow) paint(dc uintptr) {
-	box(dc, rect{0, 0, syncWidth, syncHeight}, bg, bg, 0)
-	box(dc, rect{204, 0, 205, syncHeight}, 0xdce6ea, 0xdce6ea, 0)
-	line := func(y int32) { box(dc, rect{205, y, syncWidth, y + 1}, 0xdce6ea, 0xdce6ea, 0) }
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, syncWidth, syncHeight}), bg, bg, 0)
+	box(dc, grid.area(rect{204, 0, 205, syncHeight}), 0xdce6ea, 0xdce6ea, 0)
+	line := func(y int32) { box(dc, grid.area(rect{205, y, syncWidth, y + 1}), 0xdce6ea, 0xdce6ea, 0) }
 	txt := func(x, y, w int32, s string, color uintptr) {
-		label(dc, rect{x, y, x + w, y + 30}, s, font, color, 0x8800)
+		label(dc, grid.area(rect{x, y, x + w, y + 30}), s, font, color, 0x8800)
 	}
-	title := func(x, y int32, s string) { label(dc, rect{x, y, x + 184, y + 36}, s, headingFont, ink, 0) }
+	title := func(x, y int32, s string) { label(dc, grid.area(rect{x, y, x + 184, y + 36}), s, headingFont, ink, 0) }
 	title(18, 16, "同步任务")
-	box(dc, rect{232, 16, 532, 56}, white, 0xdce6ea, 7)
+	box(dc, grid.area(rect{232, 16, 532, 56}), white, 0xdce6ea, 7)
 	arrow, hint := "→", "仅从左侧复制到右侧"
 	names := []string{"来源文件夹", "目标文件夹"}
 	if u.draft.Both {
@@ -514,21 +559,23 @@ func (u *syncWindow) paint(dc uintptr) {
 	txt(480, 71, 500, hint, muted)
 	for i, s := range names {
 		x := int32(232 + 420*i)
-		box(dc, rect{x, 116, x + 332, 197}, white, 0xdce6ea, 10)
-		box(dc, rect{x + 16, 128, x + 27, 135}, teal, teal, 3)
-		box(dc, rect{x + 16, 131, x + 38, 145}, pale, teal, 4)
+		box(dc, grid.area(rect{x, 116, x + 332, 197}), white, 0xdce6ea, 10)
+		box(dc, grid.area(rect{x + 16, 128, x + 27, 135}), teal, teal, 3)
+		box(dc, grid.area(rect{x + 16, 131, x + 38, 145}), pale, teal, 4)
 		if ep := u.draft.Ends[i]; ep.Protocol != "" {
 			s = ep.Host
 		}
 		txt(x+50, 120, 146, s, ink)
 	}
-	label(dc, rect{564, 120, 652, 194}, arrow, headingFont, teal, 1)
+	label(dc, grid.area(rect{564, 120, 652, 194}), arrow, headingFont, teal, 1)
 	txt(232, 215, 90, "文件类型", ink)
 	txt(232, 260, 90, "同步频率", ink)
 	if u.draft.Kind == 2 {
-		box(dc, rect{610, 213, 802, 247}, white, 0xdce6ea, 6)
+		box(dc, grid.area(rect{610, 213, 802, 247}), white, 0xdce6ea, 6)
 	}
-	txt(670, 261, 310, "旧版本保存在 .shijing-history", muted)
+	if !u.draft.remote() {
+		txt(670, 261, 310, "旧版本保存在 .shijing-history", muted)
+	}
 	line(302)
 	line(575)
 	if m := syncManager.meter; m != nil {
@@ -539,20 +586,23 @@ func (u *syncWindow) paint(dc uintptr) {
 		}
 		title(232, 311, heading)
 		txt(390, 315, 585, st.Task, muted)
-		txt(232, 360, 746, fmt.Sprintf("已发现 %d    ·    已完成 %d    ·    内容相同 %d    ·    跳过 %d", st.Found, st.Done, st.Same, st.Skip), ink)
+		txt(232, 360, 746, fmt.Sprintf("已发现 %d    ·    已完成 %d    ·    相同 %d    ·    跳过 %d", st.Found, st.Done, st.Same, st.Skip), ink)
 		phase := st.Phase
 		if st.Applying {
 			phase += fmt.Sprintf("    ·    执行变更 %d / %d", st.Applied, st.Planned)
 		} else if st.Pairs > 0 {
 			phase += fmt.Sprintf("    ·    校验 %d / %d", st.Compared, st.Pairs)
 		}
+		if st.Workers > 0 {
+			phase += fmt.Sprintf("    ·    并发 %d 路    ·    沿用上次结果 %d", st.Workers, st.Reused)
+		}
 		txt(232, 402, 740, phase, teal)
-		label(dc, rect{232, 435, 980, 465}, st.Path, font, ink, 0x8000|0x4000)
-		box(dc, rect{232, 478, 982, 487}, 0xdce6ea, 0xdce6ea, 4)
+		label(dc, grid.area(rect{232, 435, 980, 465}), st.Path, font, ink, 0x8000|0x4000)
+		box(dc, grid.area(rect{232, 478, 982, 487}), 0xdce6ea, 0xdce6ea, 4)
 		if st.Size > 0 {
 			fraction := min(1.0, float64(st.Current)/float64(st.Size))
 			if w := int32(750 * fraction); w > 0 {
-				box(dc, rect{232, 478, 232 + w, 487}, teal, teal, 4)
+				box(dc, grid.area(rect{232, 478, 232 + w, 487}), teal, teal, 4)
 			}
 			txt(232, 496, 730, fmt.Sprintf("当前文件   %s / %s    %.1f%%", assetSize(st.Current), assetSize(st.Size), fraction*100), muted)
 		} else {
@@ -561,8 +611,11 @@ func (u *syncWindow) paint(dc uintptr) {
 		elapsed := time.Since(st.Started)
 		txt(232, 532, 750, fmt.Sprintf("已传输 %s    ·    平均 %s/s    ·    用时 %s", assetSize(st.Bytes), assetSize(int64(float64(st.Bytes)/max(0.1, elapsed.Seconds()))), elapsed.Truncate(time.Second)), ink)
 		hint := "新增文件优先复制，仅校验同名同大小文件"
+		if st.Workers > 0 {
+			hint = fmt.Sprintf("两端校验已读 %s，单独统计传输量", assetSize(st.Verified))
+		}
 		if st.Preview {
-			hint = "仅预览差异，不写入文件"
+			hint = "仅预览差异，不写入文件。已读 " + assetSize(st.Verified)
 		}
 		if u.notice == "正在停止…" {
 			hint = u.notice
@@ -576,14 +629,18 @@ func (u *syncWindow) paint(dc uintptr) {
 		title(232, 311, "变更预览")
 	}
 	if u.pages() > 1 {
-		label(dc, rect{766, 313, 812, 346}, fmt.Sprintf("%d/%d", u.page+1, u.pages()), smallFont, muted, 1)
+		label(dc, grid.area(rect{766, 313, 812, 346}), fmt.Sprintf("%d/%d", u.page+1, u.pages()), smallFont, muted, 1)
 	}
+	rowText := func(x, y, w int32, s string, c uintptr) {
+		label(dc, rect{grid.x(x), y, grid.x(x + w), y + 30}, s, font, c, 0x8800)
+	}
+	size := u.rowsPerPage()
 	if u.history {
 		if len(syncManager.History) == 0 {
 			txt(232, 360, 700, "暂无同步记录", muted)
 		}
-		for i := 0; i < 4 && u.page*4+i < len(syncManager.History); i++ {
-			txt(232, 368+int32(i)*46, 748, syncManager.History[u.page*4+i], ink)
+		for i := 0; i < size && u.page*size+i < len(syncManager.History); i++ {
+			rowText(232, grid.y(368)+int32(i)*44, 748, syncManager.History[u.page*size+i], ink)
 		}
 	} else if u.plan != nil {
 		counts := map[string]int{}
@@ -591,22 +648,22 @@ func (u *syncWindow) paint(dc uintptr) {
 			counts[c.Action]++
 		}
 		txt(376, 315, 352, fmt.Sprintf("新增 %d    更新 %d    冲突 %d    删除 %d", counts["新增"], counts["更新"]+counts["保留双方"], counts["冲突"], counts["删除"]), teal)
-		box(dc, rect{232, 354, 984, 384}, white, 0xdce6ea, 4)
+		box(dc, grid.area(rect{232, 354, 984, 384}), white, 0xdce6ea, 4)
 		txt(246, 354, 300, "文件名 / 相对路径", muted)
 		txt(638, 354, 100, "大小", muted)
 		txt(770, 354, 120, "方向与状态", muted)
-		for i := 0; i < 4 && u.page*4+i < len(u.plan.Rows); i++ {
-			c := u.plan.Rows[u.page*4+i]
+		for i := 0; i < size && u.page*size+i < len(u.plan.Rows); i++ {
+			c := u.plan.Rows[u.page*size+i]
 			a, b := c.pair()
 			if !a.exists() {
 				a = b
 			}
-			y := int32(389 + i*44)
+			y := grid.y(384) + 5 + int32(i*44)
 			if !u.draft.remote() {
-				drawGalleryImage(dc, u.thumbs.get(a.Path), rect{244, y, 296, y + 33})
+				drawGalleryImage(dc, u.thumbs.get(a.Path), rect{grid.x(244), y, grid.x(296), y + 33})
 			}
-			txt(310, y, 310, syncRelative(u.draft, c), ink)
-			txt(638, y, 115, assetSize(a.Size), muted)
+			rowText(310, y, 310, syncRelative(u.draft, c), ink)
+			rowText(638, y, 115, assetSize(a.Size), muted)
 			dir := "→  "
 			if c.Reverse {
 				dir = "←  "
@@ -619,14 +676,21 @@ func (u *syncWindow) paint(dc uintptr) {
 			if c.Action == "删除" {
 				color = readable95(0xb43c24, bg)
 			}
-			txt(770, y, 128, dir+c.Action, color)
+			rowText(770, y, 128, dir+c.Action, color)
 		}
 	} else {
-		txt(232, 368, 742, "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。", muted)
+		method := "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。"
+		if u.draft.remote() {
+			method = "先比较目录。与上次同步相比，两端大小和修改时间都未变的文件免读内容。"
+			if u.draft.FullCheck {
+				method = "先比较目录，再读取所有同名同大小文件的内容做 SHA-256 校验。"
+			}
+		}
+		txt(232, 368, 742, method, muted)
 		txt(232, 410, 742, "单向同步时大小不同会更新目标并归档旧版。双向冲突可选择保留两个编号版本。", muted)
 		hint := "点击文件夹右上角的「本地」可切换到 SFTP 或 FTP。"
 		if u.draft.remote() {
-			hint = "远程任务支持手动和定时同步。首次使用请点击「网络权限」授权。"
+			hint = "文件可能保持原大小和修改时间时，请开启完整校验。并发数可按服务器限制调整。"
 		}
 		txt(232, 452, 742, hint, muted)
 	}
@@ -636,7 +700,8 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := syncUI; u != nil && h == u.h {
 		switch msg {
 		case wmPaint:
-			galleryFrame95(h, syncWidth, syncHeight, u.paint)
+			grid := editorGrid(h)
+			galleryFrame95(h, grid.x(syncWidth), grid.y(syncHeight), u.paint)
 			return 0
 		case 0x14:
 			return 1
@@ -659,7 +724,7 @@ func fileSyncProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				return 0
 			}
 			id := int(w & 0xffff)
-			if w>>16 == 0x300 || id == 35 && w>>16 == 1 {
+			if w>>16 == 0x300 || (id == 35 || id == 49) && w>>16 == 1 {
 				u.changed()
 			} else if w>>16 == 0 {
 				if id == 2 {

@@ -111,6 +111,11 @@ func viewPhotoAt(path string, bounds rect) error {
 	return homeSequence(path, flowSlot()).open(bounds, nil)
 }
 func showPhotoViewer() {
+	if photoUI.pages[catViewer.window] != nil {
+		describeError(photoUI.show(workViewer, true))
+		catViewer.rating.reveal(catViewer.window)
+		return
+	}
 	catViewer.rating.reveal(catViewer.window)
 	user.NewProc("ShowWindow").Call(catViewer.window, 5)
 	user.NewProc("SetForegroundWindow").Call(catViewer.window)
@@ -140,9 +145,22 @@ func prepareCatalogViewer(path string, bounds rect) error {
 }
 
 func createPhotoWindow(path string, bounds rect, size renderSize) error {
+	embedded := workVisible() && len(catViewer.sequence.paths) > 0
+	if embedded {
+		bounds = rect{0, 0, photoUI.width - photoUI.left, photoUI.height - photoUI.top}
+	}
 	setupViewerPhoto(path, bounds, size)
 	v := &catViewer.canvas
-	hwnd, err := createWindow(0x88, catalogViewerClass, "图片预览", wsPopup, bounds.Left, bounds.Top, v.w, v.h, 0, 0)
+	var hwnd uintptr
+	var err error
+	if embedded {
+		hwnd, err = createWindow(0, catalogViewerClass, "图片预览", wsChild, 0, 0, v.w, v.h, photoUI.view, 0)
+		if err == nil {
+			photoUI.pages[hwnd] = &workPage{h: hwnd, route: workViewer, min: point{380, 320}, grow: true}
+		}
+	} else {
+		hwnd, err = createWindow(0x88, catalogViewerClass, "图片预览", wsPopup, bounds.Left, bounds.Top, v.w, v.h, 0, 0)
+	}
 	if err != nil {
 		releaseCatalogViewer()
 		return err

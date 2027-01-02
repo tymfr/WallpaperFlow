@@ -19,7 +19,7 @@ var modes15 = []string{"原片", "曝光警示", "明暗平衡", "增强对比"}
 
 type layout15 struct {
 	spot     int
-	base     map[uintptr]point
+	base     map[uintptr]rect
 	dx, dy   int32
 	mode     int
 	hi       *studyImage
@@ -28,18 +28,24 @@ type layout15 struct {
 	source   *studyImage
 }
 
+func (u *studyUI) widePhoto() bool {
+	switch u.tab {
+	case idPhotoStudio, idPhotoGrid, idPhotoLight, idPhotoData:
+		return true
+	}
+	return false
+}
 func (u *studyUI) layout15() {
 	if u.inspect != nil {
 		return
 	}
 	a := &u.layout
 	if a.base == nil {
-		a.base = map[uintptr]point{}
+		a.base = map[uintptr]rect{}
 		for id, h := range u.controls {
 			r := windowBounds(h)
-			p := point{r.Left, r.Top}
-			user.NewProc("ScreenToClient").Call(u.h, uintptr(unsafe.Pointer(&p)))
-			a.base[id] = p
+			user.NewProc("MapWindowPoints").Call(0, u.h, uintptr(unsafe.Pointer(&r)), 2)
+			a.base[id] = r
 		}
 	}
 	var r rect
@@ -47,17 +53,24 @@ func (u *studyUI) layout15() {
 	a.dx = max(0, r.Right-studyW)
 	a.dy = max(0, r.Bottom-studyH)
 	for id, p := range a.base {
-		x, y := a.dx/2, a.dy/2
-		if u.tab == idPhotoStudio {
-			if p.Y < 105 {
-				y = 0
-			} else if p.Y >= 510 {
-				y = a.dy
-			} else {
-				x = a.dx
+		if u.pages[id] == 0 && (p.Top < 105 || p.Top >= 510) {
+			y, height := p.Top, p.Bottom-p.Top
+			if p.Top >= 510 {
+				y += a.dy
 			}
+			if id == psPick || id == workTools {
+				height = 300
+			}
+			left := expandAxis(p.Left, 203, 940, a.dx)
+			right := expandAxis(p.Right, 203, 940, a.dx)
+			settingMove(u.controls[id], left, y, right-left, height)
+			continue
 		}
-		user.NewProc("SetWindowPos").Call(u.controls[id], 0, uintptr(p.X+x), uintptr(p.Y+y), 0, 0, 0x15)
+		x := a.dx / 2
+		if u.widePhoto() {
+			x = a.dx
+		}
+		user.NewProc("SetWindowPos").Call(u.controls[id], 0, uintptr(p.Left+x), uintptr(p.Top+a.dy/2), 0, 0, 0x15)
 	}
 	u.refresh()
 }

@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='我的设备、收发浏览、个人资料同步与回收保护。新增摄影日报及参考照复刻指导。'
+ [string]$Notes='图库、选片与设置分栏显示，优化最大化布局，支持页内浏览远程目录。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
@@ -53,7 +53,7 @@ try {
  Copy-Item -LiteralPath $exe -Destination (Join-Path $stage 'PhotoRotator.scr')
  # Curated public files only. Do not collect screenshots, logs or settings by wildcard.
  $docs=@(
-  'file-sync.md','v20.md',
+  'file-sync.md','v20.md','photo-desk.md','settings-redesign.md',
   'README.md','release.md','assets-42.md','photography-41.md','roadmap.md','CONTRIBUTING.md','catalog.md','automation.md','render.md','jobs.md','media.md','TESTING.md','LICENSE.md',
   'AI.md','NOTICE.md','ai-studio.png','ai-search.png','ai-models.png','ai-pick.png',
   'guide-111.md','plan-111.md','guide-110.md','plan-110.md','guide-105.md','plan-105.md','people-95.md','study-95.md','desktop-95.md','gallery-95.md','assistant-95.md','assets-95.md',

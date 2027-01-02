@@ -3,7 +3,9 @@ package desktop
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -182,6 +184,25 @@ func (s *syncService) finish(r syncResult) {
 		d.Tasks = append([]syncTask(nil), s.Tasks...)
 		if r.err == nil {
 			d.Tasks[r.index].Base = r.plan.Same
+		} else if t := &d.Tasks[r.index]; t.remote() && len(r.plan.Same) > 0 {
+			// Keep verified matches and completed copies on cancellation. An
+			// incomplete scan must never drop the baseline of an unseen file.
+			base := maps.Clone(t.Base)
+			if base == nil {
+				base = map[string]string{}
+			}
+			for k, v := range r.plan.Same {
+				if strings.HasPrefix(k, syncAlias) {
+					continue
+				}
+				base[k] = v
+				if alias := r.plan.Same[syncAlias+k]; alias != "" {
+					base[syncAlias+k] = alias
+				} else {
+					delete(base, syncAlias+k)
+				}
+			}
+			t.Base = base
 		}
 		entry := time.Now().Format("01-02 15:04") + "  " + d.Tasks[r.index].Name + "  " + msg
 		d.History = append([]string{entry}, d.History[:min(99, len(d.History))]...)
@@ -195,7 +216,7 @@ func (s *syncService) finish(r syncResult) {
 			u.page = 0
 			if r.preview && r.err == nil {
 				u.plan = &r.plan
-				msg = fmt.Sprintf("已跳过 %d 个内容相同的文件", syncIdenticalCount(r.plan.Same))
+				msg = fmt.Sprintf("已跳过 %d 个相同的文件", syncIdenticalCount(r.plan.Same))
 			}
 			if !r.preview && r.skip > 0 {
 				msg += " · 重新扫描可处理冲突"

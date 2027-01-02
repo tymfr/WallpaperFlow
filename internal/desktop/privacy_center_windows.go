@@ -342,21 +342,24 @@ func (u *privacyUI) action(id uintptr) error {
 	return nil
 }
 func (u *privacyUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, privacyW, privacyH}, bg, bg, 0)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, privacyW, privacyH}), bg, bg, 0)
 	if privateMode() || vaultLocked() {
 		return
 	}
-	text := func(s string, x, y, w int32, f, c uintptr) { label(dc, rect{x, y, x + w, y + 30}, tr(s), f, c, 0x8000) }
+	text := func(s string, x, y, w int32, f, c uintptr) {
+		label(dc, grid.area(rect{x, y, x + w, y + 30}), tr(s), f, c, 0x8000)
+	}
 	text("隐私中心", 25, 21, 252, desk.title, ink)
 	p := networkPolicy()
-	box(dc, rect{24, 74, 740, 457}, white, studioLine, 17)
+	box(dc, grid.area(rect{24, 74, 740, 457}), white, studioLine, 17)
 	switch u.page {
 	case pvOverview:
-		box(dc, rect{24, 74, 740, 217}, white, studioLine, 17)
-		label(dc, rect{45, 95, 103, 151}, "\ue72e", desk.symbol, teal, 1)
-		label(dc, rect{108, 90, 531, 138}, tr(privacyModes[p.Mode]), desk.title, teal, 0x8000)
-		label(dc, rect{108, 138, 531, 174}, tr("个性化分析保留在本机"), boldFont, ink, 0x8000)
-		label(dc, rect{108, 171, 699, 201}, tr("远程同步仅向你授权的服务器传输任务所选文件。"), smallFont, muted, 0x8000)
+		box(dc, grid.area(rect{24, 74, 740, 217}), white, studioLine, 17)
+		label(dc, grid.area(rect{45, 95, 103, 151}), "\ue72e", desk.symbol, teal, 1)
+		label(dc, grid.area(rect{108, 90, 531, 138}), tr(privacyModes[p.Mode]), desk.title, teal, 0x8000)
+		label(dc, grid.area(rect{108, 138, 531, 174}), tr("个性化分析保留在本机"), boldFont, ink, 0x8000)
+		label(dc, grid.area(rect{108, 171, 699, 201}), tr("远程同步仅向你授权的服务器传输任务所选文件。"), smallFont, muted, 0x8000)
 		syncStatus := "已阻止"
 		if p.Mode == 1 {
 			syncStatus = "每次询问"
@@ -372,7 +375,7 @@ func (u *privacyUI) paint(dc uintptr) {
 		text("立即保护会切换安全壁纸并隐藏窗口。可在私人空间设置应用锁。", 46, 414, 674, smallFont, muted)
 	case pvNetwork:
 		text("联网权限", 46, 88, 490, boldFont, ink)
-		box(dc, rect{46, 222, 719, 223}, studioLine, studioLine, 0)
+		box(dc, grid.area(rect{46, 222, 719, 223}), studioLine, studioLine, 0)
 		text("本机授权记录", 46, 246, 228, boldFont, ink)
 		text("保留时间", 305, 246, 105, smallFont, muted)
 		text("记录请求域名和 HTTP 状态，不保存网址参数或个人路径。", 46, 425, 672, smallFont, muted)
@@ -420,7 +423,7 @@ func (u *privacyUI) paint(dc uintptr) {
 			status = tr("离线已锁定，后台检查与模型下载已阻止。")
 		}
 	}
-	studioWrap(dc, rect{26, 488, 600, 540}, status, teal)
+	studioWrap(dc, grid.area(rect{26, 488, 600, 540}), status, teal)
 }
 func privacyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	u := privacyView

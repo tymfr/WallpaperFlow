@@ -59,16 +59,71 @@ func rememberSetupBounds() {
 		setupBounds[h] = flowControlRect(h)
 	}
 }
-func settingsOrigin() (int32, int32) {
-	return (board.Right - panelW + railWidth() - 184) / 2, (board.Bottom - panelH) / 2
+
+// Use the same client coordinates for painting, native children and invalidation.
+// Keep comfortable row heights and give the remaining height to the folder list.
+type settingsCenterLayout struct {
+	left, right, top, bottom                  int32
+	navRight, body, gap                       int32
+	step, navStep, navHeader, saver, rotation int32
+	footer                                    rect
 }
-func positionSettings() {
-	dx, dy := settingsOrigin()
-	for _, h := range desk.setup {
-		if r, ok := setupBounds[h]; ok {
-			user.NewProc("SetWindowPos").Call(h, 0, uintptr(r.Left+dx), uintptr(r.Top+dy), 0, 0, 4|swpNoActivate|swpNoSize)
-		}
+
+func measureSettings(w, h, rail int32) settingsCenterLayout {
+	extraW, extraH := max(0, w-rail-(panelW-184)), max(0, h-panelH)
+	margin := 28 + min(20, extraW/60)
+	left, right := rail+margin, w-margin
+	top := int32(103) + min(24, extraH/14)
+	bottom := h - 56 - min(16, extraH/18)
+	navRight := left + 200 + min(96, extraW/10)
+	gap := int32(16) + min(12, extraH/40)
+	step := int32(53) + min(39, extraH/12)
+	saver := bottom - 78 - min(40, extraH/13)
+	footerTop := (bottom + h - 42) / 2
+	return settingsCenterLayout{
+		left: left, right: right, top: top, bottom: bottom, navRight: navRight,
+		body: navRight + 20 + min(16, extraW/54), gap: gap,
+		step: step, navStep: 50 + min(30, extraH/12), navHeader: 37 + min(18, extraH/18),
+		saver: saver, rotation: saver - gap - 4*step,
+		footer: rect{left, footerTop, right, footerTop + 42},
 	}
+}
+
+func centerLayout() settingsCenterLayout {
+	return measureSettings(board.Right, board.Bottom, railWidth())
+}
+func (p settingsCenterLayout) navTop(i int32) int32 {
+	y := p.top + p.navHeader + i*p.navStep
+	if i >= 3 {
+		y += p.navHeader + 5
+	}
+	return y
+}
+func (p settingsCenterLayout) folderBottom() int32 { return p.rotation - p.gap }
+func (p settingsCenterLayout) intervalY() int32    { return p.rotation + p.step/2 }
+func positionSettings() {
+	if !desk.settings {
+		return
+	}
+	p := centerLayout()
+	width := p.navRight - p.left - 16
+	for i := range settingsButtons {
+		moveHome(settingsButton+uintptr(i), p.left+8, p.navTop(int32(i)), width, p.navStep-5)
+	}
+	moveHome(idWelcome, p.left+8, p.bottom-p.navStep-1, width, p.navStep-5)
+	moveHome(idSave, p.right-136, p.top/2+5, 136, 36)
+	moveHome(idSettingsBack, p.right-136, p.top/2+5, 136, 36)
+	positionSettingsPane(p)
+	moveHome(idBrowse, p.right-222, p.top+17, 134, 35)
+	moveHome(idRemove, p.right-88, p.top+17, 72, 35)
+	settingMove(folderList, p.body+20, p.top+61, p.right-p.body-41, p.folderBottom()-p.top-73)
+	settingMove(timeEdit, p.right-137, p.intervalY()-11, 52, 23)
+	for i, id := range []uintptr{idAuto, idDifferent, idIndependent} {
+		moveHome(id, p.body+20, p.rotation+int32(i+1)*p.step+5, p.right-p.body-41, p.step-10)
+	}
+	middle := (p.saver + p.bottom) / 2
+	moveHome(idPreview, p.right-243, middle-18, 108, 36)
+	moveHome(idInstall, p.right-126, middle-18, 111, 36)
 }
 func homeGreeting(now time.Time) string {
 	if now.Hour() < 5 || now.Hour() >= 18 {

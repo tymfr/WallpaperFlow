@@ -329,38 +329,39 @@ func (u *organizerUI) action(id uintptr) error {
 	return nil
 }
 func (u *organizerUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, orgW, orgH}, bg, bg, 0)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, orgW, orgH}), bg, bg, 0)
 	if privateMode() || vaultLocked() {
 		return
 	}
-	label(dc, rect{22, 3, 223, 47}, tr("智能整理"), desk.title, ink, 0)
-	label(dc, rect{222, 5, 932, 46}, u.report.stats(), smallFont, teal, 2)
-	label(dc, rect{22, 94, 932, 125}, "试试「最近30天新增的横屏人像，无水印」或「我的评分80分以上的汉服」。空间按可复核项去重统计。", smallFont, muted, 0x8000)
-	label(dc, rect{22, 121, 235, 149}, "虚拟目录", smallFont, teal, 0)
-	label(dc, rect{250, 121, 548, 149}, "评分与文件名  ·  双击看原图", smallFont, muted, 0)
-	label(dc, rect{300, 482, 500, 517}, fmt.Sprintf("%d 张   %d / %d", len(u.filtered), u.page+1, max(1, (len(u.filtered)+orgPage-1)/orgPage)), font, muted, 1)
-	box(dc, rect{562, 132, 932, 474}, white, studioLine, 15)
+	label(dc, grid.area(rect{22, 3, 223, 47}), tr("智能整理"), desk.title, ink, 0)
+	label(dc, grid.area(rect{222, 5, 932, 46}), u.report.stats(), smallFont, teal, 2)
+	label(dc, grid.area(rect{22, 94, 932, 125}), "试试「最近30天新增的横屏人像，无水印」或「我的评分80分以上的汉服」。空间按可复核项去重统计。", smallFont, muted, 0x8000)
+	label(dc, grid.area(rect{22, 121, 235, 149}), "虚拟目录", smallFont, teal, 0)
+	label(dc, grid.area(rect{250, 121, 548, 149}), "评分与文件名  ·  双击看原图", smallFont, muted, 0)
+	label(dc, grid.area(rect{300, 482, 500, 517}), fmt.Sprintf("%d 张   %d / %d", len(u.filtered), u.page+1, max(1, (len(u.filtered)+orgPage-1)/orgPage)), font, muted, 1)
+	box(dc, grid.area(rect{562, 132, 932, 474}), white, studioLine, 15)
 	x := u.current()
 	y := u.reference(x)
 	if x != nil {
-		img := rect{572, 142, 922, 345}
+		img := grid.area(rect{572, 142, 922, 345})
 		if y != nil {
-			img.Right = 744
-			u.picture(dc, y.item.Thumb, rect{750, 142, 922, 345})
+			img.Right = grid.x(744)
+			u.picture(dc, y.item.Thumb, grid.area(rect{750, 142, 922, 345}))
 		}
 		u.picture(dc, x.item.Thumb, img)
-		label(dc, rect{576, 351, 920, 379}, filepath.Base(x.item.Path), boldFont, ink, 0x8000)
-		label(dc, rect{576, 379, 920, 407}, fmt.Sprintf("%d × %d  ·  %s", x.item.Width, x.item.Height, mib(x.item.Size)), smallFont, muted, 0)
-		studioWrap(dc, rect{576, 407, 920, 447}, x.explain(), teal)
+		label(dc, grid.area(rect{576, 351, 920, 379}), filepath.Base(x.item.Path), boldFont, ink, 0x8000)
+		label(dc, grid.area(rect{576, 379, 920, 407}), fmt.Sprintf("%d × %d  ·  %s", x.item.Width, x.item.Height, mib(x.item.Size)), smallFont, muted, 0)
+		studioWrap(dc, grid.area(rect{576, 407, 920, 447}), x.explain(), teal)
 		desc := filepath.Dir(x.item.Path)
 		if y != nil {
 			desc = "右侧参考 · " + filepath.Base(y.item.Path)
 		}
-		label(dc, rect{576, 443, 920, 470}, desc, smallFont, muted, 0x8000)
+		label(dc, grid.area(rect{576, 443, 920, 470}), desc, smallFont, muted, 0x8000)
 	} else {
-		label(dc, rect{569, 267, 924, 322}, "暂无匹配照片", boldFont, muted, 1)
+		label(dc, grid.area(rect{569, 267, 924, 322}), "暂无匹配照片", boldFont, muted, 1)
 	}
-	label(dc, rect{22, 518, 932, 548}, u.notice, smallFont, muted, 0x8000)
+	label(dc, grid.area(rect{22, 518, 932, 548}), u.notice, smallFont, muted, 0x8000)
 }
 func organizerProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := organizer; u != nil && u.h == h {

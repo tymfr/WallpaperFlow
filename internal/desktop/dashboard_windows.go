@@ -251,16 +251,9 @@ func buildDashboard(button func(uintptr, string, int32, int32, int32, int32) uin
 	setup(idInstall, "安装屏保", 771, 458, 137, 36)
 	setup(idWelcome, "初始向导", 646, 22, 148, 38)
 	for i, item := range settingsButtons {
-		if item.id == idLANShare {
-			setup(settingsButton+uintptr(i), item.label, 464, 22, 170, 38)
-			continue
-		}
-		x, y := int32(212+(i-3)*139), int32(544)
-		if i < 2 {
-			x, y = 558, 334+61*int32(i)
-		}
-		setup(settingsButton+uintptr(i), item.label, x, y, 132, 38)
+		setup(settingsButton+uintptr(i), item.label, 220, 140+int32(i)*50, 184, 45)
 	}
+	setup(idSettingsBack, iqText("‹  常规设置", "‹  General"), 774, 544, 158, 38)
 	setup(idSave, "保存设置", 774, 544, 158, 38)
 	refillFolders(0)
 	rememberSetupBounds()
@@ -278,16 +271,18 @@ func deskShow(h uintptr, on bool) {
 	user.NewProc("ShowWindow").Call(h, flag)
 }
 func showDeskPage(settings bool) {
+	photoUI.hide()
 	if flow.focus {
 		flowFocus(false)
+	}
+	if !settings {
+		closeSettingsPane()
 	}
 	desk.settings = settings
 	if mini.active {
 		return
 	}
-	for _, h := range desk.setup {
-		deskShow(h, settings)
-	}
+	showSettingsControls()
 	for _, h := range desk.overview {
 		deskShow(h, !settings)
 	}
@@ -357,6 +352,9 @@ func layoutMonitors() {
 	layoutPairActions()
 }
 func deskDialog(child uintptr) uintptr {
+	if lanForm.h != 0 && belongs(lanForm.h, child) {
+		return lanForm.h
+	}
 	if endpointUI != nil && belongs(endpointUI.h, child) {
 		return endpointUI.h
 	}
@@ -383,7 +381,13 @@ func deskDialog(child uintptr) uintptr {
 
 func deskCommand(id uintptr) (bool, error) {
 	if id >= settingsButton && id < settingsButton+uintptr(len(settingsButtons)) {
-		return true, command(settingsButtons[id-settingsButton].id)
+		return true, openSettingsPage(settingsButtons[id-settingsButton].id)
+	}
+	if id == idSettingsBack {
+		return true, openSettingsPage(0)
+	}
+	if desk.settings && !mini.active && pane.opening == 0 && settingsMenuID(id) != 0 {
+		return true, openSettingsPage(id)
 	}
 	if handled, err := flowCommand(id); handled {
 		return true, err
@@ -469,6 +473,9 @@ func deskCommand(id uintptr) (bool, error) {
 func drawDeskControl(d drawItem) bool {
 	id := uintptr(d.ID)
 	r, dc := d.Bounds, d.DC
+	if desk.settings && drawSettingsControl(d) {
+		return true
+	}
 	if drawFlowButton(d) {
 		return true
 	}
@@ -527,24 +534,20 @@ func paintDashboard(dc uintptr) {
 	}
 	glassBase(dc)
 	paintRail(dc)
-	if desk.settings {
-		sx, sy := settingsOrigin()
-		saved, _, _ := gdi.NewProc("SaveDC").Call(dc)
-		defer gdi.NewProc("RestoreDC").Call(dc, saved)
-		gdi.NewProc("SetViewportOrgEx").Call(dc, uintptr(sx), uintptr(sy), 0)
-		title := tr("设置中心")
-		label(dc, rect{211, 15, 458, 53}, title, desk.title, ink, 0)
-		description := desktopLabel()
-		if !privateMode() && !vaultLocked() {
-			src := currentSource(flowSlot())
-			description += "   ·   " + src.kind + " · " + src.name
-		}
-		label(dc, rect{213, 60, 908, 86}, description, smallFont, glassText(), 0x8000)
-		paintRotationSettings(dc)
-	} else {
+	if !desk.settings {
 		paintOverview(dc)
 		return
 	}
+	p := centerLayout()
+	box(dc, rect{railWidth(), 0, board.Right, board.Bottom}, white, white, 0)
+	label(dc, rect{p.left, 15, p.right - 170, 53}, tr("设置中心"), desk.title, ink, 0)
+	description := desktopLabel()
+	if !privateMode() && !vaultLocked() {
+		src := currentSource(flowSlot())
+		description += "   ·   " + src.kind + " · " + src.name
+	}
+	label(dc, rect{p.left + 1, 54, p.right - 162, p.top - 8}, description, smallFont, glassText(), 0x8000)
+	paintRotationSettings(dc, p)
 	note := status
 	if note == "" {
 		note = tr("选择屏幕后可以收藏当前壁纸")
@@ -563,25 +566,67 @@ func paintDashboard(dc uintptr) {
 	} else if keysProblem != nil {
 		note = "快捷键未启用，请在设置中心打开「快捷键」。"
 	}
-	box(dc, rect{212, 601, 932, 602}, glassLine(), glassLine(), 0)
-	label(dc, rect{214, 604, 698, 646}, note, smallFont, glassText(), 0x8000)
+	f := p.footer
+	settingRule(dc, f.Left, f.Top, f.Right)
+	label(dc, rect{f.Left + 2, f.Top + 1, f.Right - 234, f.Bottom}, note, smallFont, glassText(), 0x8000)
 	if !privateMode() {
-		label(dc, rect{702, 604, 932, 646}, jobsSummary(), smallFont, flowInk(), 2|0x8000)
+		label(dc, rect{f.Right - 230, f.Top + 1, f.Right, f.Bottom}, jobsSummary(), smallFont, flowInk(), 2|0x8000)
 	}
 }
-func paintRotationSettings(dc uintptr) {
-	box(dc, rect{212, 88, 932, 298}, white, 0xdce6ea, 15)
-	label(dc, rect{236, 105, 368, 141}, tr("图片文件夹"), boldFont, ink, 0)
-	label(dc, rect{372, 105, 650, 141}, tr("含子目录，可拖入多个文件夹"), smallFont, muted, 0)
-	box(dc, rect{236, 153, 908, 282}, white, 0xdce6ea, 6)
-	box(dc, rect{212, 315, 932, 518}, white, 0xdce6ea, 15)
-	label(dc, rect{236, 331, 365, 375}, tr("轮换间隔"), boldFont, ink, 0)
-	box(dc, rect{371, 335, 441, 372}, white, 0xc4d4db, 6)
-	label(dc, rect{457, 331, 566, 375}, tr("分钟"), font, muted, 0)
-	for _, y := range []int32{384, 445} {
-		box(dc, rect{236, y, 908, y + 1}, 0xdce6ea, 0xdce6ea, 0)
+func drawSettingsControl(d drawItem) bool {
+	id, b, dc := uintptr(d.ID), d.Bounds, d.DC
+	if id == idWelcome || id >= settingsButton && id < settingsButton+uintptr(len(settingsButtons)) {
+		sym := "\ue8f2"
+		if id != idWelcome {
+			sym = []string{"\ue895", "\ue7f4", "\ue701", "\ue713", "\ue765", "\ue790", "\ue8b7"}[id-settingsButton]
+		}
+		box(dc, b, settingsSide, settingsSide, 0)
+		active := settingsMenuID(pane.page) == id
+		if active || flowHot(d) || d.State&1 != 0 {
+			box(dc, b, settingsActive, settingsActive, 9)
+		}
+		label(dc, rect{4, 0, 36, b.Bottom}, sym, desk.symbol, settingsText, 1)
+		face := smallFont
+		if b.Right >= 220 {
+			face = font
+		}
+		label(dc, rect{42, 0, b.Right - 16, b.Bottom}, editText(d.Window), face, settingsText, 0x8000)
+		if active {
+			box(dc, rect{0, b.Bottom / 4, 3, b.Bottom * 3 / 4}, teal, teal, 2)
+		}
+	} else if id == idAuto || id == idDifferent || id == idIndependent {
+		box(dc, b, white, white, 0)
+		label(dc, rect{0, 0, b.Right - 70, b.Bottom}, editText(d.Window), font, settingsText, 0)
+		settingSwitch(dc, b.Right-41, b.Bottom/2, id == idAuto && autoStart || id == idDifferent && !current.Mirror || id == idIndependent && !current.SharedDesktops)
+	} else if id == idBrowse || id == idRemove || id == idSave || id == idSettingsBack || id == idPreview || id == idInstall {
+		settingAction(&d, id == idSave, id == idRemove)
+		return true
+	} else {
+		return false
 	}
-	label(dc, rect{236, 452, 472, 501}, tr("屏幕保护"), boldFont, ink, 0)
+	if d.State&0x210 == 0x10 {
+		flowFocusRing(dc, b)
+	}
+	return true
+}
+func paintRotationSettings(dc uintptr, p settingsCenterLayout) {
+	box(dc, rect{p.left, p.top, p.navRight, p.bottom}, settingsSide, settingsSide, 14)
+	label(dc, rect{p.left + 19, p.top + 3, p.navRight - 7, p.navTop(0)}, iqText("桌面与共享", "Desktop"), smallFont, settingsHint, 0)
+	label(dc, rect{p.left + 19, p.navTop(3) - p.navHeader - 4, p.navRight - 7, p.navTop(3)}, iqText("应用设置", "Application"), smallFont, settingsHint, 0)
+	settingRule(dc, p.left+20, p.bottom-p.navStep-7, p.navRight-20)
+	if pane.child != 0 {
+		return
+	}
+	x, right := p.body, p.right
+	settingGroup(dc, x, p.top, right-x, p.folderBottom()-p.top, 1)
+	label(dc, rect{x + 20, p.top + 16, right - 230, p.top + 54}, tr("图片文件夹"), boldFont, settingsText, 0)
+	settingGroup(dc, x, p.rotation, right-x, p.step, 4)
+	label(dc, rect{x + 20, p.rotation + 1, right - 170, p.rotation + p.step - 1}, tr("轮换间隔"), font, settingsText, 0)
+	y := p.intervalY()
+	box(dc, rect{right - 146, y - 17, right - 76, y + 18}, white, settingsLine, 8)
+	label(dc, rect{right - 68, p.rotation, right - 14, p.rotation + p.step}, tr("分钟"), smallFont, settingsHint, 0)
+	settingGroup(dc, x, p.saver, right-x, p.bottom-p.saver, 1)
+	label(dc, rect{x + 20, p.saver + 8, right - 245, p.bottom - 8}, tr("屏幕保护"), font, settingsText, 0)
 }
 func playedToday(t time.Time) int {
 	if desk.stats.Date != t.Format("2006-01-02") {

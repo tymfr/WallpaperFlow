@@ -48,8 +48,7 @@ func homeNoteBounds() rect {
 func refreshHomeTick() {
 	flowCheckHover()
 	if desk.settings {
-		sx, sy := settingsOrigin()
-		homeDamage(rect{sx + 211, sy + 601, sx + 932, sy + 646})
+		homeDamage(centerLayout().footer)
 		return
 	}
 	if !flow.focus {

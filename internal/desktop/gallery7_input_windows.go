@@ -92,7 +92,36 @@ func (v *galleryView) event(msg uint32, w, l uintptr) error {
 			return galleryMenu(gallery.window)
 		}
 		double := gallery.pick == i && now.Sub(lastTileClick) < 450*time.Millisecond
-		gallery.pick = v.sel.choose(gallery.tiles, gallery.pick, i, ctrl, shift)
+		if v.inDesk() && msg == 0x201 && action == 0 && !ctrl && !shift {
+			path := gallery.tiles[i].item.Path
+			// Unchecking a selected tile moves the primary selection to another photo.
+			// Match the second click by path so a double click still opens this one.
+			double = v.lastWorkPath == path && now.Sub(lastTileClick) < 450*time.Millisecond
+			v.lastWorkPath = path
+			if double {
+				if v.sel.paths == nil {
+					v.sel.paths = make(map[string]bool)
+				}
+				v.sel.paths[path] = true
+				v.sel.anchor = i
+				gallery.pick = i
+				galleryDetails(true)
+				v.drag = galleryDrag{}
+				lastTileClick = time.Time{}
+				return galleryViewer(clickScreen(gallery.window, p))
+			}
+			if len(v.sel.paths) == 0 {
+				v.sel = gallerySelection{anchor: i, paths: map[string]bool{gallery.tiles[i].item.Path: true}}
+				gallery.pick = i
+			} else if len(v.sel.paths) == 1 && v.sel.paths[gallery.tiles[i].item.Path] {
+				v.sel = gallerySelection{}
+				gallery.pick = i
+			} else {
+				gallery.pick = v.sel.choose(gallery.tiles, gallery.pick, i, true, false)
+			}
+		} else {
+			gallery.pick = v.sel.choose(gallery.tiles, gallery.pick, i, ctrl, shift)
+		}
 		galleryDetails(true)
 		lastTileClick = time.Time{}
 		if msg == 0x204 {
@@ -195,10 +224,13 @@ func (v *galleryView) key(key uintptr, ctrl, shift bool) error {
 		}
 		if gallery.sidebar {
 			v.details(false)
-		} else if len(v.sel.paths) > 1 {
+		} else if len(v.sel.paths) > 1 || v.inDesk() && len(v.sel.paths) > 0 {
 			v.sel = gallerySelection{}
 			galleryDetails(false)
 		} else {
+			if v.inDesk() {
+				return photoUI.history(false)
+			}
 			user.NewProc("DestroyWindow").Call(gallery.window)
 		}
 		return nil

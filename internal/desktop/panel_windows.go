@@ -423,6 +423,14 @@ func stopWall() {
 }
 
 func command(id uintptr) error {
+	if mainWindow != 0 && !mini.active && !vaultLocked() && !privateMode() && photoUI.opening == 0 && !photoUI.changing {
+		if _, _, ok := workLookup(id); ok && (workVisible() || id == idLibrary || id == idCullHub || id == idFavorites || id == idCurate || id == idFileSync || id == idRetouch) {
+			if !workVisible() {
+				showPanel()
+			}
+			return photoUI.show(id, true)
+		}
+	}
 	if id >= idSmartShelf && id <= idExtensions {
 		return experienceCommand(id)
 	}
@@ -635,6 +643,9 @@ func panelProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		dock.finishMove()
 		checkpoint()
 	case wmSize:
+		if w != 1 && hwnd == mainWindow {
+			defer photoUI.resize()
+		}
 		if w == 1 && dock.tab != 0 {
 			dock.detach()
 		}

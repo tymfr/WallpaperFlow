@@ -72,7 +72,7 @@ func register(name string, proc func(uintptr, uint32, uintptr, uintptr) uintptr,
 	cursor, _, _ := user.NewProc("LoadCursorW").Call(0, 32512)
 	icon := appIcon(32)
 	w := windowClass{Proc: syscall.NewCallback(proc), Instance: instance, Name: n, Cursor: cursor, Icon: icon, Background: background}
-	if name == panelClass || name == studioClass || name == spotClass || name == peopleClass {
+	if name == endpointClass || name == panelClass || name == studioClass || name == spotClass || name == peopleClass {
 		w.Style |= 0x8 // CS_DBLCLKS on both photo surfaces.
 	}
 	ok, _, err := user.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&w)))
@@ -109,7 +109,7 @@ func loop() {
 			return
 		}
 		if mainWindow != 0 {
-			if peopleKeyMessage(msg) || galleryKey95(msg) || fullscreenMessage(msg) || cullingMessage(msg) || quickSearchMessage(msg) {
+			if workKey(msg) || folderBrowserKey(msg) || peopleKeyMessage(msg) || galleryKey95(msg) || fullscreenMessage(msg) || cullingMessage(msg) || quickSearchMessage(msg) {
 				continue
 			}
 			dialog := mainWindow
@@ -127,11 +127,23 @@ func loop() {
 				dialog = opts.window
 			} else if gallery.window != 0 && belongs(gallery.window, msg.Window) {
 				dialog = gallery.window
-			} else if advanced.window != 0 {
+			} else if advanced.window != 0 && (!embeddedSettings(advanced.window) || belongs(advanced.window, msg.Window)) {
 				dialog = advanced.window
+			}
+			tab := pane.child != 0 && msg.ID == 0x100 && msg.WParam == 9 && belongs(mainWindow, msg.Window)
+			if tab {
+				dialog = mainWindow
 			}
 			handled, _, _ := user.NewProc("IsDialogMessageW").Call(dialog, uintptr(unsafe.Pointer(&msg)))
 			if handled != 0 {
+				if workVisible() && msg.ID == 0x100 && msg.WParam == 9 {
+					f, _, _ := user.NewProc("GetFocus").Call()
+					photoUI.reveal(f)
+				}
+				if tab {
+					focus, _, _ := user.NewProc("GetFocus").Call()
+					revealSettingsControl(focus)
+				}
 				continue
 			}
 		}

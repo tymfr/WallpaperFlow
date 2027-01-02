@@ -962,7 +962,7 @@ func studyProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 				}
 				return 0
 			}
-			if u.tab != idPhotoStudio && msg != 0x215 {
+			if !u.widePhoto() && msg != 0x215 {
 				l = uintptr(uint16(int32(int16(l))-u.layout.dx/2)) | uintptr(uint16(int32(int16(l>>16))-u.layout.dy/2))<<16
 			}
 			if u.tab == workBoard {

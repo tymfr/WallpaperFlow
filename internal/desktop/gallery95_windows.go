@@ -78,6 +78,7 @@ func (s *gallerySource95) items() []CatalogItem {
 }
 
 type tab95 struct {
+	workRoute     uintptr // Dedicated folder and selection-result tabs have independent history.
 	page          galleryPosition
 	source        *gallerySource95
 	back, forward []galleryPosition
@@ -369,7 +370,7 @@ func (v *galleryView) updateTabs95() {
 	b.first = max(0, min(b.active-1, len(b.tabs)-b.slots))
 	for i := range visibleTabs95 {
 		h := galleryChild(gTab95 + uintptr(i))
-		visible := i < b.slots && b.first+i < len(b.tabs)
+		visible := !v.inDesk() && i < b.slots && b.first+i < len(b.tabs)
 		if visible {
 			tab := &b.tabs[b.first+i]
 			name := tab.title()
@@ -446,7 +447,7 @@ func openLibrarySection(filter int) error {
 		return nil
 	}
 	for i, t := range v.browser.tabs {
-		if t.source == nil && t.page.filter == filter && t.page.query == "" && t.page.scope == (galleryScope{}) {
+		if t.workRoute == 0 && t.source == nil && t.page.filter == filter && t.page.query == "" && t.page.scope == (galleryScope{}) {
 			if i == v.browser.active {
 				galleryReload(false)
 			} else {

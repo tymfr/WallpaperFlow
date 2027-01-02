@@ -47,7 +47,7 @@ func openRotationDashboard(owner uintptr) error {
 		}
 		rotationRegistered = true
 	}
-	h, e := createCentered(1, rotationClass, tr("轮换管理"), 728, 582, 0x00c80000, owner)
+	h, e := createSettingsForm(1, rotationClass, tr("轮换管理"), sheetW, sheetH, settingsFrame, owner)
 	if e != nil {
 		return e
 	}
@@ -55,25 +55,25 @@ func openRotationDashboard(owner uintptr) error {
 	setWindowIcons(h)
 	themeFrame(h)
 	label := func(t string, x, y, w, height int32) uintptr {
-		a := formControl(h, "STATIC", tr(t), 0x80, x, y, w, height, 0)
+		a := formControl(h, "STATIC", tr(t), 0x80, x+36, y+22, w, height, 0)
 		send(a, 0x30, smallFont, 1)
 		return a
 	}
 	button := func(t string, x, y, w, height int32, id uintptr) uintptr {
-		return formControl(h, "BUTTON", tr(t), 0x1000b, x, y, w, height, id)
+		return formControl(h, "BUTTON", tr(t), 0x1000b, x+36, y+22, w, height, id)
 	}
-	u.source = label("", 22, 15, 330, 29)
+	u.source = label("", 3, 53, 715, 29)
 	button(iqText("我的高分优先", "My top ratings"), 360, 9, 170, 36, 16127)
-	button(tr("显示器设置"), 540, 9, 166, 36, 16126)
+	button(iqText("更多操作  ⌄", "More  ⌄"), 540, 9, 166, 36, 16128)
 	send(u.source, 0x30, boldFont, 1)
 	for i := range u.numbers {
-		u.numbers[i] = button("", 22+int32(i)*173, 53, 165, 48, 16101+uintptr(i))
+		u.numbers[i] = button("", 22+int32(i)*173, 86, 165, 42, 16101+uintptr(i))
 	}
-	u.progress = label("", 24, 113, 682, 57)
+	u.progress = label("", 24, 131, 682, 36)
 	label("轮换策略", 24, 181, 76, 24)
-	u.mode = formCombo(h, 100, 177, 184, rotationModes, 16120)
+	u.mode = formCombo(h, 136, 199, 184, rotationModes, 16120)
 	label("近期避重", 356, 181, 90, 24)
-	u.days = formCombo(h, 446, 177, 255, []string{"关闭", "最近 7 天", "最近 30 天", "最近 90 天"}, 0)
+	u.days = formCombo(h, 482, 199, 255, []string{"关闭", "最近 7 天", "最近 30 天", "最近 90 天"}, 0)
 	cfg := prefs.Rotation
 	if !cfg.Valid() {
 		cfg = rotation.Default()
@@ -84,26 +84,24 @@ func openRotationDashboard(owner uintptr) error {
 	for i, t := range []string{"偏好 %", "探索 %", "新增 %"} {
 		x := int32(i)*201 + 100
 		label(t, x, 231, 80, 24)
-		u.ratio[i] = formControl(h, "EDIT", strconv.Itoa(cfg.Ratio[i]), 0x10802000, x+80, 226, 72, 30, 0)
+		u.ratio[i] = formControl(h, "EDIT", strconv.Itoa(cfg.Ratio[i]), 0x10802000, x+116, 248, 72, 30, 0)
 		send(u.ratio[i], 0xc5, 3, 0)
 	}
 	label(iqText("轮换最低分", "Score floor"), 24, 282, 113, 26)
-	u.minimum = formControl(h, "EDIT", strconv.Itoa(prefs.ScoreGate.Minimum), 0x10802000, 142, 277, 61, 31, 16121)
+	u.minimum = formControl(h, "EDIT", strconv.Itoa(prefs.ScoreGate.Minimum), 0x10802000, 178, 299, 61, 31, 16121)
 	send(u.minimum, 0xc5, 3, 0)
-	u.basis = formCombo(h, 212, 279, 142, scoreBasisNames(), 16124)
+	u.basis = formCombo(h, 248, 301, 142, scoreBasisNames(), 16124)
 	setSelection(u.basis, prefs.ScoreGate.Basis)
-	u.hideUnknown = formControl(h, "BUTTON", iqText("跳过未评分", "Skip unscored"), 0x10003, 364, 277, 145, 31, 16122)
+	u.hideUnknown = settingCheck(h, 16122, iqText("跳过未评分", "Skip unscored"), 396, 299, 145, 31)
 	setTick(u.hideUnknown, prefs.ScoreGate.HideUnknown)
 	button(iqText("AI 评分浏览器", "AI score browser"), 510, 273, 197, 39, 16123)
 	u.reason = label("", 24, 330, 680, 75)
-	for i, t := range []string{"喜欢这种风格", "减少此类推荐", "不再展示", "刷新数据"} {
-		button(t, 22+int32(i)*173, 407, 165, 38, 16105+uintptr(i))
-	}
+	button(iqText("当前壁纸反馈  ⌄", "Wallpaper feedback  ⌄"), 22, 407, 196, 36, 16129)
 	u.note = label(iqText("低于最低分的图片不参与自动轮换。0 分不限，未评分可单独跳过。", "Below the floor is skipped in rotation. Set 0 to disable the floor."), 24, 458, 680, 46)
-	button("重新洗牌", 22, 519, 150, 40, 16109)
-	button(iqText("轮换诊断 ▾", "Diagnostics ▾"), 186, 519, 208, 40, 16125)
+
 	button("关闭", 426, 519, 120, 40, 2)
 	button("应用策略", 557, 519, 150, 40, 1)
+	attachSheet(h, "轮换管理", 1, sheetGroup{190, 50, 3})
 	rotationRatioState()
 	refreshRotation()
 	displayForm(h)
@@ -265,6 +263,17 @@ func rotationAction(id uintptr) error {
 		return nil
 	}
 	switch id {
+	case 16128, 16129:
+		owner := u.h
+		items := []navItem{{16108, "刷新数据"}, {16126, "显示器设置"}, {16125, "轮换诊断"}, {16109, "重新洗牌"}}
+		if id == 16129 {
+			items = []navItem{{16105, "喜欢这种风格"}, {16106, "减少此类推荐"}, {16107, "不再展示"}}
+		}
+		action := settingMenu(owner, settingID(owner, id), items)
+		if action != 0 && owner == u.h {
+			return rotationAction(action)
+		}
+		return nil
 	case 1, 16109:
 		cfg := rotation.Default()
 		cfg.Mode = rotation.Mode(selected(u.mode) + 1)
@@ -355,6 +364,9 @@ func rotationAction(id uintptr) error {
 }
 
 func rotationProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if ok, res := sheetMessage(h, msg, w, l); ok {
+		return res
+	}
 	switch msg {
 	case 0x2b:
 		return drawControl(l)

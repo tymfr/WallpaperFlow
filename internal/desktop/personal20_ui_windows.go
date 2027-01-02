@@ -51,7 +51,6 @@ func pInvalidate20() {
 func personalOpen20(owner uintptr, group string) {
 	if pForm20 != nil {
 		if pForm20.group == group {
-			displayForm(pForm20.h)
 			return
 		}
 		personalClose20()
@@ -68,7 +67,7 @@ func personalOpen20(owner uintptr, group string) {
 		}
 		pRegistered20 = true
 	}
-	h, e := createCentered(0, pClass20, "拾景 · 个人资料同步", 760, 552, 0x02c80000, owner)
+	h, e := lanPanel(pClass20)
 	if e != nil {
 		alert(e.Error())
 		return
@@ -81,30 +80,41 @@ func personalOpen20(owner uintptr, group string) {
 	button := func(id uintptr, txt string, x, y, width int32) uintptr {
 		return formControl(h, "BUTTON", txt, 0x1000b, x, y, width, 34, id)
 	}
-	send(label("同步内容", 22, 16, 136, 28), 0x30, boldFont, 1)
-	label("仅双方勾选的项目会交换  ·  关闭后保留已应用的资料", 158, 18, 579, 27)
 	for i, name := range pNames20 {
-		u.checks[i] = formControl(h, "BUTTON", name, 0x10003, 22+int32(i%4)*178, 50+int32(i/4)*31, 169, 29, pCheckbox20+uintptr(i))
+		u.checks[i] = settingCheck(h, pCheckbox20+uintptr(i), name, 0, 0, 1, 1)
 		setTick(u.checks[i], b.Mask&(1<<i) != 0)
 	}
 	button(pSave20, "保存选择", 602, 104, 133)
-	label("照片按内容匹配。评分与审美绑定当前档案，人物仅交换人工决定。", 22, 148, 711, 26)
-	label("全组排除和回收在设备管理单独确认。显示器设置、目录和轮换时间保留在本机。", 22, 175, 713, 29)
 	u.caption = label("", 22, 215, 402, 28)
 	send(u.caption, 0x30, boldFont, 1)
 	u.toggle = button(pHistory20, "查看历史", 452, 207, 140)
 	button(pReload20, "刷新", 602, 207, 133)
-	u.list = formControl(h, "LISTBOX", "", 0x810101|0x300000, 22, 250, 713, 132, pList20)
-	send(u.list, 0x194, 1600, 0)
+	u.list = formControl(h, "LISTBOX", "", 0x010101|0x200000, 22, 250, 713, 132, pList20)
+
 	u.detail = label("", 22, 391, 714, 50)
 	u.note = label("", 22, 446, 715, 28)
 	u.keep = button(pKeep20, "保留本机", 233, 484, 158)
 	u.resolve = button(pResolve20, "采用对方", 403, 484, 159)
-	button(2, "关闭", 577, 484, 158)
+
 	u.refresh(b)
-	displayForm(h)
 }
 
+func (u *pWindow20) arrange(w, h int32) {
+	for i, ctrl := range u.checks {
+		settingMove(ctrl, 20+int32(i%2)*(w/2), 9+int32(i/2)*43, w/2-40, 34)
+	}
+	move := func(id uintptr, x, y, width int32) { settingMove(settingID(u.h, id), x, y, width, 36) }
+	move(pSave20, w-130, 235, 130)
+	settingMove(u.caption, 0, 238, w-371, 30)
+	move(pHistory20, w-350, 235, 112)
+	move(pReload20, w-227, 235, 86)
+	settingMove(u.list, 0, 284, w, h-405)
+	settingMove(u.detail, 0, h-112, w, 48)
+	settingMove(u.note, 0, h-54, w-270, 50)
+	move(pKeep20, w-264, h-45, 122)
+	move(pResolve20, w-136, h-45, 136)
+	settingInvalidate(u.h)
+}
 func pRefresh20(group string) {
 	if sharing != nil && sharing.disk != nil {
 		if c := sharing.disk.cloud; c != nil && c.group == group {
@@ -157,12 +167,12 @@ func (u *pWindow20) save(b *pBook20) {
 			setText(u.note, "请先在人物相册中启用人物标注，再单独授权同步。")
 			return
 		}
-		if b.Mask&(1<<pPeople20) == 0 && !albumConfirm(u.h, "允许与同组已授权电脑交换匹配照片的人工姓名、纠正、移除和参考选择？不会同步人脸向量。") {
+		if b.Mask&(1<<pPeople20) == 0 && !albumConfirm(lanForm.h, "允许与同组已授权电脑交换匹配照片的人工姓名、纠正、移除和参考选择？不会同步人脸向量。") {
 			return
 		}
 	}
 	if mask&^b.Mask != 0 || mask&(1<<pFeedback20|1<<pRating20) != 0 && b.Profile != pProfile20() {
-		if !albumConfirm(u.h, "同组电脑也勾选时将互相应用所选资料，包括手动文字。发生冲突时保留本机并等待确认。继续吗？") {
+		if !albumConfirm(lanForm.h, "同组电脑也勾选时将互相应用所选资料，包括手动文字。发生冲突时保留本机并等待确认。继续吗？") {
 			return
 		}
 	}
@@ -283,6 +293,8 @@ func (u *pWindow20) refresh(b *pBook20) {
 		}
 	}
 	jobListSet(u.list, lines, 0)
+	deskShow(u.list, len(u.rows) > 0)
+	settingInvalidate(u.h)
 	u.selectRow(b)
 	note := b.notice
 	if note == "" {
@@ -309,11 +321,7 @@ func (u *pWindow20) selectRow(b *pBook20) {
 	}
 	setText(u.detail, show)
 	for h, on := range map[uintptr]bool{u.keep: valid && !u.history, u.resolve: valid} {
-		var v uintptr
-		if on {
-			v = 1
-		}
-		user.NewProc("EnableWindow").Call(h, v)
+		deskShow(h, on)
 	}
 }
 func (b *pBook20) resolve(s *pSnapshot20, r pChange20, keep, history bool) string {
@@ -359,8 +367,21 @@ func pProc20(h uintptr, msg uint32, w, l uintptr) uintptr {
 	switch msg {
 	case 0x135, 0x138:
 		return formBackground(w)
+	case wmPaint:
+		settingPaint(h, func(dc uintptr) {
+			w := lanForm.metrics().w
+			settingGroup(dc, 0, 4, w, 43, 5)
+			if pForm20 != nil && len(pForm20.rows) == 0 {
+				msg := "暂无冲突。两台电脑都开启相同的项目后即可同步。"
+				if pForm20.history {
+					msg = "还没有可恢复的变更。"
+				}
+				settingGroup(dc, 0, 284, w, 80, 1)
+				label(dc, rect{16, 284, w - 16, 364}, msg, smallFont, settingsHint, 1)
+			}
+		})
 	case 0x2b:
-		return drawControl(l)
+		return settingButton(l, pSave20)
 	case wmDestroy:
 		if pForm20 != nil && pForm20.h == h {
 			pForm20 = nil
@@ -374,6 +395,7 @@ func pProc20(h uintptr, msg uint32, w, l uintptr) uintptr {
 		id, event := w&0xffff, w>>16
 		if id == 2 || b == nil {
 			user.NewProc("DestroyWindow").Call(h)
+			lanForm.navigate(lanHub20)
 			return 0
 		}
 		if id == pList20 && event == 1 {
@@ -395,7 +417,7 @@ func pProc20(h uintptr, msg uint32, w, l uintptr) uintptr {
 			i := int(int32(send(u.list, 0x188, 0, 0)))
 			if i >= 0 && i < len(u.rows) {
 				r := u.rows[i]
-				if u.history && !albumConfirm(h, "恢复到这次变更之前的值，并在下次同步时通知同组电脑？") {
+				if u.history && !albumConfirm(lanForm.h, "恢复到这次变更之前的值，并在下次同步时通知同组电脑？") {
 					return 0
 				}
 				if u != pForm20 || pLocal20(u.group) != b {

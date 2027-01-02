@@ -310,7 +310,8 @@ func pickFormProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		switch msg {
 		case wmPaint:
 			reviewPaint(h, func(dc uintptr) {
-				box(dc, rect{0, 0, pickWidth, pickHeight}, bg, bg, 0)
+				grid := editorGrid(u.h)
+				box(dc, grid.area(rect{0, 0, pickWidth, pickHeight}), bg, bg, 0)
 				if privateMode() || vaultLocked() {
 					return
 				}
@@ -319,8 +320,8 @@ func pickFormProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 					title = "AI 甄选审核台"
 					u.paintReview(dc)
 				}
-				label(dc, rect{22, 9, 218, 55}, title, desk.title, ink, 0)
-				label(dc, rect{24, 511, 917, 549}, u.notice, smallFont, teal, 0x8000)
+				label(dc, grid.area(rect{22, 9, 218, 55}), title, desk.title, ink, 0)
+				label(dc, grid.area(rect{24, 511, 917, 549}), u.notice, smallFont, teal, 0x8000)
 			})
 			return 0
 		case 0x2b:

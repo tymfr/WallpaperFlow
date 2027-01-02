@@ -40,9 +40,13 @@ func init() {
 }
 
 type galleryView struct {
+	locations                  map[uintptr]workLocation
 	browser                    browser95
 	browserTips                buttonTips
 	folded                     bool
+	barWidth                   int32
+	barCount                   int
+	lastWorkPath               string
 	batchCount                 int
 	scope                      galleryScope
 	drag                       galleryDrag
@@ -150,12 +154,14 @@ func (v *galleryView) resize() {
 	move(galleryChild(gMode), right-233, 65, 121, 34)
 	move(galleryChild(gZoomOut), right-102, 65, 38, 34)
 	move(galleryChild(gZoomIn), right-54, 65, 38, 34)
-	v.resizeBrowser95(right, move)
+	if !v.inDesk() {
+		v.resizeBrowser95(right, move)
+	}
 	move(galleryChild(gSide85), right-232, v.height-39, 114, 34)
 	move(galleryChild(gBatch85), right-378, v.height-39, 138, 34)
 	move(gallery.progress, 18, v.height-32, right-403, 22)
 	move(v.importButton, (right-156)/2, v.height/2+50, 156, 34)
-	move(v.scroll, right-16, galleryTop, 16, v.height-galleryTop-43)
+	move(v.scroll, right-16, v.gridTop(), 16, v.height-v.gridTop()-43)
 	move(v.back, v.width-104, 14, 88, 34)
 	move(galleryChild(gBasket), v.width-142, 14, 124, 34)
 	x := right + 18
@@ -174,11 +180,14 @@ func (v *galleryView) resize() {
 	pair(gSafe, gLocate, 430)
 	pair(gAI, gAlbums, 503)
 	pair(gQuickPicks, gPhotoStudy, 549)
+	if v.inDesk() {
+		v.layoutWorkBar(right)
+	}
 	anchor, delta := v.grid.anchor()
 	v.layout(anchor, delta)
 }
 func (v *galleryView) layout(anchor int, delta int32) {
-	v.grid.layout(gallery.tiles, v.width-v.sideWidth()-48, v.height-galleryTop-43, anchor, delta)
+	v.grid.layout(gallery.tiles, v.width-v.sideWidth()-48, v.height-v.gridTop()-43, anchor, delta)
 	v.scrollTo(v.grid.offset)
 	deskShow(v.importButton, len(gallery.tiles) == 0)
 }

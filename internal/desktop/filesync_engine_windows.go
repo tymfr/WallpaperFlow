@@ -23,6 +23,8 @@ type syncTask struct {
 	Name, A, B, Extensions  string
 	Both, Recursive, Delete bool
 	Kind, Frequency         int
+	RemoteWorkers           int  `json:",omitempty"`
+	FullCheck               bool `json:",omitempty"`
 	Base                    map[string]string
 }
 type syncFile struct {

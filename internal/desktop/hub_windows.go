@@ -6,8 +6,8 @@ import (
 
 const (
 	hubClass  = "WallpaperFlowHub"
-	hubWidth  = 616
-	hubHeight = 446
+	hubWidth  = sheetW
+	hubHeight = sheetH
 	hubBrowse = 4410 + iota
 	hubApply
 	hubClose
@@ -37,6 +37,9 @@ var hub struct {
 }
 
 func openHub(page uintptr) error {
+	if desk.settings && !mini.active && pane.opening == 0 && settingsMenuID(page) != 0 {
+		return openSettingsPage(page)
+	}
 	if page == idWelcome && mainWindow != 0 {
 		if v, _, _ := user.NewProc("IsWindowVisible").Call(mainWindow); v == 0 {
 			showPanel()
@@ -56,11 +59,13 @@ func openHub(page uintptr) error {
 		hub.registered = true
 	}
 	name := map[uintptr]string{idWelcome: "初始向导", idHelp: "帮助与关于", idAppearance: "外观与语言", idDisplaySettings: "显示器设置", hubSettings: "数据与恢复", hubDaylight: "日出日落与壁纸联动"}[page]
-	w, height := int32(hubWidth), int32(hubHeight)
+	w, height, style := int32(hubWidth), int32(hubHeight), uintptr(settingsFrame)
 	if page == idWelcome {
-		w, height = welcomeW, welcomeH
+		w, height, style = welcomeW, welcomeH, 0x02c80000
+	} else if page == idHelp || page == hubDaylight {
+		w, height, style = 616, 446, 0x02c80000
 	}
-	h, err := centered(hubClass, "拾景  ·  "+tr(name), w, height, 0x02c80000)
+	h, err := createSettingsForm(0, hubClass, "拾景  ·  "+tr(name), w, height, style, 0)
 	if err != nil {
 		return err
 	}
@@ -86,6 +91,10 @@ func setupHub(h, page uintptr) {
 		return
 	}
 	hub.notice = hubLabel("", 26, 344, 566, false)
+	if page == idAppearance || page == idDisplaySettings || page == hubSettings {
+		settingMove(hub.notice, 33, 505, 733, 36)
+		send(hub.notice, 0x30, smallFont, 0)
+	}
 	switch page {
 	case idAppearance:
 		setupThemePanel(h)
@@ -231,6 +240,9 @@ func finishWelcome() error {
 func hubProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if h == hub.window && hub.page == idAppearance && themePanelEvent(h, msg, w, l) {
 		return 1
+	}
+	if ok, res := sheetMessage(h, msg, w, l); ok {
+		return res
 	}
 	if h == hub.window && hub.page == idWelcome {
 		if v, ok := welcomeEvent(h, msg, w, l); ok {

@@ -46,6 +46,8 @@ func safeOverlay(next AutomationPlan) AutomationPlan {
 	return AutomationPlan{Name: next.Name, Safe: true, Paused: true, Dirs: plan.Dirs, Mirror: plan.Mirror, Favorites: plan.Favorites, Brightness: plan.Brightness, Fade: plan.Fade, Minutes: plan.Minutes}
 }
 func closePrivateViews() {
+	photoUI.reset()
+	closeSettingsPane()
 	closeLANShare()
 	closeRotationDashboard()
 	closeQuickSearch()

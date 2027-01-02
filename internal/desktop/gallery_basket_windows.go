@@ -45,6 +45,7 @@ func mergeBasket(b []recycleRecord, incoming []recycleRecord) []recycleRecord {
 	return b
 }
 func notifyBasket() {
+	settingInvalidate(photoUI.controls[workBasket])
 	if gallery.window != 0 {
 		if selected(gallery.filter) == basketFilter {
 			galleryReload(false)

@@ -162,7 +162,7 @@ func showPanel() {
 		describeError(vaultPrompt())
 		return
 	}
-	if advanced.window != 0 {
+	if advanced.window != 0 && !embeddedSettings(advanced.window) {
 		displayForm(advanced.window)
 		return
 	}
@@ -197,7 +197,7 @@ func hidePanel() error {
 }
 
 func trayMenu() {
-	if advanced.window != 0 {
+	if advanced.window != 0 && !embeddedSettings(advanced.window) {
 		displayForm(advanced.window)
 		return
 	}

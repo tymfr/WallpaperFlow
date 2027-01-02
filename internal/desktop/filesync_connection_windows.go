@@ -5,8 +5,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"path"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -73,12 +71,14 @@ type endpointDialog struct {
 	status, test, save, browse uintptr
 	cancel                     context.CancelFunc
 	done                       chan folderResult
+	browser                    *folderBrowser
 }
 type folderResult struct {
-	err    error
-	dirs   []string
-	root   string
-	browse bool
+	err      error
+	browse   bool
+	endpoint syncEndpoint
+	root     string
+	grant    networkPermit
 }
 
 func openSyncPermissions() error {
@@ -109,7 +109,14 @@ func (u *syncWindow) editEndpoint(side int, proto string) error {
 		}
 		endpointRegistered = true
 	}
-	h, err := createCentered(0, endpointClass, proto+" · 远程文件夹", 578, 470, 0x02ca0000, u.h)
+	embedded := photoUI.pages[u.h] != nil && workVisible()
+	var h uintptr
+	var err error
+	if embedded {
+		h, err = createWindow(0x10000, endpointClass, proto+" · 远程文件夹", wsChild|0x02000000, 0, 0, 578, 470, photoUI.view, 0)
+	} else {
+		h, err = createCentered(0, endpointClass, proto+" · 远程文件夹", 578, 470, 0x02ca0000, u.h)
+	}
 	if err != nil {
 		return err
 	}
@@ -167,7 +174,14 @@ func (u *syncWindow) editEndpoint(side int, proto string) error {
 	button(2, "取消", 300)
 	d.save = button(72, "使用此目录", 434)
 	user.NewProc("SetTimer").Call(h, 1, 150, 0)
-	displayForm(h)
+	if embedded {
+		deskShow(u.h, false)
+		photoUI.attach(idFileSync, h, 578, 470, false)
+		photoUI.layout(true)
+		user.NewProc("SetFocus").Call(d.browse)
+	} else {
+		displayForm(h)
+	}
 	return nil
 }
 func (d *endpointDialog) read(test bool) (syncEndpoint, string, error) {
@@ -182,6 +196,9 @@ func (d *endpointDialog) read(test bool) (syncEndpoint, string, error) {
 		}
 	}
 	dir := v(4)
+	if dir == "" && test {
+		dir = "/"
+	}
 	if err := e.validate(dir); err != nil {
 		return e, "", err
 	}
@@ -229,12 +246,7 @@ func (d *endpointDialog) action(id uintptr) error {
 		return nil
 	}
 	if id == 72 {
-		u := d.parent
-		u.draft.Ends[d.side] = e
-		u.frequencyOptions(selected(u.controls[35]))
-		setText(u.controls[24+d.side], root)
-		u.changed()
-		user.NewProc("DestroyWindow").Call(d.h)
+		d.useFolder(e, root)
 		return nil
 	}
 	t := syncTask{}
@@ -243,6 +255,9 @@ func (d *endpointDialog) action(id uintptr) error {
 	if err != nil {
 		return fmt.Errorf("请在「网络权限」选择每次询问或允许 FTP / SFTP 同步")
 	}
+	if id == 73 && e.Pin != "probe" {
+		return d.openBrowser(e, root, grant)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	d.cancel = cancel
 	ch := make(chan folderResult, 1)
@@ -250,21 +265,14 @@ func (d *endpointDialog) action(id uintptr) error {
 	d.enable(0)
 	setText(d.status, "正在测试登录和目录读取…")
 	go func() {
-		result := folderResult{root: root, browse: id == 73}
+		result := folderResult{browse: id == 73, endpoint: e, root: root, grant: grant}
 		ctx, stop, err := syncNetworkContext(ctx, grant)
 		if err == nil {
 			defer stop()
 			var s *syncStore
 			s, err = openStore(ctx, e, root)
 			if err == nil {
-				var entries map[string]syncEntry
-				entries, err = s.list("")
-				for _, entry := range entries {
-					if entry.dir && !entry.blocked && entry.Path != syncArchive {
-						result.dirs = append(result.dirs, entry.Path)
-					}
-				}
-				sort.Strings(result.dirs)
+				_, err = s.list("")
 				s.close()
 			}
 		}
@@ -275,6 +283,11 @@ func (d *endpointDialog) action(id uintptr) error {
 }
 func endpointProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if d := endpointUI; d != nil && h == d.h {
+		if d.browser != nil {
+			if handled, v := d.browser.message(msg, w, l); handled {
+				return v
+			}
+		}
 		switch msg {
 		case 0x2b:
 			return reviewButton(l, w == 72)
@@ -300,11 +313,15 @@ func endpointProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 					setText(d.status, "请向管理员核对指纹，确认后再次测试登录。")
 					if albumConfirm(h, "请与服务器管理员提供的指纹核对：\n\n"+key.pin+"\n\n确认信任此指纹？") {
 						setText(d.fields[5], key.pin)
+						if res.browse {
+							res.endpoint.Pin = key.pin
+							if err := d.openBrowser(res.endpoint, res.root, res.grant); err != nil {
+								setText(d.status, err.Error())
+							}
+						}
 					}
 				case e != nil:
 					setText(d.status, e.Error())
-				case res.browse:
-					d.pickDirectory(res)
 				default:
 					setText(d.status, "连接成功，远程目录可读取。点击「使用此目录」返回。")
 				}
@@ -312,13 +329,19 @@ func endpointProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			}
 			return 0
 		case wmDestroy:
+			if d.browser != nil {
+				d.browser.stop()
+				d.browser = nil
+			}
 			if d.cancel != nil {
 				d.cancel()
 			}
 			endpointUI = nil
 			if d.parent == syncUI {
 				user.NewProc("EnableWindow").Call(d.parent.h, 1)
-				user.NewProc("SetActiveWindow").Call(d.parent.h)
+				if photoUI.pages[d.parent.h] == nil {
+					user.NewProc("SetActiveWindow").Call(d.parent.h)
+				}
 			}
 			return 0
 		}
@@ -326,22 +349,15 @@ func endpointProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 	v, _, _ := user.NewProc("DefWindowProcW").Call(h, uintptr(msg), w, l)
 	return v
 }
-func (d *endpointDialog) pickDirectory(res folderResult) {
-	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
-	defer user.NewProc("DestroyMenu").Call(menu)
-	menuItem(menu, 1, "使用当前目录", 0)
-	if res.root != "/" {
-		menuItem(menu, 2, "↑ 上一级", 0)
+func (d *endpointDialog) useFolder(e syncEndpoint, root string) {
+	u := d.parent
+	if u != syncUI {
+		return
 	}
-	for i, name := range res.dirs {
-		menuItem(menu, uintptr(i+3), strings.ReplaceAll(name, "&", "&&"), 0)
-	}
-	b := windowBounds(d.fields[4])
-	n, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(b.Left), uintptr(b.Bottom), 0, d.h, 0)
-	if n == 2 {
-		setText(d.fields[4], path.Dir(res.root))
-	} else if n >= 3 && n-3 < uintptr(len(res.dirs)) {
-		setText(d.fields[4], path.Join(res.root, res.dirs[n-3]))
-	}
-	setText(d.status, "可继续浏览下一级，或点击「使用此目录」。")
+	u.draft.Ends[d.side] = e
+	u.frequencyOptions(selected(u.controls[35]))
+	setText(u.controls[24+d.side], root)
+	u.changed()
+	user.NewProc("DestroyWindow").Call(d.h)
+
 }

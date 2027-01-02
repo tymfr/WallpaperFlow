@@ -72,7 +72,7 @@ func openOptions() error {
 		}
 		opts.registered = true
 	}
-	h, err := centered(optClass, "拾景 · 偏好设置", 638, 436, 0x02c80000)
+	h, err := createSettingsForm(0, optClass, "拾景 · 偏好设置", sheetW, sheetH, settingsFrame, 0)
 	if err != nil {
 		return err
 	}
@@ -82,26 +82,22 @@ func openOptions() error {
 }
 func setupOptions(h uintptr) {
 	opts.window = h
-	txt := func(s string, x, y, w int32) uintptr { return formControl(h, "STATIC", s, 0x4080, x, y, w, 26, 0) }
-	btn := func(id uintptr, s string, x, y, w int32) { formControl(h, "BUTTON", s, 0x1000b, x, y, w, 36, id) }
-	check := func(s string, x, y int32) uintptr { return formControl(h, "BUTTON", s, 0x10003, x, y, 266, 30, 0) }
-	head := func(s string, y int32) { send(txt(s, 24, y, 582), 0x30, boldFont, 1) }
-	head("图片与轮换", 17)
-	opts.favorites = check("只轮换收藏图片", 24, 49)
-	opts.smart = check("根据收藏和标签智能推荐", 315, 49)
-	opts.adapt = check("优先匹配屏幕比例与分辨率", 24, 84)
-	opts.fade = check("渐变切换", 315, 84)
-	txt("显示方式", 24, 129, 92)
-	opts.fit = formCombo(h, 115, 125, 180, []string{"沿用系统", "智能构图", "填充裁剪", "完整显示", "居中原图", "模糊填充", "AI 主体适配", "横图随系统，竖图适配"}, 0)
-	txt("亮度  1–100", 315, 129, 124)
-	opts.brightness = formControl(h, "EDIT", "100", 0x812081, 449, 125, 72, 28, 0)
-	head("迷你播放器", 176)
-	txt("主题", 24, 216, 50)
-	opts.theme = formCombo(h, 77, 212, 100, []string{"深色", "浅色"}, 0)
-	txt("大小", 213, 216, 50)
-	opts.size = formCombo(h, 271, 212, 99, []string{"100%", "80%", "120%"}, 0)
-	txt("不透明度", 398, 216, 94)
-	opts.opacity = formCombo(h, 497, 212, 112, []string{"100%", "90%", "80%", "70%", "60%", "50%"}, 0)
+	check := func(s string, x, y int32) uintptr { return settingCheck(h, 0, tr(s), x, y, 333, 38) }
+	opts.favorites = check("只轮换收藏图片", 53, 82)
+	opts.smart = check("根据收藏和标签智能推荐", 413, 82)
+	opts.adapt = check("优先匹配屏幕比例与分辨率", 53, 143)
+	opts.fade = check("渐变切换", 413, 143)
+	sheetLabel(h, "显示方式", 53, 210, 104)
+	opts.fit = formCombo(h, 161, 210, 226, []string{"沿用系统", "智能构图", "填充裁剪", "完整显示", "居中原图", "模糊填充", "AI 主体适配", "横图随系统，竖图适配"}, 0)
+	sheetLabel(h, "亮度  1–100", 414, 210, 163)
+	opts.brightness = formControl(h, "EDIT", "100", 0x812081, 642, 210, 102, 28, 0)
+	send(sheetLabel(h, "迷你播放器", 34, 276, 384), 0x30, boldFont, 0)
+	sheetLabel(h, "主题", 53, 335, 63)
+	opts.theme = formCombo(h, 122, 335, 111, []string{"深色", "浅色"}, 0)
+	sheetLabel(h, "大小", 278, 335, 68)
+	opts.size = formCombo(h, 352, 335, 112, []string{"100%", "80%", "120%"}, 0)
+	sheetLabel(h, "不透明度", 501, 335, 119)
+	opts.opacity = formCombo(h, 624, 335, 120, []string{"100%", "90%", "80%", "70%", "60%", "50%"}, 0)
 	label := tr("一键安全壁纸")
 	if safeKeyAvailable {
 		label += "   ·   " + keyDesc(current.Hotkeys.full().Safe)
@@ -109,13 +105,14 @@ func setupOptions(h uintptr) {
 			label += "   ·   " + tr("恢复壁纸") + " " + keyDesc(current.Hotkeys.full().Restore)
 		}
 	}
-	head(label, 264)
-	opts.summary = txt("", 24, 310, 293)
-	btn(optPick, "选择图片", 326, 300, 134)
-	btn(optDefault, "系统默认", 475, 300, 134)
-	btn(hubSettings, "数据与恢复", 24, 373, 160)
-	btn(2, "取消", 379, 373, 100)
-	btn(optSave, "保存设置", 490, 373, 119)
+	send(sheetLabel(h, label, 34, 405, 722), 0x30, boldFont, 0)
+	opts.summary = sheetLabel(h, "", 53, 463, 380)
+	sheetAction(h, optPick, "选择图片", 452, 459, 142)
+	sheetAction(h, optDefault, "系统默认", 605, 459, 139)
+	sheetAction(h, hubSettings, "数据与恢复", 32, 552, 162)
+	sheetAction(h, 2, "取消", 492, 552, 123)
+	sheetAction(h, optSave, "保存设置", 627, 552, 141)
+	attachSheet(h, "偏好设置", optSave, sheetGroup{71, 61, 3}, sheetGroup{315, 68, 1}, sheetGroup{443, 69, 1})
 	loadOptions()
 }
 func optionsCommand(id uintptr) error {
@@ -180,6 +177,9 @@ func optionsCommand(id uintptr) error {
 }
 
 func optionsProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if ok, res := sheetMessage(h, msg, w, l); ok {
+		return res
+	}
 	switch msg {
 	case 0x135, 0x138:
 		return formBackground(w)

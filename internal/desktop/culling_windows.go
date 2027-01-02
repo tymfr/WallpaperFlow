@@ -50,6 +50,8 @@ var cullRegistered bool
 var cullUI *cullStudio
 
 type cullStudio struct {
+	desk                      deskCullLayout
+	stripCache                framePool18
 	dx, dy                    int32
 	anchors                   map[uintptr]point
 	sizing, resizePending     bool

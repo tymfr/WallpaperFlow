@@ -26,11 +26,14 @@ func galleryQuickRect(b rect, index int) rect {
 }
 func (v *galleryView) bounds(i int) rect {
 	b := v.grid.boxes[i]
-	dy := galleryTop - v.grid.offset
+	dy := v.gridTop() - v.grid.offset
 	return rect{b.Left + galleryLeft, b.Top + dy, b.Right + galleryLeft, b.Bottom + dy}
 }
 func (v *galleryView) hit(p point) (int, uintptr) {
-	i := v.grid.hit(point{p.X - galleryLeft, p.Y - galleryTop})
+	i := v.grid.hit(point{p.X - galleryLeft, p.Y - v.gridTop()})
+	if i >= 0 && v.inDesk() && !v.grid.list && p.Y >= v.bounds(i).Bottom-30 {
+		return i, gInfo
+	}
 	if i >= 0 && (i == v.hover || i == gallery.pick) {
 		b := v.bounds(i)
 		if matchBadge(b).contains(p) && len(gallery.tiles[i].group) == 0 {
@@ -47,7 +50,7 @@ func (v *galleryView) hit(p point) (int, uintptr) {
 
 func (v *galleryView) drawTile(dc uintptr, i int, paths *[]string) {
 	b := v.bounds(i)
-	if b.Bottom <= galleryTop || b.Top >= galleryTop+v.grid.height {
+	if b.Bottom <= v.gridTop() || b.Top >= v.gridTop()+v.grid.height {
 		return
 	}
 	t := gallery.tiles[i]
@@ -217,12 +220,14 @@ func bufferedRect(dc uintptr, r rect, draw func(uintptr)) {
 func (v *galleryView) paint95(mem uintptr) {
 	box(mem, rect{0, 0, v.width, v.height}, white, white, 0)
 	right := v.width - v.sideWidth()
-	label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
-	tint := flowMix(themeColor(bg), themeColor(galleryAccent()), 12)
-	box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
+	if !v.inDesk() {
+		label(mem, rect{324, 14, 353, 49}, "\ue721", desk.symbol, muted, 1)
+		tint := flowMix(themeColor(bg), themeColor(galleryAccent()), 12)
+		box(mem, rect{0, 58, right, v.height - 43}, tint, tint, 0)
 
-	if right >= 760 {
-		label(mem, rect{226, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, readable95(muted, tint), 0x8000)
+		if right >= 760 {
+			label(mem, rect{226, 61, right - 455, 103}, fmt.Sprintf(tr("%d 项"), len(gallery.tiles)), font, readable95(muted, tint), 0x8000)
+		}
 	}
 	if len(gallery.tiles) == 0 {
 		y := v.height / 2
@@ -232,7 +237,7 @@ func (v *galleryView) paint95(mem uintptr) {
 	var paths []string
 	if !privateMode() {
 		state, _, _ := gdi.NewProc("SaveDC").Call(mem)
-		gdi.NewProc("IntersectClipRect").Call(mem, 0, galleryTop, uintptr(right), uintptr(galleryTop+v.grid.height))
+		gdi.NewProc("IntersectClipRect").Call(mem, 0, uintptr(v.gridTop()), uintptr(right), uintptr(v.gridTop()+v.grid.height))
 		if len(v.compare) > 0 {
 			v.paintCompare(mem, &paths)
 		} else {

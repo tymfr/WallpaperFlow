@@ -25,7 +25,7 @@ func (d galleryDrag) selectionBox(offset int32) rect {
 }
 
 func (v *galleryView) armDrag(p point, add bool) {
-	if p.X < 8 || p.X >= v.width-v.sideWidth()-16 || p.Y < galleryTop || p.Y >= galleryTop+v.grid.height {
+	if p.X < 8 || p.X >= v.width-v.sideWidth()-16 || p.Y < v.gridTop() || p.Y >= v.gridTop()+v.grid.height {
 		return
 	}
 	p.Y += v.grid.offset
@@ -47,10 +47,10 @@ func (v *galleryView) dragTo(p point) bool {
 		lastTileClick = time.Time{}
 		user.NewProc("SetCapture").Call(gallery.window)
 	}
-	if p.Y < galleryTop {
+	if p.Y < v.gridTop() {
 		v.scrollTo(v.grid.offset - 30)
 	}
-	if p.Y >= galleryTop+v.grid.height {
+	if p.Y >= v.gridTop()+v.grid.height {
 		v.scrollTo(v.grid.offset + 30)
 	}
 	p.Y += v.grid.offset

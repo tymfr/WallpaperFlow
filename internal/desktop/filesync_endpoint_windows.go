@@ -160,7 +160,9 @@ func openStore(ctx context.Context, e syncEndpoint, root string) (*syncStore, er
 			return nil, err
 		}
 		s.ssh = ssh.NewClient(cc, channels, reqs)
-		s.sftp, err = sftp.NewClient(s.ssh)
+		// Only temporary files are written. Publish after every write and
+		// Close have succeeded and the final length has been checked.
+		s.sftp, err = sftp.NewClient(s.ssh, sftp.UseConcurrentWrites(true), sftp.MaxConcurrentRequestsPerFile(8))
 		if err != nil {
 			s.close()
 			return nil, err
@@ -184,21 +186,33 @@ func syncNameOK(name string) bool {
 	return name != "" && name != "." && name != ".." && filepath.IsLocal(name) && !strings.ContainsAny(name, "/\\:\r\n\x00*?\"<>|") && strings.TrimRight(name, ". ") == name
 }
 func (s *syncStore) list(dir string) (map[string]syncEntry, error) {
+	return s.listEntries(dir, false)
+}
+
+// Folder navigation can ignore unrelated files which cannot be mapped to
+// Windows. A real sync still validates every name and detects collisions.
+func (s *syncStore) listEntries(dir string, browsing bool) (map[string]syncEntry, error) {
 	entries := map[string]syncEntry{}
 	add := func(name string, size int64, mod time.Time, folder, blocked bool) error {
 		if name == "." || name == ".." {
+			return nil
+		}
+		if browsing && (!folder || blocked || !remoteFolderName(name)) {
 			return nil
 		}
 		if !syncNameOK(name) {
 			return fmt.Errorf("文件名不能安全映射到 Windows：%q", name)
 		}
 		k := strings.ToLower(name)
+		if browsing {
+			k = name
+		}
 		if _, ok := entries[k]; ok {
 			return fmt.Errorf("文件名仅大小写不同：%s", name)
 		}
 		rel := path.Join(dir, name)
 		entries[k] = syncEntry{syncFile{Path: rel, Size: size, Time: mod, Pending: true}, folder, blocked}
-		if folder && !blocked {
+		if folder && !blocked && !browsing {
 			s.dirs[rel] = true
 		}
 		return nil
@@ -316,6 +330,7 @@ func (s *syncStore) mkdir(dir string) error {
 		return err
 	}
 	if i.dir {
+		s.dirs[dir] = true
 		return nil
 	}
 	if i.exists() {
@@ -330,10 +345,14 @@ func (s *syncStore) mkdir(dir string) error {
 	default:
 		err = os.Mkdir(v, 0755)
 	}
-	if err == nil {
-		s.dirs[dir] = true
+	if err != nil {
+		// Another transfer may have created this parent after our lookup.
+		if now, check := s.lookup(dir); check != nil || !now.dir {
+			return err
+		}
 	}
-	return err
+	s.dirs[dir] = true
+	return nil
 }
 func (s *syncStore) read(rel string) (io.ReadCloser, error) {
 	v := s.full(rel)

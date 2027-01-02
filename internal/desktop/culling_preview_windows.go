@@ -55,6 +55,8 @@ type cullFrame struct {
 }
 
 type cullPreview struct {
+	strip   []cullFrame
+	film    chan []cullFrame
 	frames  []cullFrame
 	pending chan []cullFrame
 	cancel  context.CancelFunc
@@ -94,7 +96,10 @@ func cullFrameFor(ctx context.Context, s culling.Shot, dst renderSize, zoom int,
 		out.note = "系统 RAW"
 	}
 	out.crop = im.size.box()
-	if zoom == 0 {
+	if zoom == 3 {
+		out.crop, _ = renderLayout(im.size, dst, "fill")
+		out.size = dst
+	} else if zoom == 0 {
 		_, fit := renderLayout(im.size, dst, "fit")
 		out.size = renderSize{fit.w, fit.h}
 	} else {
@@ -147,7 +152,13 @@ func cullDetail(px []byte, width int) float64 {
 	return float64(sum) / float64(max(1, n))
 }
 func (u *cullStudio) tile(i int) rect {
+	if u.desk.w > 0 {
+		return u.desk.tile(i, u.cols)
+	}
 	cols := 2
+	if u.cols == 1 {
+		cols = 1
+	}
 	if u.cols == 9 {
 		cols = 3
 	}
@@ -193,6 +204,15 @@ func (u *cullStudio) preview() {
 	ch := make(chan []cullFrame, 1)
 	p.cancel, p.pending = cancel, ch
 	frames := make([]cullFrame, u.cols)
+	var strip []culling.Shot
+	var film chan []cullFrame
+	var filmSize renderSize
+	if u.desk.film > 0 {
+		strip = u.filmShots()
+		film = make(chan []cullFrame, 1)
+		p.film = film
+		filmSize = renderSize{int(u.desk.pitch()) - 12, int(u.desk.film) - 12}
+	}
 	go func() {
 		select {
 		case flowDecoders <- struct{}{}:
@@ -222,6 +242,20 @@ func (u *cullStudio) preview() {
 		}
 		ch <- frames
 		sent = true
+		if film != nil {
+			thumbnails := make([]cullFrame, len(strip))
+			for i, s := range strip {
+				if ctx.Err() != nil {
+					return
+				}
+				f, ok := u.stripCache.get(frameKey18{s.Path, s.Digest, filmSize})
+				if !ok {
+					f = cullFrameFor(ctx, s, filmSize, 0, .5, .5, &u.stripCache)
+				}
+				thumbnails[i] = f
+			}
+			film <- thumbnails
+		}
 		for _, s := range adjacent {
 			if ctx.Err() != nil {
 				return
@@ -233,6 +267,9 @@ func (u *cullStudio) preview() {
 	}()
 }
 func (u *cullStudio) click(p point) {
+	if u.desk.w > 0 && u.filmClick(p) {
+		return
+	}
 	for i := 0; i < u.cols; i++ {
 		b := u.tile(i)
 		idx := u.index(i)

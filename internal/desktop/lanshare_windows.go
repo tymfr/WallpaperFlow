@@ -503,7 +503,10 @@ func lanTick() {
 		j.lastScan = time.Now()
 		rescan()
 	}
-	lanRefresh()
+	if lanForm.h != 0 && !time.Now().Before(lanForm.nextPoll) {
+		lanForm.nextPoll = time.Now().Add(time.Second)
+		lanRefresh()
+	}
 }
 func stopLAN(message string) {
 	personalClose20()

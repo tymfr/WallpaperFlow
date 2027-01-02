@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"photo-rotator/internal/lanshare"
 	"runtime"
-	"slices"
+
 	"strings"
 	"testing"
 	"time"
@@ -86,26 +86,29 @@ func TestLANComputerEditorNative(t *testing.T) {
 	if e := openLANShare(); e != nil {
 		t.Fatal(e)
 	}
-	send(lanForm.buttons[lanDevices], 0xf5, 0, 0)
-	if ld == nil || ld.kind != lanDevices || len(ld.peers) != 2 {
-		t.Fatal("device list")
+	u := &lanForm
+	if len(u.devices) != 3 {
+		t.Fatal("device list", u.devices)
 	}
-	key := ld.editor.key
-	setText(ld.editor.local, "家里台式机")
-	send(ld.h, wmCommand, lnSaveLocal, 0)
-	if !strings.Contains(editText(lanForm.localName), "家里台式机") {
+	key := u.devices[1].key
+	send(u.buttons[lanDevices], 0xf5, 0, 0)
+	setText(u.alias, "家里台式机")
+	send(u.buttons[lanRename], 0xf5, 0, 0)
+	if u.devices[0].title != "家里台式机" {
 		t.Fatal("local name")
 	}
-	setText(ld.editor.alias, "公司电脑")
-	ld.refreshNames()
-	if editText(ld.editor.alias) != "公司电脑" {
+	send(u.buttons[lanRows+1], 0xf5, 0, 0)
+	setText(u.alias, "公司电脑")
+	u.refreshDevices()
+	if editText(u.alias) != "公司电脑" {
 		t.Fatal("refresh lost input")
 	}
-	send(ld.h, wmCommand, lnSaveAlias, 0)
-	if j.names.Load().Aliases[key] != "公司电脑" || !strings.Contains(ld.lastLines[0], "公司电脑") {
+	send(u.buttons[lanRename], 0xf5, 0, 0)
+	if j.names.Load().Aliases[key] != "公司电脑" || u.devices[1].title != "公司电脑" {
 		t.Fatal("alias edit")
 	}
-	send(ld.h, wmCommand, lnHistory, 0)
+	send(u.buttons[lanRows+1], 0xf5, 0, 0)
+	send(u.buttons[lnHistory], 0xf5, 0, 0)
 	if ld == nil || ld.kind != lanRecords || len(ld.rows) != 1 || ld.rows[0].Device != key || !strings.Contains(ld.lastLines[0], "公司电脑") {
 		t.Fatal("alias records")
 	}
@@ -115,12 +118,12 @@ func TestLANComputerEditorNative(t *testing.T) {
 	if len(ld.rows) != 1 || ld.rows[0].Device != key {
 		t.Fatal("remark search")
 	}
-	send(ld.h, wmCommand, lanDevices, 0)
-	if ld == nil || ld.editor == nil || !slices.Contains(ld.peers, key) {
-		t.Fatal("manage from records")
+	send(u.buttons[lanHub20], 0xf5, 0, 0)
+	if u.expanded != key {
+		t.Fatal("lost selection from records")
 	}
-	send(ld.h, wmCommand, lnRemove, 0)
-	if j.names.Load().Aliases[key] != "" || !strings.Contains(ld.lastLines[0], "工作站") {
+	send(u.buttons[lnRemove], 0xf5, 0, 0)
+	if j.names.Load().Aliases[key] != "" || u.devices[1].title != "工作站" {
 		t.Fatal("clear alias")
 	}
 	closePrivateViews()

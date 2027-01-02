@@ -235,18 +235,19 @@ func (u *matchWindow111) action(id uintptr) error {
 	return nil
 }
 func (u *matchWindow111) paint(dc uintptr) {
-	box(dc, rect{0, 0, matchW111, matchH111}, bg, bg, 0)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, matchW111, matchH111}), bg, bg, 0)
 	if !u.active() {
 		return
 	}
-	label(dc, rect{20, 11, 470, 44}, "跨设备照片匹配中心", boldFont, ink, 0)
-	label(dc, rect{20, 41, 481, 69}, "当前审美档案   /   评分、收藏、排除与摄影笔记", smallFont, muted, 0)
-	label(dc, rect{20, 556, 896, 597}, u.notice, smallFont, muted, 0x8800)
+	label(dc, grid.area(rect{20, 11, 470, 44}), "跨设备照片匹配中心", boldFont, ink, 0)
+	label(dc, grid.area(rect{20, 41, 481, 69}), "当前审美档案   /   评分、收藏、排除与摄影笔记", smallFont, muted, 0)
+	label(dc, grid.area(rect{20, 556, 896, 597}), u.notice, smallFont, muted, 0x8800)
 	if u.data != nil && u.group >= 0 && u.pos >= 0 {
-		label(dc, rect{163, 505, 384, 541}, fmt.Sprintf("第 %d / %d 条", u.pos+1, len(u.data.groups[u.group])), smallFont, muted, 2)
+		label(dc, grid.area(rect{163, 505, 384, 541}), fmt.Sprintf("第 %d / %d 条", u.pos+1, len(u.data.groups[u.group])), smallFont, muted, 2)
 	}
 	e, d, p := u.current()
-	card := rect{408, 84, 896, 381}
+	card := grid.area(rect{408, 84, 896, 381})
 	box(dc, card, white, studioLine, 14)
 	if e.key == "" {
 		msg := "当前分类暂无记录"
@@ -268,8 +269,8 @@ func (u *matchWindow111) paint(dc uintptr) {
 	if p == "" {
 		head = "等待关联   ·   " + e.summary()
 	}
-	label(dc, rect{423, 89, 882, 125}, head, font, ink, 0x8800)
-	pic := rect{424, 128, 880, 365}
+	label(dc, grid.area(rect{423, 89, 882, 125}), head, font, ink, 0x8800)
+	pic := grid.area(rect{424, 128, 880, 365})
 	if p != "" {
 		if it, ok := (galleryRef95{p, d}).item(); ok && it.Thumb != "" {
 			u.picture(dc, it.Thumb, pic)
@@ -280,7 +281,7 @@ func (u *matchWindow111) paint(dc uintptr) {
 		if r, ok := personalRating(d); ok {
 			kind = fmt.Sprintf("本机 %d 分   ·   %s", r.Score, filepath.Base(p))
 		}
-		label(dc, rect{408, 388, 896, 429}, kind, font, ink, 0x8800)
+		label(dc, grid.area(rect{408, 388, 896, 429}), kind, font, ink, 0x8800)
 	} else {
 		msg := "将原图复制到已绑定目录，等待索引后刷新。"
 		if !e.original.valid() {
@@ -289,14 +290,15 @@ func (u *matchWindow111) paint(dc uintptr) {
 		label(dc, pic, msg, smallFont, muted, 1)
 	}
 	if e.original.valid() {
-		label(dc, rect{642, 438, 777, 475}, fmt.Sprintf("%d × %d", e.original.Width, e.original.Height), smallFont, muted, 1)
+		label(dc, grid.area(rect{642, 438, 777, 475}), fmt.Sprintf("%d × %d", e.original.Width, e.original.Height), smallFont, muted, 1)
 	}
 }
 func matchProc111(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := matchUI111; u != nil && u.h == h {
 		switch msg {
 		case wmPaint:
-			galleryFrame95(h, matchW111, matchH111, u.paint)
+			grid := editorGrid(h)
+			galleryFrame95(h, grid.x(matchW111), grid.y(matchH111), u.paint)
 			return 0
 		case 0x14:
 			return 1

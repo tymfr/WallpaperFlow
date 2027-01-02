@@ -12,13 +12,16 @@ type syncStats struct {
 	Task, Phase, Path                                          string
 	Found, Done, Same, Skip, Compared, Pairs, Applied, Planned int
 	Current, Size, Bytes                                       int64
+	Workers, Reused                                            int
+	Verified                                                   int64
 	Started                                                    time.Time
 	Preview, Applying                                          bool
 }
 type syncMeter struct {
-	mu    sync.Mutex
-	stats syncStats
-	buf   []byte
+	mu             sync.Mutex
+	stats          syncStats
+	buf            []byte
+	parent, active *syncMeter
 }
 
 func syncMeterFor(ctx context.Context) *syncMeter {
@@ -34,20 +37,44 @@ func (m *syncMeter) buffer() []byte {
 	return m.buf
 }
 func (m *syncMeter) snapshot() syncStats { m.mu.Lock(); defer m.mu.Unlock(); return m.stats }
-func (m *syncMeter) begin(phase, path string, size int64) {
+func (m *syncMeter) root() *syncMeter {
+	if m.parent != nil {
+		return m.parent
+	}
+	return m
+}
+func (m *syncMeter) workers(n int) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.stats.Phase = phase
-	m.stats.Path = path
-	m.stats.Size = size
-	m.stats.Current = 0
+	m.stats.Workers = n
+	m.mu.Unlock()
+}
+func (m *syncMeter) reused() {
+	m.mu.Lock()
+	m.stats.Reused++
+	m.stats.Same++
+	m.mu.Unlock()
+}
+func (m *syncMeter) begin(phase, path string, size int64) {
+	root := m.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.active = m
+	root.stats.Phase = phase
+	root.stats.Path = path
+	root.stats.Size = size
+	root.stats.Current = 0
 }
 func (m *syncMeter) advance(n int, copying bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.stats.Current += int64(n)
+	root := m.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	if root.active == m {
+		root.stats.Current += int64(n)
+	}
 	if copying {
-		m.stats.Bytes += int64(n)
+		root.stats.Bytes += int64(n)
+	} else {
+		root.stats.Verified += int64(n)
 	}
 }
 func (m *syncMeter) discovered()     { m.mu.Lock(); m.stats.Found++; m.mu.Unlock() }
@@ -61,6 +88,7 @@ func (m *syncMeter) applying(n int) {
 	m.stats.Planned = n
 }
 func (m *syncMeter) completed(skip bool) {
+	m = m.root()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if skip {

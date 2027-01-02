@@ -260,6 +260,7 @@ func duplicateAction(id uintptr) error {
 }
 
 func paintDuplicates(h uintptr) {
+	grid := editorGrid(h)
 	var ps paintStruct
 	dc, _, _ := user.NewProc("BeginPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
 	defer user.NewProc("EndPaint").Call(h, uintptr(unsafe.Pointer(&ps)))
@@ -269,7 +270,7 @@ func paintDuplicates(h uintptr) {
 		defer gdip.NewProc("GdipDeleteGraphics").Call(canvas)
 	}
 	render := func(x int32, title string, p *CatalogItem) {
-		r := rect{x, 94, x + 394, 294}
+		r := grid.area(rect{x, 94, x + 394, 294})
 		box(dc, r, bg, bg, 8)
 		if p != nil {
 			title = tr(title) + fmt.Sprintf(tr("  ·  %d 分    %d × %d"), p.Quality, p.Width, p.Height)
@@ -279,7 +280,7 @@ func paintDuplicates(h uintptr) {
 		} else {
 			title = ""
 		}
-		label(dc, rect{x, 296, x + 394, 334}, title, boldFont, ink, 1)
+		label(dc, grid.area(rect{x, 296, x + 394, 334}), title, boldFont, ink, 1)
 	}
 	keep, pick := duplicateItems()
 	render(20, "保留", keep)

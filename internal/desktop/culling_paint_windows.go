@@ -29,7 +29,11 @@ func (u *cullStudio) paint() {
 	defer gdi.NewProc("SelectObject").Call(mem, old)
 	box(mem, rect{0, 0, width, height}, bg, bg, 0)
 	if !privateMode() && vaultGalleryAllowed() {
-		u.compose(mem)
+		if u.desk.w > 0 {
+			u.composeDesk(mem)
+		} else {
+			u.compose(mem)
+		}
 	}
 	gdi.NewProc("BitBlt").Call(dc, 0, 0, uintptr(width), uintptr(height), mem, 0, 0, 0xcc0020)
 }

@@ -37,26 +37,27 @@ func setupDisplayHub() {
 		displayDrafts = append(displayDrafts, displayDraft{m.id, r.Directory, strconv.Itoa(r.Minutes), r})
 		names = append(names, fmt.Sprintf(tr("显示器 %d"), i+1)+fmt.Sprintf("     %d × %d", m.bounds.Right-m.bounds.Left, m.bounds.Bottom-m.bounds.Top))
 	}
-	hubLabel("显示器设置", 26, 19, 540, true)
-	hubLabel("显示器", 26, 65, 172, false)
-	hub.device = formCombo(hub.window, 210, 62, 378, names, hubDisplays)
+	h := hub.window
+	hubLabel("显示器", 53, 93, 191, false)
+	hub.device = formCombo(h, 312, 93, 432, names, hubDisplays)
 	setSelection(hub.device, max(0, min(desk.selected, len(names)-1)))
-	hubLabel("专属目录，留空时使用共享图库", 26, 111, 520, false)
-	hub.folder = formControl(hub.window, "EDIT", "", 0x810080, 26, 147, 448, 30, 0)
-	hubBtn(hubBrowse, "浏览…", 486, 144, 104)
-	hubLabel("独立间隔（分钟）", 26, 204, 180, false)
-	hub.minutes = formControl(hub.window, "EDIT", "", 0x812081, 210, 198, 88, 30, 0)
-	hubLabel("0 表示跟随统一轮换", 312, 204, 270, false)
-	hubLabel("全局选图模式", 26, 258, 176, false)
-	hub.mode = formCombo(hub.window, 210, 254, 378, []string{tr("独立选图"), tr("横竖屏匹配"), tr("主题联动"), tr("色彩联动"), tr("全景跨屏")}, 0)
+	hubLabel("专属目录，留空时使用共享图库", 53, 163, 666, false)
+	hub.folder = formControl(h, "EDIT", "", 0x810080, 53, 197, 550, 30, 0)
+	hubBtn(hubBrowse, "浏览…", 617, 194, 127)
+	hubLabel("独立间隔（分钟）", 53, 268, 218, false)
+	hubLabel("0 表示跟随统一轮换", 305, 268, 306, false)
+	hub.minutes = formControl(h, "EDIT", "", 0x812081, 634, 268, 110, 30, 0)
+	hubLabel("全局选图模式", 53, 346, 240, false)
+	hub.mode = formCombo(h, 312, 346, 432, []string{"独立选图", "横竖屏匹配", "主题联动", "色彩联动", "全景跨屏"}, 0)
 	setSelection(hub.mode, displayPolicy.Mode)
-	hubLabel("切换显示器保留修改，保存时一起生效。场景目录和镜像优先。", 26, 302, 560, false)
+	hubLabel("切换显示器保留修改，保存时一起生效。场景目录和镜像优先。", 33, 420, 731, false)
 	loadDisplayHub()
 	for i, item := range displayLinks {
-		hubBtn(item.id, item.label, 26+int32(i)*134, 387, 126)
+		hubBtn(item.id, item.label, 32+int32(i)*155, 551, 142)
 	}
-	hubBtn(hubClose, "取消", 301, 387, 124)
-	hubBtn(hubApply, "保存设置", 437, 387, 153)
+	hubBtn(hubClose, "取消", 499, 551, 122)
+	hubBtn(hubApply, "保存设置", 632, 551, 136)
+	attachSheet(h, "显示器设置", hubApply, sheetGroup{68, 78, 1}, sheetGroup{153, 83, 3})
 }
 func captureDisplayDraft() {
 	if editingScreen >= 0 && editingScreen < len(displayDrafts) {

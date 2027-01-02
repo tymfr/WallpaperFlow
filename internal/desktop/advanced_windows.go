@@ -60,10 +60,10 @@ func keyCombo(items []option, x, y, w int32) uintptr {
 }
 
 func keyChoice(title string, y int32) keyRow {
-	advControl("STATIC", title, 0, 26, y+3, 78, 26, 0)
-	mods := keyCombo(modifiers, 110, y, 218)
-	advControl("STATIC", "+", 0, 339, y+2, 18, 26, 0)
-	primary := keyCombo(primaryKeys, 365, y, 139)
+	sheetLabel(advanced.window, title, 54, y, 210)
+	mods := keyCombo(modifiers, 287, y, 264)
+	sheetLabel(advanced.window, "+", 570, y, 26)
+	primary := keyCombo(primaryKeys, 606, y, 136)
 	return keyRow{mods, primary}
 }
 
@@ -145,12 +145,14 @@ func openAdvanced() error {
 		}
 		advanced.registered = true
 	}
-	wnd, err := createCentered(1, advancedClass, "拾景 · 快捷键", 530, 542, 0x00c80000, mainWindow)
+	wnd, err := createSettingsForm(1, advancedClass, "拾景 · 快捷键", sheetW, sheetH, settingsFrame, mainWindow)
 	if err != nil {
 		return err
 	}
 	initAdvancedControls(wnd)
-	user.NewProc("EnableWindow").Call(mainWindow, 0)
+	if !embeddedSettings(wnd) {
+		user.NewProc("EnableWindow").Call(mainWindow, 0)
+	}
 	displayForm(wnd)
 	user.NewProc("SetFocus").Call(advanced.next.mod)
 	return nil
@@ -158,18 +160,18 @@ func openAdvanced() error {
 
 func initAdvancedControls(wnd uintptr) {
 	advanced.window = wnd
-	advanced.enable = advControl("BUTTON", "启用全局快捷键", 0x10003, 24, 16, 240, 30, advEnable)
-	send(advanced.enable, 0x30, boldFont, 1)
-	advanced.next = keyChoice("下一张", 65)
-	advanced.prev = keyChoice("上一张", 107)
+	advanced.enable = settingCheck(wnd, advEnable, tr("启用全局快捷键"), 504, 16, 264, 36)
+	advanced.next = keyChoice(tr("下一张"), 81)
+	advanced.prev = keyChoice(tr("上一张"), 133)
 	for i, title := range keyTitles()[2:] {
-		advanced.extra[i] = keyChoice(title, 149+int32(i)*42)
+		advanced.extra[i] = keyChoice(title, 185+int32(i)*52)
 	}
-	advanced.note = advControl("STATIC", "", 0, 26, 405, 478, 63, 0)
+	advanced.note = advControl("STATIC", "", 0, 35, 496, 730, 48, 0)
 	send(advanced.note, 0x30, smallFont, 1)
-	advControl("BUTTON", "恢复默认", 0x1000b, 24, 470, 118, 38, advDefault)
-	advControl("BUTTON", "取消", 0x1000b, 288, 470, 100, 38, 2)
-	advControl("BUTTON", "保存", 0x1000b, 400, 470, 104, 38, 1)
+	sheetAction(wnd, advDefault, "恢复默认", 32, 553, 138)
+	sheetAction(wnd, 2, "取消", 524, 553, 110)
+	sheetAction(wnd, 1, "保存", 645, 553, 123)
+	attachSheet(wnd, "快捷键", 1, sheetGroup{69, 52, 8})
 	loadKeyChoices(current.Hotkeys)
 	if keysProblem != nil {
 		setText(advanced.note, keysProblem.Error())
@@ -177,6 +179,9 @@ func initAdvancedControls(wnd uintptr) {
 }
 
 func advancedProc(h uintptr, msg uint32, w, l uintptr) uintptr {
+	if ok, res := sheetMessage(h, msg, w, l); ok {
+		return res
+	}
 	switch msg {
 	case 0x2b:
 		return drawControl(l)
@@ -214,9 +219,14 @@ func advancedProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			send(h, wmClose, 0, 0)
 		}
 	case wmClose:
-		user.NewProc("EnableWindow").Call(mainWindow, 1)
+		embedded := embeddedSettings(h)
+		if !embedded {
+			user.NewProc("EnableWindow").Call(mainWindow, 1)
+		}
 		user.NewProc("DestroyWindow").Call(h)
-		user.NewProc("SetForegroundWindow").Call(mainWindow)
+		if !embedded {
+			user.NewProc("SetForegroundWindow").Call(mainWindow)
+		}
 	case wmDestroy:
 		advanced.window = 0
 		advanced.note = 0

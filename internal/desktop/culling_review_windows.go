@@ -3,6 +3,7 @@ package desktop
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"unsafe"
 
@@ -44,7 +45,8 @@ func (u *cullStudio) filtered() {
 	u.first = max(0, min(u.first, u.pos, len(u.order)-u.cols))
 	u.preview()
 }
-func (u *cullStudio) scan(root string) {
+func (u *cullStudio) scan(root string) { u.scanPaths(root, nil) }
+func (u *cullStudio) scanPaths(root string, paths []string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan cullSet, 1)
 	u.stop, u.scanning = cancel, ch
@@ -60,8 +62,16 @@ func (u *cullStudio) scan(root string) {
 	setSelection(u.controls[cuFilter], 0)
 	u.filtered()
 	u.notice = "正在扫描…"
+	if u.desk.w > 0 {
+		u.syncScanControls()
+		setSelection(u.controls[cuDeskLayout], slices.Index(deskColumns, u.cols))
+	}
 	first := make(chan cullSet, 1)
 	u.first15 = first
+	if len(paths) > 0 {
+		go func() { ch <- scanWorkSelection(ctx, paths, &u.count) }()
+		return
+	}
 	go func() { ch <- cullScan(ctx, root, weights, &u.count, first) }()
 }
 func (u *cullStudio) regroup() {
@@ -83,6 +93,10 @@ func (u *cullStudio) tick() {
 		u.refresh()
 	}
 	select {
+	case strip := <-u.view.film:
+		u.view.strip = strip
+		u.view.film = nil
+		u.refresh()
 	case images := <-u.view.pending:
 		u.view.frames = images
 		u.view.pending = nil
@@ -132,13 +146,16 @@ func (u *cullStudio) tick() {
 		u.notice = "按已授权的人物相册分组，多人图优先最大脸，未识别的照片单独成组。"
 	default:
 		if u.scanning != nil {
-			u.notice = fmt.Sprintf("正在扫描 %d 张 · 可切换到其他窗口继续使用，关闭选片将停止扫描", u.count.Load())
+			u.notice = fmt.Sprintf("正在扫描 %d 张 · 可切换页面继续使用，关闭选片将停止扫描", u.count.Load())
 			u.refresh()
 		}
 		return
 	}
 	u.stop()
 	u.stop = nil
+	if u.desk.w > 0 {
+		u.syncScanControls()
+	}
 	u.refresh()
 }
 func (u *cullStudio) navigate(dir int, group bool) {
@@ -172,6 +189,9 @@ func (u *cullStudio) action(id uintptr) {
 		return
 	}
 	defer u.refresh()
+	if u.desk.w > 0 {
+		defer u.syncScanControls()
+	}
 	if u.stop != nil {
 		if id == cuPurpose || id == cuBatch {
 			setSelection(u.controls[cuPurpose], u.purpose)
@@ -190,6 +210,9 @@ func (u *cullStudio) action(id uintptr) {
 	switch id {
 	case cuAdvanced:
 		u.showWeights13(!u.advanced)
+		if u.desk.w > 0 {
+			u.deskLayout(u.desk.w, u.desk.h)
+		}
 	case cuImport15:
 		u.importStars15()
 	case cuXMP:
@@ -262,7 +285,12 @@ func (u *cullStudio) action(id uintptr) {
 		u.filtered()
 		u.notice = "已按相对权重重排，缺少依据的项目不参与计算。"
 	case cuColumns:
-		u.cols = map[int]int{4: 2, 2: 9, 9: 4}[u.cols]
+		if u.desk.w > 0 {
+			setSelection(u.controls[cuDeskLayout], (slices.Index(deskColumns, u.cols)+1)%4)
+			u.deskAction(cuDeskLayout)
+			return
+		}
+		u.cols = map[int]int{1: 2, 4: 2, 2: 9, 9: 4}[u.cols]
 		u.first = max(0, min(u.pos, len(u.order)-u.cols))
 		if u.cols == 2 {
 			setText(u.controls[id], "九图对比")
@@ -338,7 +366,7 @@ func cullingMessage(m message) bool {
 			return false
 		}
 	}
-	if (m.Window == u.controls[cuFilter] || m.Window == u.controls[cuPurpose] || m.Window == u.controls[cuBatch]) && send(m.Window, 0x157, 0, 0) != 0 {
+	if (m.Window == u.controls[cuFilter] || m.Window == u.controls[cuPurpose] || m.Window == u.controls[cuBatch] || m.Window == u.controls[cuDeskLayout]) && send(m.Window, 0x157, 0, 0) != 0 {
 		return false
 	}
 	if keyPressed(17) {
@@ -370,6 +398,10 @@ func cullingMessage(m message) bool {
 }
 
 func (u *cullStudio) resize(w, h int32) {
+	if photoUI.pages[u.h] != nil && w > 0 && h > 0 {
+		u.deskLayout(w, h)
+		return
+	}
 	dx, dy := max(0, w-cullW), max(0, h-cullH)
 	if u.dx == dx && u.dy == dy {
 		return
@@ -427,6 +459,10 @@ func cullProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 			return 0
 		case wmCommand:
 			id, code := w&0xffff, w>>16
+			if u.desk.w > 0 && (id == cuDeskLayout && code == 1 || (id == cuDeskFill || id == cuDeskMore) && code == 0) {
+				u.deskAction(id)
+				return 0
+			}
 			if code == 0 && id < cuWeight || code == 1 && (id == cuFilter || id == cuPurpose || id == cuBatch) {
 				u.action(id)
 			}
@@ -447,7 +483,12 @@ func cullProc(h uintptr, msg uint32, w, l uintptr) uintptr {
 		case 0x2b:
 			d := *(**drawItem)(unsafe.Pointer(&l))
 			if d != nil && d.Type == 4 {
-				drawReviewButton(*d, w == cuOpen || w == cuFit+uintptr(u.zoom))
+				if u.desk.w > 0 {
+					active := w == cuDeskFill && u.zoom == 3 || u.zoom < 3 && w == cuFit+uintptr(u.zoom) || w == cuAdvanced && u.advanced
+					settingAction(d, active, w != cuKeep && w != cuReject && w != cuMaybe)
+				} else {
+					drawReviewButton(*d, w == cuOpen || w == cuFit+uintptr(u.zoom))
+				}
 				return 1
 			}
 		}

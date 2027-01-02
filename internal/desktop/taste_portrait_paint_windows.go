@@ -18,10 +18,15 @@ func portraitLabel(axis int, name string) string {
 	return strings.Join(parts, " · ")
 }
 func (u *tastePortraitUI) paint(dc uintptr) {
-	box(dc, rect{0, 0, portraitW, portraitH}, bg, bg, 0)
-	text := func(x, y, x2 int32, t string, c uintptr) { label(dc, rect{x, y, x2, y + 24}, t, smallFont, c, 0x8000) }
-	title := func(x, y, x2 int32, t string) { label(dc, rect{x, y, x2, y + 29}, tr(t), boldFont, ink, 0x8000) }
-	label(dc, rect{25, 11, 165, 49}, tr("个人审美"), headingFont, ink, 0)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, portraitW, portraitH}), bg, bg, 0)
+	text := func(x, y, x2 int32, t string, c uintptr) {
+		label(dc, grid.area(rect{x, y, x2, y + 24}), t, smallFont, c, 0x8000)
+	}
+	title := func(x, y, x2 int32, t string) {
+		label(dc, grid.area(rect{x, y, x2, y + 29}), tr(t), boldFont, ink, 0x8000)
+	}
+	label(dc, grid.area(rect{25, 11, 165, 49}), tr("个人审美"), headingFont, ink, 0)
 	text(26, 52, 498, fmt.Sprintf(tr("喜欢 %d   ·   已分析 %d / 可分析 %d   ·   按内容去重"), u.report.Liked, u.report.Count, u.report.Eligible), muted)
 	p := u.status
 	status := tr("仅本机分析，可关闭窗口继续")
@@ -35,11 +40,11 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 	}
 	text(502, 56, 913, status, muted)
 	if p.Total > 0 {
-		studioBar(dc, rect{503, 84, 914, 88}, p.Done, p.Total, studioLine, teal)
+		studioBar(dc, grid.area(rect{503, 84, 914, 88}), p.Done, p.Total, studioLine, teal)
 	}
-	box(dc, rect{19, 98, 626, 489}, white, studioLine, 18)
-	box(dc, rect{640, 98, 915, 302}, white, studioLine, 18)
-	box(dc, rect{640, 313, 915, 489}, white, studioLine, 18)
+	box(dc, grid.area(rect{19, 98, 626, 489}), white, studioLine, 18)
+	box(dc, grid.area(rect{640, 98, 915, 302}), white, studioLine, 18)
+	box(dc, grid.area(rect{640, 313, 915, 489}), white, studioLine, 18)
 	text(222, 120, 346, tr("喜欢占比"), teal)
 	text(350, 120, 481, tr("图库占比"), muted)
 	text(490, 120, 609, tr("90 天变化"), muted)
@@ -47,8 +52,8 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 	page := u.index / portraitPage
 	rows := a.Entries
 	if len(rows) == 0 {
-		label(dc, rect{36, 217, 608, 262}, tr("暂无可用记录"), boldFont, ink, 1)
-		label(dc, rect{36, 267, 608, 308}, tr("先分析全库。缺失的参数或标签不计入该项。"), smallFont, muted, 1)
+		label(dc, grid.area(rect{36, 217, 608, 262}), tr("暂无可用记录"), boldFont, ink, 1)
+		label(dc, grid.area(rect{36, 267, 608, 308}), tr("先分析全库。缺失的参数或标签不计入该项。"), smallFont, muted, 1)
 	}
 	for j := range portraitPage {
 		i := page*portraitPage + j
@@ -58,7 +63,7 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 		y := int32(166 + 44*j)
 		e := rows[i]
 		if u.index == i {
-			box(dc, rect{29, y, 614, y + 42}, pale, pale, 10)
+			box(dc, grid.area(rect{29, y, 614, y + 42}), pale, pale, 10)
 		}
 		text(38, y+9, 212, portraitLabel(u.axis, e.Name), ink)
 		for k, pair := range [][2]int{{e.N.Likes, e.Total.Likes}, {e.N.All, e.Total.All}} {
@@ -72,7 +77,7 @@ func (u *tastePortraitUI) paint(dc uintptr) {
 				share = fmt.Sprintf(tr("%.0f%%  ·  %d 张"), 100*studyRatio(pair[0], pair[1]), pair[0])
 			}
 			text(x, y+4, x+119, share, fg)
-			studioBar(dc, rect{x, y + 31, x + 110, y + 35}, pair[0], pair[1], studioLine, fg)
+			studioBar(dc, grid.area(rect{x, y + 31, x + 110, y + 35}), pair[0], pair[1], studioLine, fg)
 		}
 		trend := "—"
 		if d, ok := e.Trend(); ok {

@@ -36,7 +36,7 @@ func (v *cloudHub20) command(id, event uintptr) {
 		if v.tab == chDevices {
 			if card.key == "local" {
 				if err := openLANShare(); err == nil {
-					_ = openLANDetails(lanManage)
+					lanForm.navigate(lanManage)
 				}
 				return
 			}
@@ -71,16 +71,12 @@ func (v *cloudHub20) command(id, event uintptr) {
 	var err error
 	switch id {
 	case 2:
-		closeHub20()
+		lanForm.navigate(lanHub20)
 		return
 	case chSetup:
-		err = openLANShare()
+		lanForm.navigate(lanConnection)
 	case chProfile:
-		if c == nil {
-			v.status("请在「加入与目录」先启动共享，再选择要同步的资料。")
-			return
-		}
-		personalOpen20(v.h, c.group)
+		lanForm.navigate(chProfile)
 	case chDevices, chTransfers, chReview:
 		v.peer, v.word = "", ""
 		setSelection(v.controls[chDirection], 0)
@@ -110,11 +106,7 @@ func (v *cloudHub20) command(id, event uintptr) {
 			v.status("已安排核对，进行中的传输会继续。")
 		}
 	case chSettings:
-		if c == nil {
-			err = openLANShare()
-		} else {
-			err = v.settings(c)
-		}
+		lanForm.navigate(lanConnection)
 	case chSelect:
 		all := len(v.cards()) > 0
 		for _, r := range v.cards() {
@@ -186,50 +178,33 @@ func (v *cloudHub20) full(card cloudCard20) {
 		v.status(e.Error())
 	}
 }
-func (v *cloudHub20) popup(btn uintptr, labels []string, checks []bool) int {
-	menu, _, _ := user.NewProc("CreatePopupMenu").Call()
-	if menu == 0 {
-		return 0
-	}
-	defer user.NewProc("DestroyMenu").Call(menu)
+func (v *cloudHub20) popupAt(btn uintptr, labels []string) int {
+	items := make([]navItem, len(labels))
 	for i, s := range labels {
-		flags := uintptr(0)
-		if i < len(checks) && checks[i] {
-			flags = 8
-		}
-		menuItem(menu, uintptr(i+1), s, flags)
+		items[i] = navItem{uintptr(i + 1), s}
 	}
-	r := windowBounds(v.controls[btn])
-	id, _, _ := user.NewProc("TrackPopupMenu").Call(menu, 0x102, uintptr(r.Left), uintptr(r.Bottom), 0, v.h, 0)
+	id := settingMenu(lanForm.h, btn, items)
 	if hub20 != v || privateMode() || vaultLocked() {
 		return 0
 	}
 	return int(id)
 }
-func (v *cloudHub20) settings(c *cloudState20) error {
+func applyLANOption(h uintptr, c *cloudState20, id int) error {
 	x := c.cfg
-	id := v.popup(chSettings, []string{"仅允许已批准的设备", "收发全组排除与回收请求", "电池、会议或全屏时自动降载", "不限速", "收发合计上限 1 MiB/s", "收发合计上限 5 MiB/s", "收发合计上限 20 MiB/s", "管理共享目录", "电脑与备注", "启动与共享码", "收发列表与搜索"}, []bool{x.Strict, x.Review, !x.ManualSpeed, x.Speed == 0, x.Speed == 1, x.Speed == 5, x.Speed == 20})
-	if c != cloudCurrent20() || id == 0 {
-		return nil
-	}
 	switch id {
 	case 1:
-		if !albumConfirm(v.h, "切换设备批准模式？开启时仅允许列表中已手动批准的电脑，其他电脑暂停传输。关闭后同码电脑可加入。只与可信设备共用共享码。") {
+		if !albumConfirm(lanForm.h, "切换设备批准模式？开启时仅允许列表中已手动批准的电脑，其他电脑暂停传输。关闭后同码电脑可加入。只与可信设备共用共享码。") {
 			return nil
 		}
 	case 2:
-		if !x.Review && !albumConfirm(v.h, "向同组已启用此选项的设备发送排除或回收请求，并接收对方的请求？只按图片内容匹配，各台仍须确认。永久删除不会同步。") {
+		if !x.Review && !albumConfirm(lanForm.h, "向同组已启用此选项的设备发送排除或回收请求，并接收对方的请求？只按图片内容匹配，各台仍须确认。永久删除不会同步。") {
 			return nil
 		}
-	case 8, 9, 11:
-		if e := openLANShare(); e != nil {
-			return e
-		}
-		return openLANDetails(map[int]uintptr{8: lanManage, 9: lanDevices, 11: lanRecords}[id])
-	case 10:
-		return openLANShare()
+	case 3, 4, 5, 6, 7:
+	default:
+		return errOffline
 	}
-	if c != cloudCurrent20() || v != hub20 || privateMode() || vaultLocked() {
+	if c != cloudCurrent20() || h != lanForm.h || privateMode() || vaultLocked() {
 		return nil
 	}
 	prev := c.cfg
@@ -254,19 +229,12 @@ func (v *cloudHub20) settings(c *cloudState20) error {
 	sharing.disk.setLANSpeed(c.cfg.Speed, !c.cfg.ManualSpeed)
 	c.invalidate()
 	signalCloud20()
-	v.refresh(true)
-	v.status("已保存本组设置。关闭请求不恢复已处理的照片。")
+	lanForm.warning = "已保存本组设置。"
 	return nil
 }
 func (v *cloudHub20) deviceAction(c *cloudState20, action int) error {
 	if c == nil {
 		return openLANShare()
-	}
-	if action == 6 {
-		if e := openLANShare(); e != nil {
-			return e
-		}
-		return openLANDetails(lanDevices)
 	}
 	if action == 8 {
 		path, err := selectedPreviewPath(desk.selected)
@@ -277,7 +245,7 @@ func (v *cloudHub20) deviceAction(c *cloudState20, action int) error {
 		if !ok || path == "" {
 			return errors.New("当前照片尚未完成索引，请稍后重试")
 		}
-		id := v.popup(chApply, []string{"本机排除", "本机回收", "全组排除", "全组回收"}, nil)
+		id := v.popupAt(lanForm.buttons[lanActions], []string{"本机排除", "本机回收", "全组排除", "全组回收"})
 		if id == 0 {
 			return nil
 		}
@@ -294,10 +262,11 @@ func (v *cloudHub20) deviceAction(c *cloudState20, action int) error {
 		if e := openLANShare(); e != nil {
 			return e
 		}
-		return openLANDetails(lanManage)
+		lanForm.navigate(lanManage)
+		return nil
 	}
 	if r.key == "" || r.key == "setup" {
-		return openLANShare()
+		return errors.New("请等待电脑连接后再操作")
 	}
 	switch action {
 	case 0:
@@ -317,6 +286,7 @@ func (v *cloudHub20) deviceAction(c *cloudState20, action int) error {
 		v.renderPage()
 		v.status(info)
 		cloudSet20(v.heading, "图库差异")
+		settingInvalidate(lanForm.h)
 		if action == 1 {
 			for i := range v.current {
 				v.current[i].stat.Device = r.person.id
@@ -356,7 +326,7 @@ func (v *cloudHub20) deviceAction(c *cloudState20, action int) error {
 		} else if r.stat.Error != "" {
 			hint = r.stat.Error
 		} else if !lanAvailable(lanAuto.cfg.destination()) {
-			hint = "接收目录不可用，请打开「选项 → 管理共享目录」检查。"
+			hint = "接收目录不可用，请打开「共享目录」检查。"
 		}
 		v.status(hint)
 	}
@@ -421,11 +391,11 @@ func (v *cloudHub20) change(c *cloudState20, rows []cloudCard20, action int) err
 		}
 	}
 	if action >= 4 && (c == nil || !c.cfg.Review) {
-		return errors.New("请在「选项」开启全组排除与回收请求，其他电脑也需要开启")
+		return errors.New("请在「连接与启动」开启全组排除与回收请求，其他电脑也需要开启")
 	}
 	if action >= 2 {
 		s := map[int]string{2: "本机排除并取消收藏，保留原图", 3: "移入本机拾景回收站，停止自动补回", 4: "本机排除并取消收藏，同时发送全组排除请求", 5: "移入本机拾景回收站，同时发送全组回收请求"}[action]
-		if !albumConfirm(v.h, fmt.Sprintf("%s？共选中 %d 项。\n%s\n其他设备需各自确认，不会永久删除。", s, len(rows), rows[0].path)) {
+		if !albumConfirm(lanForm.h, fmt.Sprintf("%s？共选中 %d 项。\n%s\n其他设备需各自确认，不会永久删除。", s, len(rows), rows[0].path)) {
 			return nil
 		}
 	}
@@ -525,7 +495,7 @@ func (v *cloudHub20) review(c *cloudState20, action int) error {
 		if len(names) == 0 {
 			return errors.New("发出的请求可撤回，请选择收到的请求")
 		}
-		if !albumConfirm(v.h, "确认按下列请求处理本机照片？排除会取消收藏，回收后可在本机恢复。\n"+strings.Join(names, "\n")) {
+		if !albumConfirm(lanForm.h, "确认按下列请求处理本机照片？排除会取消收藏，回收后可在本机恢复。\n"+strings.Join(names, "\n")) {
 			return nil
 		}
 	}

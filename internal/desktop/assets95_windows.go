@@ -298,24 +298,25 @@ func (u *inventoryWindow95) historyMenu95(lines []string) int {
 	return int(value) - 1
 }
 func (u *inventoryWindow95) paint(dc uintptr) {
-	box(dc, rect{0, 0, 938, 588}, bg, bg, 0)
-	label(dc, rect{22, 4, 478, 54}, iqText("文件与副本核对", "Files and copies"), desk.title, ink, 0)
-	label(dc, rect{146, 414, 327, 449}, fmt.Sprintf("%d / %d   ·   %d", u.page+1, max(1, (len(u.matches)+assetPage95-1)/assetPage95), len(u.matches)), font, muted, 1)
+	grid := editorGrid(u.h)
+	box(dc, grid.area(rect{0, 0, 938, 588}), bg, bg, 0)
+	label(dc, grid.area(rect{22, 4, 478, 54}), iqText("文件与副本核对", "Files and copies"), desk.title, ink, 0)
+	label(dc, grid.area(rect{146, 414, 327, 449}), fmt.Sprintf("%d / %d   ·   %d", u.page+1, max(1, (len(u.matches)+assetPage95-1)/assetPage95), len(u.matches)), font, muted, 1)
 	if d := u.directory(); d != nil {
-		label(dc, rect{390, 4, 914, 54}, fmt.Sprintf(iqText("目录占用   %s    ·    共 %d 条记录", "Folder size   %s    ·    %d records"), assetSize(d.bytes), len(d.rows)), font, teal, 2)
+		label(dc, grid.area(rect{390, 4, 914, 54}), fmt.Sprintf(iqText("目录占用   %s    ·    共 %d 条记录", "Folder size   %s    ·    %d records"), assetSize(d.bytes), len(d.rows)), font, teal, 2)
 		stats := []string{fmt.Sprintf(iqText("重复副本  %s", "Copies  %s"), assetSize(d.duplicates)), fmt.Sprintf(iqText("跨盘重复  %d", "Across disks  %d"), d.cross), fmt.Sprintf(iqText("缺失  %d", "Missing  %d"), d.missing), fmt.Sprintf(iqText("离线 / 受限  %d", "Unavailable  %d"), d.offline)}
 		for i, t := range stats {
 			x, y := int32(534+195*(i%2)), int32(115+82*(i/2))
-			b := rect{x, y, x + 185, y + 70}
+			b := grid.area(rect{x, y, x + 185, y + 70})
 			box(dc, b, white, studioLine, 15)
 			label(dc, b, t, boldFont, ink, 1|0x8000)
 		}
-		label(dc, rect{534, 271, 914, 311}, fmt.Sprintf(iqText("读取异常或内容变化  %d", "Changed or unreadable  %d"), d.broken), smallFont, muted, 0)
+		label(dc, grid.area(rect{534, 271, 914, 311}), fmt.Sprintf(iqText("读取异常或内容变化  %d", "Changed or unreadable  %d"), d.broken), smallFont, muted, 0)
 	}
 	if r, ok := u.current(); ok {
-		label(dc, rect{22, 452, 914, 485}, r.path, smallFont, muted, 0x8000)
+		label(dc, grid.area(rect{22, 452, 914, 485}), r.path, smallFont, muted, 0x8000)
 	}
-	label(dc, rect{22, 540, 914, 582}, u.notice, smallFont, teal, 0x8000)
+	label(dc, grid.area(rect{22, 540, 914, 582}), u.notice, smallFont, teal, 0x8000)
 }
 func inventoryProc95(h uintptr, msg uint32, w, l uintptr) uintptr {
 	if u := inventoryUI95; u != nil && u.h == h {

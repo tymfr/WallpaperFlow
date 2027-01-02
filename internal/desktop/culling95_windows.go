@@ -320,5 +320,9 @@ func (u *cullStudio) inspect95(id uintptr) {
 	if u.zoom == 2 && u.pos >= u.first && u.pos < u.first+u.cols {
 		eye = u.view.frames[u.pos-u.first].note
 	}
+	if u.desk.w > 0 {
+		photoUI.showInfo(u.diagnostic95(idx, eye) + u.exposure105())
+		return
+	}
 	user.NewProc("MessageBoxW").Call(u.h, uintptr(unsafe.Pointer(wide(u.diagnostic95(idx, eye)+u.exposure105()))), uintptr(unsafe.Pointer(wide("拾景 · 选片诊断"))), 0x40)
 }

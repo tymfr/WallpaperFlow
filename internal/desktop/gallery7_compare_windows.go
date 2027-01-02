@@ -85,8 +85,8 @@ func (v *galleryView) compareBounds(i int) rect {
 	}
 	col, row := int32(i%2), int32(i/2)
 	width := (v.width - v.sideWidth() - 28) / 2
-	height := (v.height - galleryTop - 43) / rows
-	x, y := galleryLeft+col*width, galleryTop+row*height
+	height := (v.height - v.gridTop() - 43) / rows
+	x, y := galleryLeft+col*width, v.gridTop()+row*height
 	return rect{x, y, x + width - 10, y + height - 10}
 }
 func (v *galleryView) paintCompare(dc uintptr, paths *[]string) {
