@@ -127,6 +127,30 @@ func (s *syncStore) ensureExisting(dir string) error {
 	return nil
 }
 
+// A size-only match must not masquerade as a verified copy. It can help
+// identify a later change in length, but cannot justify deleting the remaining
+// file or resolving two different digests in a subsequent full comparison.
+const syncSizeOnly = "size-only:"
+
+func (w *remoteRun) skipContent(old string, c syncChange) (string, bool) {
+	if w.task.FullCheck || c.Left.Size != c.Right.Size {
+		return "", false
+	}
+	if c.Left.Path == c.Right.Path {
+		// Keep the last confirmed baseline so full checks can still detect
+		// a same-size edit after any number of quick scans.
+		if old != "" && !strings.HasPrefix(old, syncSizeOnly) && w.task.Base[syncAlias+strings.ToLower(c.Left.Path)] == "" {
+			return old, true
+		}
+		return syncSizeOnly + syncBaseline(c.Left, c.Right), true
+	}
+	// A numbered copy from "keep both" is not a same-name match.
+	if w.unchanged(old, c) {
+		return old, true
+	}
+	return "", false
+}
+
 // Use both endpoint stamps from the last successful match. The two clocks
 // need not agree. Legacy hashes, missing times and coarse FTP LIST dates
 // cannot establish an unchanged pair.
@@ -245,8 +269,8 @@ func (w *remoteRun) scan() error {
 				w.meter.discovered()
 				if a.exists() && b.exists() {
 					if a.Size == b.Size {
-						if w.unchanged(old, c) {
-							w.result.plan.Same[key] = old
+						if baseline, ok := w.skipContent(old, c); ok {
+							w.result.plan.Same[key] = baseline
 							w.result.identical++
 							w.meter.reused()
 							continue
@@ -296,6 +320,12 @@ func (w *remoteRun) scan() error {
 			continue
 		}
 		old := t.Base[key]
+		if stamps, quick := strings.CutPrefix(old, syncSizeOnly); quick {
+			old = ""
+			if both && c.Left.Size != c.Right.Size {
+				old = stamps
+			}
+		}
 		left := syncUnchanged(old, c.Left, false)
 		right := syncUnchanged(old, c.Right, true)
 		switch {

@@ -171,6 +171,10 @@ func (s *syncService) finish(r syncResult) {
 	s.cancel()
 	s.cancel = nil
 	s.result = nil
+	var totals syncStats
+	if s.meter != nil {
+		totals = s.meter.snapshot()
+	}
 	s.meter = nil
 	msg := fmt.Sprintf("完成 %d 项 · 相同 %d · 跳过 %d", r.done, r.identical, r.skip)
 	if r.err != nil {
@@ -205,6 +209,9 @@ func (s *syncService) finish(r syncResult) {
 			t.Base = base
 		}
 		entry := time.Now().Format("01-02 15:04") + "  " + d.Tasks[r.index].Name + "  " + msg
+		if d.Tasks[r.index].remote() {
+			entry += fmt.Sprintf(" · 校验读取 %s · 传输 %s", assetSize(totals.Verified), assetSize(totals.Bytes))
+		}
 		d.History = append([]string{entry}, d.History[:min(99, len(d.History))]...)
 		if e := s.save(d); e != nil {
 			msg = "记录保存失败：" + e.Error()

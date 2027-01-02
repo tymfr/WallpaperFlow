@@ -10,6 +10,7 @@ type releaseEntry struct {
 // Offline history is bundled with the program. It does not depend on a
 // release server, the caller's working directory or an installed help file.
 var releaseHistory = []releaseEntry{
+	{"20.1.1", []string{"FTP 和 SFTP 默认跳过相对路径、文件名和大小都相同的文件。", "要识别大小不变的修改，请开启完整校验。", "同步记录分别显示校验读取量和传输量。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"20.1.0", []string{"图库、选片和设置中心改用左右分栏，减少弹窗。", "最大化后扩大照片预览和列表，缩小后保留操作入口。", "文件同步支持页内浏览远程目录，预览行数随窗口高度调整。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"20.0.0", []string{"我的设备支持图库差异、收发浏览及可选个人资料同步。", "新增摄影日报与参考照复刻指导，回收的照片不再自动补回。", "在此离线查看更新历史，无需下载额外组件。"}},
 	{"19.16.0", []string{"局域网同享显示电脑名称，支持设置本机显示名和私人备注。", "收发记录支持按电脑名和备注查询，换 IP 仍可识别。", "在此离线查看更新历史，无需下载额外组件。"}},
@@ -153,6 +154,9 @@ func (entry releaseEntry) notes() string {
 }
 
 func init() {
+	english["FTP 和 SFTP 默认跳过相对路径、文件名和大小都相同的文件。"] = "FTP and SFTP skip files with the same relative path, name and size by default."
+	english["要识别大小不变的修改，请开启完整校验。"] = "Enable full verification to detect edits that do not change file size."
+	english["同步记录分别显示校验读取量和传输量。"] = "Sync history separates verification reads from file transfers."
 	english["图库、选片和设置中心改用左右分栏，减少弹窗。"] = "Browse the gallery, cull photos and change settings in split views with fewer pop-ups."
 	english["最大化后扩大照片预览和列表，缩小后保留操作入口。"] = "Maximize for larger previews and lists. Controls stay accessible in smaller windows."
 	english["文件同步支持页内浏览远程目录，预览行数随窗口高度调整。"] = "Browse remote folders in File Sync. Previews adapt to the window height."

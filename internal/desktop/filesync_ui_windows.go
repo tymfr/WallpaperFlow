@@ -132,7 +132,10 @@ func (u *syncWindow) selectTask(i int) {
 	setSelection(u.controls[49], t.workerLimit()-1)
 	u.notice = "启动同步会直接复制，重新扫描仅预览差异"
 	if t.remote() {
-		u.notice = "先比对两端目录，再执行变更。冲突会保留供处理。"
+		u.notice = "同路径同大小直接跳过 · 要识别等大改图请启用完整校验"
+		if t.FullCheck {
+			u.notice = "完整校验已开启 · 同名同大小文件将读回比对"
+		}
 	} else if i >= 0 {
 		u.notice = "先复制缺失文件，再比对同名文件，冲突将跳过"
 	}
@@ -594,7 +597,7 @@ func (u *syncWindow) paint(dc uintptr) {
 			phase += fmt.Sprintf("    ·    校验 %d / %d", st.Compared, st.Pairs)
 		}
 		if st.Workers > 0 {
-			phase += fmt.Sprintf("    ·    并发 %d 路    ·    沿用上次结果 %d", st.Workers, st.Reused)
+			phase += fmt.Sprintf("    ·    并发 %d 路    ·    免读内容 %d", st.Workers, st.Reused)
 		}
 		txt(232, 402, 740, phase, teal)
 		label(dc, grid.area(rect{232, 435, 980, 465}), st.Path, font, ink, 0x8000|0x4000)
@@ -681,7 +684,7 @@ func (u *syncWindow) paint(dc uintptr) {
 	} else {
 		method := "缺失文件立即复制，只有同名且大小相同的文件才会计算 SHA-256。"
 		if u.draft.remote() {
-			method = "先比较目录。与上次同步相比，两端大小和修改时间都未变的文件免读内容。"
+			method = "快速比对：相对路径和文件名相同、字节数一致就跳过，不读文件内容。"
 			if u.draft.FullCheck {
 				method = "先比较目录，再读取所有同名同大小文件的内容做 SHA-256 校验。"
 			}
@@ -690,7 +693,7 @@ func (u *syncWindow) paint(dc uintptr) {
 		txt(232, 410, 742, "单向同步时大小不同会更新目标并归档旧版。双向冲突可选择保留两个编号版本。", muted)
 		hint := "点击文件夹右上角的「本地」可切换到 SFTP 或 FTP。"
 		if u.draft.remote() {
-			hint = "文件可能保持原大小和修改时间时，请开启完整校验。并发数可按服务器限制调整。"
+			hint = "快速比对可能漏掉大小不变的修改。需要逐一核对内容时，请勾选「完整校验」。"
 		}
 		txt(232, 452, 742, hint, muted)
 	}

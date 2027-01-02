@@ -516,8 +516,14 @@ func TestRemoteSyncIncremental(t *testing.T) {
 		if err := os.Chtimes(name, later, later); err != nil {
 			t.Fatal(err)
 		}
+		quick, st := syncMeasured(t, g, task, false, nil)
+		if quick.done != 0 || quick.identical != files || st.Reused != files || st.Compared != 0 || st.Bytes != 0 || st.Verified != 0 {
+			t.Fatal("same length with a new modification time", ep.Protocol, st)
+		}
+		task.Base = quick.plan.Same
+		task.FullCheck = true
 		delta, st := syncMeasured(t, g, task, false, nil)
-		if delta.done != 1 || st.Reused != files-1 || st.Compared != 1 || st.Bytes != int64(len(payload)) {
+		if delta.done != 1 || st.Reused != 0 || st.Compared != files || st.Bytes != int64(len(payload)) {
 			t.Fatal(ep.Protocol, st)
 		}
 		task.Base = delta.plan.Same
@@ -549,6 +555,61 @@ func TestRemoteSyncIncremental(t *testing.T) {
 	}
 }
 
+func TestRemoteSyncQuickFirstScan(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	grant := syncTestGrant(t)
+	for _, ep := range []syncEndpoint{syncTestFTP(t, t.TempDir()), syncTestSFTP(t)} {
+		task := syncTask{Name: "first", A: t.TempDir(), B: "/", Kind: 1, Recursive: true, Ends: [2]syncEndpoint{{}, ep}}
+		name := filepath.Join(task.A, "same.jpg")
+		syncTestWrite(t, name, "old")
+		syncTestWrite(t, filepath.Join(task.A, "empty.jpg"), "")
+		seed, _ := syncMeasured(t, grant, task, false, nil)
+		if seed.done != 2 {
+			t.Fatal("seed", ep.Protocol, seed.done)
+		}
+		syncTestWrite(t, name, "new")
+		for _, both := range []bool{false, true} {
+			task.Both = both
+			for _, preview := range []bool{true, false} {
+				result, st := syncMeasured(t, grant, task, preview, nil)
+				if len(result.plan.Rows) != 0 || result.identical != 2 || st.Reused != 2 || st.Compared != 0 || st.Verified != 0 || st.Bytes != 0 {
+					t.Fatal("cold quick scan", ep.Protocol, both, preview, st)
+				}
+				if preview {
+					continue
+				}
+				strict := task
+				strict.Base = result.plan.Same
+				strict.FullCheck = true
+				full, st := syncMeasured(t, grant, strict, true, nil)
+				if len(full.plan.Rows) != 1 || full.plan.Rows[0].Action != "冲突" || st.Compared != 2 || st.Verified != 6 || st.Bytes != 0 {
+					t.Fatal("false match must be reviewable", ep.Protocol, full.plan.Rows, st)
+				}
+			}
+		}
+		first, _ := syncMeasured(t, grant, task, false, nil)
+		task.Base = first.plan.Same
+		task.Delete = true
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+		r, _ := syncMeasured(t, grant, task, true, nil)
+		if len(r.plan.Rows) != 1 || r.plan.Rows[0].Action != "冲突" {
+			t.Fatal("quick match allowed delete", r.plan.Rows)
+		}
+		if err := os.Mkdir(filepath.Join(task.A, "other"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		syncTestWrite(t, filepath.Join(task.A, "other", "same.jpg"), "new")
+		task.Delete = false
+		r, _ = syncMeasured(t, grant, task, true, nil)
+		if len(r.plan.Rows) != 2 || r.plan.Rows[0].Action != "新增" || r.plan.Rows[1].Action != "新增" {
+			t.Fatal("different folders", r.plan.Rows)
+		}
+	}
+}
+
 func TestRemoteSyncPartialBaseline(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -556,7 +617,11 @@ func TestRemoteSyncPartialBaseline(t *testing.T) {
 	old := map[string]string{"unchanged": "previous", "unseen": "keep"}
 	task := syncTask{Name: "partial", A: t.TempDir(), B: "/", Base: old, Ends: [2]syncEndpoint{{}, syncTestFTP(t, t.TempDir())}}
 	s := syncService{syncSettingsData: syncSettingsData{Tasks: []syncTask{task}}, cancel: func() {}}
+	s.meter = &syncMeter{stats: syncStats{Verified: 4096, Bytes: 512}}
 	s.finish(syncResult{err: context.Canceled, plan: syncPreview{Same: map[string]string{"unchanged": "checked", "completed": "copied", syncAlias + "miss": "unfinished"}}})
+	if len(s.History) != 1 || !strings.Contains(s.History[0], "校验读取 4.0 KiB · 传输 512 B") {
+		t.Fatal("cancelled sync traffic missing", s.History)
+	}
 	got := s.Tasks[0].Base
 	if len(got) != 3 || got["unchanged"] != "checked" || got["unseen"] != "keep" || got["completed"] != "copied" || old["unchanged"] != "previous" {
 		t.Fatal(got)
@@ -618,6 +683,7 @@ func TestRemoteSyncParallelFTP(t *testing.T) {
 		reads.Store(0)
 		lists.Store(0)
 		task.RemoteWorkers = workers
+		task.FullCheck = task.Base == nil
 		start := time.Now()
 		r, st := syncMeasured(t, g, task, false, nil)
 		t.Logf("workers=%d elapsed=%v simultaneous=%d listings=%d reads=%d reused=%d", workers, time.Since(start), peak.Load(), lists.Load(), reads.Load(), st.Reused)
@@ -633,6 +699,76 @@ func TestRemoteSyncParallelFTP(t *testing.T) {
 		}
 		if workers == 4 {
 			task.Base = r.plan.Same
+		}
+	}
+}
+
+func TestRemoteSyncQuickTraffic(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	g := syncTestGrant(t)
+	a, b := t.TempDir(), t.TempDir()
+	const count = 64
+	data := strings.Repeat("x", 256<<10)
+	for i := range count {
+		for _, dir := range []string{a, b} {
+			syncTestWrite(t, filepath.Join(dir, fmt.Sprintf("%d.jpg", i)), data)
+		}
+	}
+	var reads, writes atomic.Int32
+	ep := syncTestFTPCommands(t, b, func(cmd string) {
+		switch cmd {
+		case "RETR":
+			reads.Add(1)
+		case "STOR":
+			writes.Add(1)
+		}
+	})
+	task := syncTask{Name: "traffic", A: a, B: "/", Kind: 1, Ends: [2]syncEndpoint{{}, ep}}
+	for _, full := range []bool{false, true} {
+		task.FullCheck = full
+		reads.Store(0)
+		start := time.Now()
+		result, st := syncMeasured(t, g, task, false, nil)
+		t.Logf("full=%v files=%d FTP reads=%d uploads=%d both sides verified=%d copied=%d elapsed=%s", full, count, reads.Load(), writes.Load(), st.Verified, st.Bytes, time.Since(start))
+		if result.identical != count || result.done != 0 || st.Bytes != 0 || writes.Load() != 0 {
+			t.Fatal("unexpected copy", st)
+		}
+		if !full && (reads.Load() != 0 || st.Verified != 0) || full && (reads.Load() != count || st.Verified != int64(count*2*len(data))) {
+			t.Fatal("unexpected content reads", st)
+		}
+	}
+	task.FullCheck = false
+	reads.Store(0)
+	syncTestWrite(t, filepath.Join(a, "new.jpg"), "new")
+	result, st := syncMeasured(t, g, task, false, nil)
+	if result.done != 1 || reads.Load() != 0 || writes.Load() != 1 || st.Bytes != 3 || st.Verified != 0 {
+		t.Fatal("only copy missing file", st)
+	}
+}
+
+func TestRemoteSyncQuickSFTP(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	g := syncTestGrant(t)
+	task := syncTask{Name: "sftp", A: t.TempDir(), B: "/", Both: true, Kind: 1, Ends: [2]syncEndpoint{{}, syncTestSFTP(t)}}
+	const count = 64
+	data := strings.Repeat("x", 256<<10)
+	for i := range count {
+		syncTestWrite(t, filepath.Join(task.A, fmt.Sprintf("%d.jpg", i)), data)
+	}
+	seed, _ := syncMeasured(t, g, task, false, nil)
+	if seed.done != count {
+		t.Fatal("seed", seed.done)
+	}
+	// Deliberately compare without any saved history, as on a new computer.
+	for _, full := range []bool{false, true} {
+		task.FullCheck = full
+		start := time.Now()
+		r, st := syncMeasured(t, g, task, false, nil)
+		t.Logf("SFTP full=%v files=%d both sides verified=%d copied=%d elapsed=%s", full, count, st.Verified, st.Bytes, time.Since(start))
+		if r.identical != count || st.Bytes != 0 || r.done != 0 || !full && (st.Verified != 0 || st.Reused != count) || full && st.Verified != int64(2*count*len(data)) {
+			t.Fatal(st)
 		}
 	}
 }
@@ -673,7 +809,7 @@ func TestRemoteSyncCancelDuringComparison(t *testing.T) {
 			cancel()
 		}
 	})
-	task := syncTask{Name: "cancel", A: local, B: "/", Kind: 1, Ends: [2]syncEndpoint{{}, ep}}
+	task := syncTask{Name: "cancel", FullCheck: true, A: local, B: "/", Kind: 1, Ends: [2]syncEndpoint{{}, ep}}
 	for i := range 12 {
 		for _, dir := range []string{local, remote} {
 			syncTestWrite(t, filepath.Join(dir, fmt.Sprint(i)), "test")

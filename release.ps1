@@ -6,7 +6,7 @@ param(
  [switch]$ValidateOnly,
  [switch]$RequireSignature,
  [string]$DeltaFrom,
- [string]$Notes='图库、选片与设置分栏显示，优化最大化布局，支持页内浏览远程目录。'
+ [string]$Notes='FTP 和 SFTP 默认跳过同路径同大小文件。等大改图请开启完整校验。同步记录区分校验和传输。'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath $PSScriptRoot
