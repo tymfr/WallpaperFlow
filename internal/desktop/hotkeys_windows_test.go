@@ -36,10 +36,12 @@ func TestKeyDialog(t *testing.T) {
 	instance, _, _ = kernel.NewProc("GetModuleHandleW").Call(0)
 	initStyle()
 	defer freeStyle()
-	if err := register(advancedClass, advancedProc, whiteBrush); err != nil {
-		t.Fatal(err)
+	if !advanced.registered {
+		if err := register(advancedClass, advancedProc, whiteBrush); err != nil {
+			t.Fatal(err)
+		}
+		advanced.registered = true
 	}
-	advanced.registered = true
 	hwnd, err := createWindow(0x80, advancedClass, "", wsPopup, -18000, -18000, 530, 542, 0, 0)
 	if err != nil {
 		t.Fatal(err)

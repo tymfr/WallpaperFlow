@@ -8,6 +8,19 @@ import (
 	"unsafe"
 )
 
+// Avoid the default monitor tracking limit on small CI desktops. Windows still
+// sends WM_SIZE, and tests verify the full client size and native controls.
+func resizeSettingsFixture(t *testing.T, h uintptr, size point) {
+	t.Helper()
+	b := rect{Right: size.X, Bottom: size.Y}
+	user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&b)), settingsFrame, 0)
+	const swpNoSendChanging = 0x400
+	off := int32(-16000)
+	if ok, _, err := user.NewProc("SetWindowPos").Call(h, 0, uintptr(off), uintptr(off), uintptr(b.Right-b.Left), uintptr(b.Bottom-b.Top), 4|swpNoActivate|swpNoSendChanging); ok == 0 {
+		t.Fatal(err)
+	}
+}
+
 func TestSettingsSheetNative(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -27,9 +40,7 @@ func TestSettingsSheetNative(t *testing.T) {
 		defer user.NewProc("DestroyWindow").Call(h)
 		p := settingsSheets[h]
 		for _, sz := range []point{{1280, 940}, {sheetW, sheetH}} {
-			b := rect{Right: sz.X, Bottom: sz.Y}
-			user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&b)), settingsFrame, 0)
-			settingMove(h, -16000, -16000, b.Right-b.Left, b.Bottom-b.Top)
+			resizeSettingsFixture(t, h, sz)
 			if p.w != sz.X || p.h != sz.Y {
 				t.Fatalf("%s %d %d", name, p.w, p.h)
 			}

@@ -132,9 +132,7 @@ func TestLANSettingsNative(t *testing.T) {
 		t.Fatal("device totals", u.devices, u.totals)
 	}
 	resize := func(w, h int32) {
-		b := rect{Right: w, Bottom: h}
-		user.NewProc("AdjustWindowRect").Call(uintptr(unsafe.Pointer(&b)), settingsFrame, 0)
-		settingMove(u.h, -16000, -16000, b.Right-b.Left, b.Bottom-b.Top)
+		resizeSettingsFixture(t, u.h, point{w, h})
 		if u.width != w || u.height != h {
 			t.Fatalf("size %d×%d wanted %d×%d", u.width, u.height, w, h)
 		}
